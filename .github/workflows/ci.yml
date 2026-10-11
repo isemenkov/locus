@@ -11,6 +11,8 @@ concurrency:
 
 env:
   CARGO_TERM_COLOR: always
+  # Debug info would not fit the runner's disk with every test binary.
+  CARGO_PROFILE_DEV_DEBUG: "0"
 
 jobs:
   # Lint and test run in the dev image: the runner lacks the system
@@ -19,6 +21,11 @@ jobs:
   check:
     runs-on: ubuntu-latest
     steps:
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc \
+            /usr/local/.ghcup /opt/hostedtoolcache/CodeQL
+          df -h /
       - uses: actions/checkout@v5
       - name: Build the dev image
         run: |
@@ -26,11 +33,11 @@ jobs:
           echo "GID=$(id -g)" >> "$GITHUB_ENV"
           docker compose build dev
       - name: Lint
-        run: docker compose run --rm dev cargo xtask lint
+        run: docker compose run --rm -e CARGO_PROFILE_DEV_DEBUG dev cargo xtask lint
       - name: Test
-        run: docker compose run --rm -e NEXTEST_PROFILE=ci dev cargo xtask test
+        run: docker compose run --rm -e CARGO_PROFILE_DEV_DEBUG -e NEXTEST_PROFILE=ci dev cargo xtask test
       - name: Template
-        run: docker compose run --rm dev cargo xtask template
+        run: docker compose run --rm -e CARGO_PROFILE_DEV_DEBUG dev cargo xtask template
 
   deny:
     runs-on: ubuntu-latest
