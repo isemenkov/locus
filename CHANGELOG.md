@@ -8,7 +8,7 @@ come from the same one.
 
 ## [Unreleased]
 
-## [0.1.0] - unreleased
+## [0.1.0] - 2026-10-11
 
 The first release: a scrolling tiling Wayland compositor configured by a
 Rust crate (`config-template/`). IPC protocol version 1; event log format
