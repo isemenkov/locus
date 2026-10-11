@@ -13,33 +13,30 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
-  lint:
+  # Lint and test run in the dev image: the runner lacks the system
+  # libraries (libudev, libinput, libdisplay-info 0.3, PipeWire) and the
+  # Xwayland + xwayland-satellite the tests use.
+  check:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - run: rustup toolchain install
-      - uses: Swatinem/rust-cache@v2
-      - run: cargo xtask lint
-
-  test:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v5
-      - run: rustup toolchain install
-      - uses: Swatinem/rust-cache@v2
-      - uses: taiki-e/install-action@v2
-        with:
-          tool: cargo-nextest@0.9.148
-      - run: cargo xtask test
-        env:
-          NEXTEST_PROFILE: ci
+      - name: Build the dev image
+        run: |
+          echo "UID=$(id -u)" >> "$GITHUB_ENV"
+          echo "GID=$(id -g)" >> "$GITHUB_ENV"
+          docker compose build dev
+      - name: Lint
+        run: docker compose run --rm dev cargo xtask lint
+      - name: Test
+        run: docker compose run --rm -e NEXTEST_PROFILE=ci dev cargo xtask test
+      - name: Template
+        run: docker compose run --rm dev cargo xtask template
 
   deny:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
       - run: rustup toolchain install
-      - uses: Swatinem/rust-cache@v2
       - uses: taiki-e/install-action@v2
         with:
           tool: cargo-deny@0.20.2
