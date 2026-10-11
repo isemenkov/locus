@@ -1,3 +1,4 @@
+use std::collections::BTreeMap;
 use std::panic::Location;
 
 use locus_core::{Command, WorkspaceNumber};
@@ -6,7 +7,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::builder::BuildError;
 use crate::rules::Rule;
-use crate::{Appearance, BarConfig, Binding, InputConfig, OutputConfig};
+use crate::{Appearance, BarConfig, Binding, InputConfig, OutputConfig, WallpaperConfig};
 
 pub(crate) type Loc = &'static Location<'static>;
 
@@ -38,6 +39,7 @@ pub struct Config {
     pub outputs: Vec<OutputConfig>,
     pub input: InputConfig,
     pub xwayland: XwaylandConfig,
+    pub wallpaper: WallpaperConfig,
     #[serde(skip)]
     pub(crate) pending: Vec<(BuildError, Loc)>,
     #[serde(skip)]
@@ -57,6 +59,7 @@ impl PartialEq for Config {
             && self.outputs == other.outputs
             && self.input == other.input
             && self.xwayland == other.xwayland
+            && self.wallpaper == other.wallpaper
     }
 }
 
@@ -71,6 +74,9 @@ pub(crate) struct Origins {
     pub(crate) workspaces: Vec<Loc>,
     pub(crate) autostart: Vec<Loc>,
     pub(crate) outputs: Vec<Loc>,
+    /// Keyed like the wallpaper map, not index-aligned.
+    pub(crate) wallpaper_default: Option<Loc>,
+    pub(crate) wallpaper_workspaces: BTreeMap<WorkspaceNumber, Loc>,
 }
 
 pub(crate) fn origin(origins: &[Loc], len: usize, index: usize) -> Option<Loc> {

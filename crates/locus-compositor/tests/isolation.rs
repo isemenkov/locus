@@ -18,7 +18,7 @@ use std::time::{Duration, Instant};
 use common::{
     Anchor, BTN_LEFT, Client, ClientData, Harness, OUTPUT, PopupParent, Toplevel, config, drawn,
 };
-use locus_compositor::{BarSpec, HeadlessSpec, Layer, OutputSpec};
+use locus_compositor::{ClientSpec, HeadlessSpec, Layer, OutputSpec};
 use locus_config::{Config, Scratchpad, cmd};
 use locus_core::Command;
 use serde_json::json;
@@ -115,7 +115,7 @@ fn with_bar(config: Config, bar: &Path) -> Harness {
         config,
         HeadlessSpec {
             outputs: vec![OutputSpec::new(OUTPUT, 1920, 1080)],
-            bar: BarSpec::Command(Command::new([bar.to_str().unwrap()]).unwrap()),
+            bar: ClientSpec::Command(Command::new([bar.to_str().unwrap()]).unwrap()),
             ..HeadlessSpec::default()
         },
     )

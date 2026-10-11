@@ -6,7 +6,7 @@ use std::process::Command;
 
 use anyhow::{Context, Result, bail};
 
-const BINARIES: [&str; 3] = ["locus", "locus-bar", "locusctl"];
+const BINARIES: [&str; 4] = ["locus", "locus-bar", "locus-wallpaper", "locusctl"];
 
 /// One installed file: where it comes from, where it goes under the
 /// prefix, and its mode.
@@ -192,6 +192,7 @@ mod tests {
                 "755 usr/bin/locus",
                 "755 usr/bin/locus-bar",
                 "755 usr/bin/locus-session",
+                "755 usr/bin/locus-wallpaper",
                 "755 usr/bin/locusctl",
             ]
         );

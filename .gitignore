@@ -25,3 +25,4 @@ rustc-ice-*.txt
 
 # cargo xtask install staging in the release workflow
 /stage
+/dist-bin

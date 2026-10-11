@@ -1,0 +1,6 @@
+---
+source: crates/locus-wallpaper/tests/compose.rs
+expression: "png(WallpaperMode::Fit, (90, 40), (36, 64), 1.5)"
+extension: png
+snapshot_kind: binary
+---

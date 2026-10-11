@@ -31,6 +31,7 @@ mod input;
 mod keys;
 mod output;
 mod validate;
+mod wallpaper;
 
 pub use locus_wm::{ScratchpadDef, WmConfig, anim, layout, rules};
 
@@ -47,3 +48,4 @@ pub use input::{AccelProfile, ClickMethod, InputConfig, MouseConfig, TouchpadCon
 pub use keys::{Binding, Key, Modifiers, key_to_lower};
 pub use output::{ModeConfig, Output, OutputConfig};
 pub use validate::{ShellConfig, ValidConfig, is_bar_text_name};
+pub use wallpaper::{Wallpaper, WallpaperConfig, WallpaperHandoff, WallpaperImage, WallpaperMode};

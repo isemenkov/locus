@@ -3,7 +3,8 @@
 All notable changes to Locus are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html). A config crate
-pins one release through its `tag`; `locus-bar` must come from the same one.
+pins one release through its `tag`; `locus-bar` and `locus-wallpaper` must
+come from the same one.
 
 ## [Unreleased]
 
@@ -47,6 +48,13 @@ version 1.
 - `locus-bar`, started and restarted by the compositor: workspaces with a
   track minimap, layout, title, clock, battery, volume (PipeWire), network,
   MPRIS, tray with context menus, `custom_script` and `ipc_text` widgets.
+- `locus-wallpaper`, started and restarted by the compositor when the
+  config names an image: one `background` layer surface per output showing
+  its active workspace's image, else the default. JPEG, PNG and WebP;
+  modes `Fill` (default), `Fit`, `Stretch`, `Center`, `Tile`; sharp at
+  fractional scales. Config: `.wallpaper(path)`, `.workspace_wallpaper(n,
+  path)` and their `_with(Wallpaper::new(path).mode(..).color(..))` forms;
+  the template uses `.wallpaper(..)` rather than autostarting `swaybg`.
 - Event logs: `LOCUS_RECORD=<path>` writes every window-management event
   of a session with checkpoints; `cargo xtask replay` replays one against
   `locus-wm` alone and `--redact` strips window titles for bug reports.

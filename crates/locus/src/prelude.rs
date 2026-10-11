@@ -7,8 +7,8 @@ pub use locus_config::{
     ClickCommands, ClickMethod, ClockOptions, Color, Config, ConfigBuilder, Decoration, Example,
     InputConfig, Key, KeyboardConfig, ModeConfig, Modifiers, MouseConfig, MprisOptions,
     NetworkOptions, Output, OutputConfig, PowerlineDirection, RuleBuilder as Rule, Scratchpad,
-    TouchpadConfig, TrayOptions, ValidConfig, VolumeOptions, WidgetConfig, WidgetOptions,
-    WidgetStyle, Width, cmd,
+    TouchpadConfig, TrayOptions, ValidConfig, VolumeOptions, Wallpaper, WallpaperMode,
+    WidgetConfig, WidgetOptions, WidgetStyle, Width, cmd,
 };
 pub use locus_core::{
     Action, ColumnWidth, Command, Direction, LayoutKind, OutputName, OutputRef, ScratchpadName,

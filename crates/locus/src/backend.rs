@@ -1,5 +1,5 @@
 use locus_compositor::{
-    BackendChoice, BarSpec, HeadlessSpec, IpcSpec, OutputSpec, SocketSpec, XwaylandSpec,
+    BackendChoice, ClientSpec, HeadlessSpec, IpcSpec, OutputSpec, SocketSpec, XwaylandSpec,
 };
 use tracing::{info, warn};
 
@@ -85,7 +85,8 @@ pub(crate) fn from_env() -> (Kind, BackendChoice) {
             outputs: vec![OutputSpec::new("headless-1", 1920, 1080)],
             socket: SocketSpec::Auto,
             ipc: IpcSpec::Auto,
-            bar: BarSpec::Auto,
+            bar: ClientSpec::Auto,
+            wallpaper: ClientSpec::Auto,
             xwayland: XwaylandSpec::Auto,
             x11_dir: None,
         }),

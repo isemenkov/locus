@@ -158,6 +158,32 @@ tag workflow. Pending: the combined manual run of steps 9–15's
 checklists, a display manager starting the session, and tagging `v0.1.0`
 by hand. See [step16-implementation-plan.md](step16-implementation-plan.md).
 
+## Change requests
+Work after step 16 follows the same discipline. Every change request gets
+a plan before any code is written:
+
+1. Take the next free number `NNN` (zero-padded, three digits) and write
+   `docs/changes/NNN-<slug>-implementation-plan.md` in the step-plan
+   format: scope recap, sources of truth, decisions table, files created /
+   modified, phases, tests, definition of done, open risks, and a status
+   section with measured actuals and an explicit deferral table.
+2. Add a row to the table below with status `planned`.
+3. Implement against the plan. Departures go into the plan's
+   `Deviations` section, not silently into code.
+4. When done, fill the status section, update the row, and update
+   [ARCHITECTURE.md](ARCHITECTURE.md) and `CHANGELOG.md` where the change
+   touches them.
+
+Exempt: config-only changes, ones that edit configuration values alone
+(`config-template/` settings, `*.toml` tool configs, CI or docker settings)
+and touch no Rust code in `crates/`, `xtask/` or the `locus-config` schema.
+A change that starts as config-only and turns out to need code gets a plan
+at that point, before the code.
+
+| # | Change | Plan | Status |
+| --- | --- | --- | --- |
+| 001 | First-party wallpaper tool: `locus-wallpaper` client with per-workspace images | [001-wallpaper](changes/001-wallpaper-implementation-plan.md) | implemented, CI green; manual checks pending |
+
 ## Dependency notes
 Steps 1-7 are pure crates: build and test without GPU, seat or Wayland
 session, each standing alone before the next per the DAG. Steps 2, 3 and 4

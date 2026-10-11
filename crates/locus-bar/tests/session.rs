@@ -22,7 +22,7 @@ use locus_bar::engine::{Button, Click, Engine};
 use locus_bar::model::{SystemState, View};
 use locus_bar::{BarHandoff, BarModel, OutputView};
 use locus_compositor::{
-    BackendChoice, BarSpec, Compositor, HeadlessSpec, IpcSpec, Layer, OutputSpec, SocketSpec,
+    BackendChoice, ClientSpec, Compositor, HeadlessSpec, IpcSpec, Layer, OutputSpec, SocketSpec,
 };
 use locus_config::{BarConfig, ClickCommands, Config, KeyboardConfig, WidgetConfig, WidgetStyle};
 use locus_core::{Action, Command, OutputName, WorkspaceNumber, WorkspaceRef};
@@ -92,7 +92,7 @@ impl Session {
                 ],
                 socket: SocketSpec::Path(wayland.clone()),
                 ipc: IpcSpec::Path(ipc.clone()),
-                bar: BarSpec::Disabled,
+                bar: ClientSpec::Disabled,
                 ..HeadlessSpec::default()
             }),
         )

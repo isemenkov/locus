@@ -66,6 +66,40 @@ cargo install --git https://github.com/isemenkov/locus --tag v0.1.0 locus-bar \
 
 Locus needs Rust 1.99 or newer.
 
+## Wallpaper
+
+The wallpaper is drawn by `locus-wallpaper`, another separate program the
+compositor starts (before autostart) and restarts, only when the config
+names an image. Install it from the same Locus version, like the bar
+(`error[wallpaper_incompatible]` otherwise); Locus finds it through
+`LOCUS_WALLPAPER`, next to your compositor binary, or on `PATH`.
+
+```sh
+cargo install --git https://github.com/isemenkov/locus --tag v0.1.0 locus-wallpaper
+```
+
+`.wallpaper(path)` sets the image of every workspace; `path` is absolute
+or starts with `~/`, a JPEG, PNG or WebP. A workspace can have its own,
+shown on whichever output shows that workspace, with a mode (`Fill`, the
+default, `Fit`, `Stretch`, `Center`, `Tile`, as swaybg's `-m`) and a
+colour for the area the image leaves uncovered:
+
+```rust
+Config::builder()
+    .wallpaper("~/.config/wallpaper/wallpaper.jpg")
+    .workspace_wallpaper(SPOTIFY, "~/.config/wallpaper/spotify.png")
+    .workspace_wallpaper_with(
+        SECURITY,
+        Wallpaper::new("~/.config/wallpaper/lock.png")
+            .mode(WallpaperMode::Fit)
+            .color("#000000"),
+    )
+```
+
+An image that cannot be read is logged once and its outputs show the
+colour (else `.background(..)`). Do not also autostart `swaybg`: two
+wallpaper programs stack their surfaces and the later one wins.
+
 ## Screen sharing, locking and idle
 
 Screenshots (`grim`) and recording (`wf-recorder`) work out of the box.
@@ -122,9 +156,9 @@ Config::builder()
 
 ## Starting Locus from a display manager
 
-`cargo xtask install` in a Locus checkout builds `locus`, `locus-bar` and
-`locusctl` in release and installs them with the `locus-session`
-launcher, the session entry and the portals file (`--prefix`, default
+`cargo xtask install` in a Locus checkout builds `locus`, `locus-bar`,
+`locus-wallpaper` and `locusctl` in release and installs them with the
+`locus-session` launcher, the session entry and the portals file (`--prefix`, default
 `/usr/local`; `--destdir` for packaging):
 
 ```sh

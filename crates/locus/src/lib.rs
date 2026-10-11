@@ -53,10 +53,11 @@ pub use locus_config as config;
 /// back to the other one, then to `headless`: no GPU, one 1920×1080
 /// output. Either way `locus-bar` runs beside it, restarted when it exits,
 /// if the config enables the bar and one is found (`LOCUS_BAR`, next to
-/// this executable, or on `PATH`). X11 apps run through
-/// `xwayland-satellite` (`LOCUS_XWAYLAND_SATELLITE`, else on `PATH`),
-/// started when the first one connects; children get its `DISPLAY` unless
-/// the config turns `xwayland` off. A startup or runtime failure prints
+/// this executable, or on `PATH`), and likewise `locus-wallpaper`
+/// (`LOCUS_WALLPAPER`) if the config names a wallpaper image. X11 apps
+/// run through `xwayland-satellite` (`LOCUS_XWAYLAND_SATELLITE`, else on
+/// `PATH`), started when the first one connects; children get its
+/// `DISPLAY` unless the config turns `xwayland` off. A startup or runtime failure prints
 /// `error[code]: message` and fails; a panic is logged with its location
 /// (and a backtrace with `RUST_BACKTRACE`) before the default report.
 ///

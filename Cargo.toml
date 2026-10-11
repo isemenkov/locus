@@ -40,6 +40,7 @@ wayland-protocols = { version = "0.32.13", default-features = false, features = 
 wayland-protocols-wlr = { version = "0.3.12", default-features = false, features = ["client"] }
 wayland-protocols-misc = { version = "0.3.12", default-features = false, features = ["client"] }
 tempfile = "3.27.0"
+image = { version = "0.25.10", default-features = false, features = ["jpeg", "png", "webp"] }
 tiny-skia = { version = "=0.12.0", default-features = false, features = ["std", "simd", "png-format"] }
 cosmic-text = { version = "=0.19.0", default-features = false, features = ["std", "swash", "fontconfig"] }
 smithay-client-toolkit = { version = "0.21.1", default-features = false, features = ["calloop"] }

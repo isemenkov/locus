@@ -10,7 +10,7 @@ log_dir=$XDG_RUNTIME_DIR/logs
 mkdir -p "$log_dir" ~/.config/xdg-desktop-portal
 cp /workspace/dist/locus-portals.conf ~/.config/xdg-desktop-portal/
 
-cargo build --manifest-path /workspace/Cargo.toml -p locus -p locus-bar -p locusctl
+cargo build --manifest-path /workspace/Cargo.toml -p locus -p locus-bar -p locus-wallpaper -p locusctl
 
 export XDG_CURRENT_DESKTOP=locus XDG_SESSION_TYPE=wayland
 export PATH=$target:$PATH
@@ -30,7 +30,7 @@ wireplumber >"$log_dir/wireplumber.log" 2>&1 &
 pids+=($!)
 
 before=$(compgen -G "$XDG_RUNTIME_DIR/wayland-*" || true)
-LOCUS_BAR=$target/locus-bar RUST_LOG=${RUST_LOG:-info} \
+LOCUS_BAR=$target/locus-bar LOCUS_WALLPAPER=$target/locus-wallpaper RUST_LOG=${RUST_LOG:-info} \
     "$target/locus" >"$log_dir/locus.log" 2>&1 &
 locus=$!
 pids=("$locus" "${pids[@]}")

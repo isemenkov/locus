@@ -37,9 +37,9 @@
 //! [`Action::Quit`]: locus_core::Action::Quit
 
 mod backend;
-mod bar_supervisor;
 mod bindings;
 mod capture;
+mod client_supervisor;
 mod convert;
 mod cursor;
 mod effects;
@@ -79,12 +79,11 @@ use tracing::{info, warn};
 #[cfg(feature = "test-support")]
 #[doc(hidden)]
 pub use backend::headless::CursorShown;
-pub use bar_supervisor::BarSpec;
+pub use client_supervisor::ClientSpec;
 pub use error::CompositorError;
 pub use locus_render::{Layer, ShellLevel};
 
 use crate::backend::AnyBackend;
-use crate::bar_supervisor::BarSupervisor;
 use crate::bindings::Keymap;
 use crate::handlers::ClientState;
 #[cfg(feature = "test-support")]
@@ -115,7 +114,9 @@ pub struct HeadlessSpec {
     pub outputs: Vec<OutputSpec>,
     pub socket: SocketSpec,
     pub ipc: IpcSpec,
-    pub bar: BarSpec,
+    pub bar: ClientSpec,
+    /// Runs only when the config names a wallpaper image.
+    pub wallpaper: ClientSpec,
     pub xwayland: XwaylandSpec,
     /// Where X locks and sockets go instead of `/tmp`, without an abstract
     /// socket.
@@ -123,8 +124,8 @@ pub struct HeadlessSpec {
 }
 
 impl HeadlessSpec {
-    /// A real session's endpoints: every socket, the bar and X11 apps
-    /// found automatically.
+    /// A real session's endpoints: every socket, the bar, the wallpaper
+    /// and X11 apps found automatically.
     #[cfg_attr(
         not(any(feature = "winit", feature = "udev")),
         allow(dead_code, reason = "only GPU backends run a real session")
@@ -134,7 +135,8 @@ impl HeadlessSpec {
             outputs,
             socket: SocketSpec::Auto,
             ipc: IpcSpec::Auto,
-            bar: BarSpec::Auto,
+            bar: ClientSpec::Auto,
+            wallpaper: ClientSpec::Auto,
             xwayland: XwaylandSpec::Auto,
             x11_dir: None,
         }
@@ -317,7 +319,7 @@ impl Compositor {
         let event_loop: EventLoop<'static, LocusState> =
             EventLoop::try_new().map_err(event_loop_error)?;
         let mut display: Display<LocusState> = Display::new().map_err(event_loop_error)?;
-        let handoff = locus_config::BarHandoff::new(&config, locus_ipc::PROTOCOL_VERSION);
+        let handoffs = client_supervisor::Handoffs::new(&config);
         let (wm_config, rules, shell) = config.into_parts();
         let wm = locus_wm::State::new(&wm_config, rules);
 
@@ -363,7 +365,7 @@ impl Compositor {
         if let Some(log) = log {
             state.record(log);
         }
-        state.bar = BarSupervisor::new(spec.bar, &handoff);
+        (state.bar, state.wallpaper) = handoffs.supervisors(spec.bar, spec.wallpaper);
         #[cfg(feature = "xwayland")]
         {
             state.xwayland = xwayland::Xwayland::new(
@@ -408,7 +410,7 @@ impl Compositor {
         #[cfg(feature = "udev")]
         state.udev_activation_environment();
         state.advertise_dmabuf();
-        state.bar_start();
+        state.clients_start();
         Ok(Self {
             event_loop,
             display,
@@ -564,10 +566,12 @@ impl LocusState {
             display: display.as_deref(),
             activation: None,
         };
+        self.wallpaper.tick(now, session, &self.handle);
         self.bar.tick(now, session, &self.handle);
     }
 
-    fn bar_start(&mut self) {
+    /// The wallpaper, then the bar: both before autostart.
+    fn clients_start(&mut self) {
         let now = self.clock.now();
         let display = self.x_display().map(OsStr::to_os_string);
         let session = spawn::Session {
@@ -576,6 +580,7 @@ impl LocusState {
             display: display.as_deref(),
             activation: None,
         };
+        self.wallpaper.start(now, session, &self.handle);
         self.bar.start(now, session, &self.handle);
     }
 }
@@ -899,6 +904,105 @@ mod test_support {
         #[must_use]
         pub fn bar_restart_in(&self) -> Option<Duration> {
             let at = self.state.bar.restart_at()?;
+            Some(at.saturating_duration_since(self.state.clock.now()))
+        }
+
+        /// The shm buffer last committed on `output`'s lowest `background`
+        /// layer surface.
+        fn background_buffer(
+            &self,
+            output: &str,
+        ) -> Option<smithay::backend::renderer::utils::Buffer> {
+            use smithay::backend::renderer::utils::with_renderer_surface_state;
+            use smithay::desktop::layer_map_for_output;
+            use smithay::wayland::shell::wlr_layer::Layer as WlrLayer;
+
+            let entry = self.state.output_named(output)?;
+            let surface = layer_map_for_output(&entry.output)
+                .layers_on(WlrLayer::Background)
+                .next()?
+                .wl_surface()
+                .clone();
+            with_renderer_surface_state(&surface, |s| s.buffer().cloned())?
+        }
+
+        /// The protocol id of the buffer on `output`'s `background`
+        /// surface: it changes with every commit of a new buffer.
+        #[must_use]
+        pub fn background_buffer_id(&self, output: &str) -> Option<u32> {
+            use smithay::reexports::wayland_server::Resource;
+            Some(self.background_buffer(output)?.id().protocol_id())
+        }
+
+        /// The size in pixels of the buffer on `output`'s `background`
+        /// surface.
+        #[must_use]
+        pub fn background_buffer_size(&self, output: &str) -> Option<(i32, i32)> {
+            let buffer = self.background_buffer(output)?;
+            smithay::wayland::shm::with_buffer_contents(&buffer, |_, _, data| {
+                (data.width, data.height)
+            })
+            .ok()
+        }
+
+        /// The centre pixel, `[r, g, b, a]`, of the buffer on `output`'s
+        /// `background` surface; `None` without such a surface or buffer.
+        #[must_use]
+        pub fn background_pixel(&self, output: &str) -> Option<[u8; 4]> {
+            use smithay::reexports::wayland_server::protocol::wl_shm::Format;
+            use smithay::wayland::shm::with_buffer_contents;
+
+            let buffer = self.background_buffer(output)?;
+            with_buffer_contents(&buffer, |ptr, len, data| {
+                let column = usize::try_from(data.width / 2).ok()?;
+                let row = usize::try_from(data.height / 2).ok()?;
+                let at = usize::try_from(data.offset).ok()?
+                    + row * usize::try_from(data.stride).ok()?
+                    + column * 4;
+                if at + 4 > len {
+                    return None;
+                }
+                let mut bgra = [0u8; 4];
+                // SAFETY: `at + 4 <= len`, and Smithay maps the pool's
+                // `len` bytes for the duration of this closure. Test
+                // support only; a client writing meanwhile only garbles
+                // the pixel read.
+                #[allow(unsafe_code)]
+                unsafe {
+                    std::ptr::copy_nonoverlapping(ptr.add(at), bgra.as_mut_ptr(), 4);
+                }
+                let [b, g, r, a] = bgra;
+                Some([
+                    r,
+                    g,
+                    b,
+                    if data.format == Format::Xrgb8888 {
+                        0xff
+                    } else {
+                        a
+                    },
+                ])
+            })
+            .ok()?
+        }
+
+        /// The running wallpaper client's process id.
+        #[must_use]
+        pub fn wallpaper_pid(&self) -> Option<u32> {
+            self.state.wallpaper.pid()
+        }
+
+        /// Wallpaper clients spawned so far.
+        #[must_use]
+        pub fn wallpaper_spawns(&self) -> u32 {
+            self.state.wallpaper.spawns()
+        }
+
+        /// How long until the wallpaper client is restarted, by the
+        /// compositor's clock; `None` while none is scheduled.
+        #[must_use]
+        pub fn wallpaper_restart_in(&self) -> Option<Duration> {
+            let at = self.state.wallpaper.restart_at()?;
             Some(at.saturating_duration_since(self.state.clock.now()))
         }
 

@@ -98,6 +98,12 @@ pub enum ConfigErrorKind {
         value: f64,
         expected: &'static str,
     },
+    #[error("{context}: path {path:?} must be {expected}")]
+    InvalidWallpaper {
+        context: String,
+        path: String,
+        expected: &'static str,
+    },
 }
 
 impl ConfigErrorKind {
@@ -129,6 +135,7 @@ impl ConfigErrorKind {
             Self::InvalidWidget { .. } => "bar_widget",
             Self::InvalidOutput { .. } => "output",
             Self::InvalidInput { .. } => "input",
+            Self::InvalidWallpaper { .. } => "wallpaper",
         }
     }
 }
@@ -216,6 +223,7 @@ mod tests {
     use super::*;
 
     #[test]
+    #[expect(clippy::too_many_lines, reason = "one entry per error kind")]
     fn codes_are_distinct_snake_case() {
         let name = ScratchpadName::new("p").unwrap();
         let number = WorkspaceNumber::new(1).unwrap();
@@ -278,6 +286,11 @@ mod tests {
                 value: 0.0,
                 expected: "",
             },
+            ConfigErrorKind::InvalidWallpaper {
+                context: String::new(),
+                path: String::new(),
+                expected: "",
+            },
         ];
         for e in &all {
             match e {
@@ -303,7 +316,8 @@ mod tests {
                 | ConfigErrorKind::InvalidBarStyle { .. }
                 | ConfigErrorKind::InvalidWidget { .. }
                 | ConfigErrorKind::InvalidOutput { .. }
-                | ConfigErrorKind::InvalidInput { .. } => {}
+                | ConfigErrorKind::InvalidInput { .. }
+                | ConfigErrorKind::InvalidWallpaper { .. } => {}
             }
         }
         let codes: HashSet<_> = all.iter().map(ConfigErrorKind::code).collect();

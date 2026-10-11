@@ -695,5 +695,9 @@ expression: config
   },
   "xwayland": {
     "enabled": true
+  },
+  "wallpaper": {
+    "default": null,
+    "workspaces": {}
   }
 }

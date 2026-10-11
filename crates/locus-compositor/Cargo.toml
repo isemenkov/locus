@@ -31,6 +31,7 @@ locus-wm.workspace = true
 locus-config.workspace = true
 locus-render.workspace = true
 locus-ipc.workspace = true
+serde.workspace = true
 serde_json.workspace = true
 smithay = { workspace = true, features = ["wayland_frontend", "desktop"] }
 wayland-protocols-wlr = { workspace = true, features = ["server"] }

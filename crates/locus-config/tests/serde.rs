@@ -2,7 +2,8 @@
 
 use locus_config::{
     BarConfig, BarHandoff, BarPosition, BarStyle, Binding, ClickCommands, Color, Config,
-    Decoration, Key, Modifiers, WidgetConfig, WidgetOptions, WidgetStyle, WorkspaceDef, cmd,
+    Decoration, Key, Modifiers, Wallpaper, WallpaperHandoff, WallpaperMode, WidgetConfig,
+    WidgetOptions, WidgetStyle, WorkspaceDef, cmd,
 };
 use locus_core::{Action, LayoutKind, WorkspaceNumber};
 use proptest::prelude::*;
@@ -291,4 +292,51 @@ fn xwayland_has_a_wire_form() {
     assert_eq!(config, Config::builder().xwayland(false).build());
     let config: Config = serde_json::from_str("{}").unwrap();
     assert!(config.xwayland.enabled);
+}
+
+#[test]
+fn wallpaper_has_a_wire_form() {
+    let config: Config = serde_json::from_str(
+        r##"{
+            "wallpaper": {
+                "default": {"path": "~/a.jpg"},
+                "workspaces": {"3": {"path": "/b.png", "mode": "fit", "color": "#000000"}}
+            }
+        }"##,
+    )
+    .unwrap();
+    let expected = Config::builder()
+        .wallpaper("~/a.jpg")
+        .workspace_wallpaper_with(
+            3,
+            Wallpaper::new("/b.png")
+                .mode(WallpaperMode::Fit)
+                .color("#000000"),
+        )
+        .build();
+    assert_eq!(config, expected);
+    assert_eq!(round_trip(&expected), expected);
+    assert!(Config::default().wallpaper.is_empty());
+}
+
+#[test]
+fn wallpaper_handoff_round_trips() {
+    let valid = Config::builder()
+        .background("#102030")
+        .wallpaper("/a.jpg")
+        .workspace_wallpaper(2, "~/b.webp")
+        .build()
+        .validate()
+        .unwrap();
+    let handoff = WallpaperHandoff::new(&valid, 7);
+    assert_eq!(handoff.protocol, 7);
+    assert_eq!(handoff.locus, env!("CARGO_PKG_VERSION"));
+    assert_eq!(handoff.wallpaper, *valid.wallpaper());
+    assert_eq!(handoff.background, Color::rgb(0x10, 0x20, 0x30));
+    let json = serde_json::to_string(&handoff).unwrap();
+    assert!(json.contains(r#""workspaces":{"2":"#), "{json}");
+    assert_eq!(
+        serde_json::from_str::<WallpaperHandoff>(&json).unwrap(),
+        handoff
+    );
 }

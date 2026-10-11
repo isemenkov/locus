@@ -6,7 +6,8 @@ use std::time::Duration;
 use locus_config::rules::{Matcher, Rule, RuleEffects, RuleExample, RuleName};
 use locus_config::{
     Binding, ClickCommands, Config, ConfigErrors, Decoration, Key, ModeConfig, Modifiers, Output,
-    RuleBuilder, Scratchpad, ScratchpadDef, WidgetConfig, WorkspaceDef, cmd,
+    RuleBuilder, Scratchpad, ScratchpadDef, Wallpaper, WallpaperImage, WidgetConfig, WorkspaceDef,
+    cmd,
 };
 use locus_core::{Action, ScratchpadName, WindowProps, WorkspaceNumber, WorkspaceRef};
 
@@ -832,5 +833,67 @@ fn input_accel_speed_is_checked() {
     let mut config = Config::default();
     config.input.touchpad.accel_speed = -1.0;
     config.input.mouse.accel_speed = 1.0;
+    config.validate().unwrap();
+}
+
+#[test]
+fn wallpaper_paths_and_workspaces_are_checked_at_the_call() {
+    let line = line!() + 4;
+    let errors = errors(
+        Config::builder()
+            .workspaces(4)
+            .wallpaper("")
+            .workspace_wallpaper(2, "relative.jpg")
+            .workspace_wallpaper(9, "/nine.jpg")
+            .workspace_wallpaper(0, "/zero.jpg")
+            .workspace_wallpaper_with(3, Wallpaper::new("/x.png").color("black"))
+            .build(),
+    );
+    assert_eq!(
+        errors.codes(),
+        [
+            "invalid_workspace_number",
+            "invalid_color",
+            "wallpaper",
+            "wallpaper",
+            "workspace_out_of_range",
+        ]
+    );
+    let lines: Vec<u32> = errors
+        .errors()
+        .iter()
+        .map(|e| e.location().unwrap().line())
+        .collect();
+    assert_eq!(lines, [line + 3, line + 4, line, line + 1, line + 2]);
+    let rendered = errors.to_string();
+    assert!(
+        rendered.contains("error[wallpaper]: default wallpaper: path \"\" must be non-empty"),
+        "{rendered}"
+    );
+    assert!(
+        rendered.contains(
+            "wallpaper of workspace 2: path \"relative.jpg\" must be absolute or start with `~/`"
+        ),
+        "{rendered}"
+    );
+    assert!(
+        rendered.contains("error[workspace_out_of_range]: wallpaper names workspace 9, but only 4"),
+        "{rendered}"
+    );
+}
+
+#[test]
+fn hand_written_wallpapers_are_checked_without_locations() {
+    let mut config = Config::default();
+    config.wallpaper.default = Some(WallpaperImage::new("a.jpg"));
+    let errors = errors(config);
+    assert_eq!(errors.codes(), ["wallpaper"]);
+    assert!(errors.errors()[0].location().is_none());
+    let mut config = Config::default();
+    config.wallpaper.default = Some(WallpaperImage::new("~/a.jpg"));
+    config
+        .wallpaper
+        .workspaces
+        .insert(ws(1), WallpaperImage::new("/b.jpg"));
     config.validate().unwrap();
 }

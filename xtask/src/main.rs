@@ -23,9 +23,11 @@ commands:
   deps    dependency DAG check
   snap    cargo insta review [args...]
   template  build and test config-template/ against this checkout
-  run-nested  run locus with the default config and its bar in a winit window
+  run-nested  run locus with the default config, its bar and wallpaper client
+          in a winit window
   install [--prefix /usr/local] [--destdir DIR]
-          build locus, locus-bar and locusctl in release and install them
+          build locus, locus-bar, locus-wallpaper and locusctl in release
+          and install them
           with locus-session, the session entry, the portals file and the
           licences
   release-check [--tag vX] [--allow-dirty] [--no-ci]
@@ -98,18 +100,26 @@ pub(crate) fn cargo(args: &[&str]) -> Result<()> {
     Ok(())
 }
 
-/// Builds `locus-bar` and runs `locus` with `LOCUS_BAR` pointing at it, so
-/// the nested session uses the bar of this checkout.
+/// Builds `locus-bar` and `locus-wallpaper` and runs `locus` with
+/// `LOCUS_BAR` and `LOCUS_WALLPAPER` pointing at them, so the nested
+/// session uses the clients of this checkout.
 fn run_nested() -> Result<()> {
-    cargo(&["build", "-p", "locus-bar"])?;
+    cargo(&["build", "-p", "locus-bar", "-p", "locus-wallpaper"])?;
     let target = env::var_os("CARGO_TARGET_DIR")
         .map_or_else(|| workspace_root().join("target"), PathBuf::from);
     let bar = target.join("debug").join("locus-bar");
+    let wallpaper = target.join("debug").join("locus-wallpaper");
     let args = ["run", "-p", "locus", "--features", "winit"];
-    println!("$ LOCUS_BAR={} cargo {}", bar.display(), args.join(" "));
+    println!(
+        "$ LOCUS_BAR={} LOCUS_WALLPAPER={} cargo {}",
+        bar.display(),
+        wallpaper.display(),
+        args.join(" ")
+    );
     let status = Command::new(cargo_bin())
         .args(args)
         .env("LOCUS_BAR", &bar)
+        .env("LOCUS_WALLPAPER", &wallpaper)
         .status()
         .context("spawning cargo run")?;
     if !status.success() {

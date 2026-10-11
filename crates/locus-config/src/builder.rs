@@ -13,7 +13,7 @@ use crate::layout::{LayoutError, LayoutStyle};
 use crate::rules::{Matcher, Pattern, Rule, RuleEffects, RuleError, RuleExample, RuleName};
 use crate::{
     Appearance, BarConfig, Binding, ColorError, Config, ConfigErrorKind, InputConfig, Key,
-    KeyboardConfig, Modifiers, Output, WorkspaceDef,
+    KeyboardConfig, Modifiers, Output, Wallpaper, WorkspaceDef,
 };
 
 /// A builder input that could not be turned into config data. Recorded
@@ -382,6 +382,47 @@ impl ConfigBuilder {
     /// X11 apps on (the default) or off.
     pub fn xwayland(mut self, enabled: bool) -> Self {
         self.config.xwayland.enabled = enabled;
+        self
+    }
+
+    /// The image of every workspace without its own, scaled with
+    /// [`WallpaperMode::Fill`](crate::WallpaperMode::Fill). `path` is
+    /// absolute or starts with `~/`.
+    #[track_caller]
+    pub fn wallpaper(self, path: impl Into<String>) -> Self {
+        self.wallpaper_with(Wallpaper::new(path))
+    }
+
+    /// [`ConfigBuilder::wallpaper`] with a mode or colour.
+    #[track_caller]
+    pub fn wallpaper_with(mut self, wallpaper: Wallpaper) -> Self {
+        self.config.pending.extend(wallpaper.pending);
+        self.config.wallpaper.default = Some(wallpaper.image);
+        self.config.origins.wallpaper_default = Some(Location::caller());
+        self
+    }
+
+    /// The image of output workspaces numbered `workspace`; the last call
+    /// for a number wins.
+    #[track_caller]
+    pub fn workspace_wallpaper(self, workspace: u8, path: impl Into<String>) -> Self {
+        self.workspace_wallpaper_with(workspace, Wallpaper::new(path))
+    }
+
+    /// [`ConfigBuilder::workspace_wallpaper`] with a mode or colour.
+    #[track_caller]
+    pub fn workspace_wallpaper_with(mut self, workspace: u8, wallpaper: Wallpaper) -> Self {
+        self.config.pending.extend(wallpaper.pending);
+        if let Some(number) = self.record(workspace_number(workspace)) {
+            self.config
+                .wallpaper
+                .workspaces
+                .insert(number, wallpaper.image);
+            self.config
+                .origins
+                .wallpaper_workspaces
+                .insert(number, Location::caller());
+        }
         self
     }
 

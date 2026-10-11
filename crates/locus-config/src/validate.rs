@@ -10,7 +10,8 @@ use crate::rules::{RuleError, RuleName, RuleSet};
 use crate::{
     Appearance, BarConfig, BatteryOptions, Binding, ClickCommands, Config, ConfigError,
     ConfigErrorKind, ConfigErrors, Decoration, InputConfig, KeyboardConfig, MprisOptions,
-    NetworkOptions, OutputConfig, VolumeOptions, WidgetConfig, WorkspaceDef, XwaylandConfig,
+    NetworkOptions, OutputConfig, VolumeOptions, WallpaperConfig, WallpaperImage, WidgetConfig,
+    WorkspaceDef, XwaylandConfig,
 };
 
 pub(crate) const MAX_ANIMATION: Duration = Duration::from_millis(1000);
@@ -40,6 +41,7 @@ pub struct ShellConfig {
     pub outputs: Vec<OutputConfig>,
     pub input: InputConfig,
     pub xwayland: XwaylandConfig,
+    pub wallpaper: WallpaperConfig,
 }
 
 impl ValidConfig {
@@ -98,6 +100,11 @@ impl ValidConfig {
         &self.config.xwayland
     }
 
+    #[must_use]
+    pub fn wallpaper(&self) -> &WallpaperConfig {
+        &self.config.wallpaper
+    }
+
     /// Splits into what `locus_wm::State::new` takes and the rest.
     #[must_use]
     pub fn into_parts(self) -> (WmConfig, RuleSet, ShellConfig) {
@@ -112,6 +119,7 @@ impl ValidConfig {
             outputs: c.outputs,
             input: c.input,
             xwayland: c.xwayland,
+            wallpaper: c.wallpaper,
         };
         (c.wm, self.rules, shell)
     }
@@ -151,12 +159,14 @@ impl Config {
     /// 10. outputs: names unique, scale finite, in `0.25..=8` and a
     ///     multiple of 1/120, mode size non-zero, `refresh_mhz` non-zero,
     ///     no two outputs at the same position;
-    /// 11. input: touchpad and mouse `accel_speed` finite and in `-1..=1`.
+    /// 11. input: touchpad and mouse `accel_speed` finite and in `-1..=1`;
+    /// 12. wallpaper: paths non-empty and absolute or starting with `~/`,
+    ///     workspace numbers in range.
     ///
     /// Not checked: rule and output `name`s (machine-specific), whether a
     /// configured mode is offered (known only when the monitor is plugged
     /// in), xkb names (checked when the keymap is built), the presence of a
-    /// `Quit` binding.
+    /// `Quit` binding, whether a wallpaper file exists (the client warns).
     ///
     /// # Errors
     ///
@@ -177,6 +187,7 @@ impl Config {
         v.bar();
         v.outputs();
         v.input();
+        v.wallpaper();
         let errors = v.errors;
         match rules {
             Some(rules) if errors.is_empty() => {
@@ -493,6 +504,37 @@ impl Validator<'_> {
                 );
             }
         }
+    }
+
+    fn wallpaper(&mut self) {
+        let c = self.config;
+        let wallpaper = &c.wallpaper;
+        if let Some(image) = &wallpaper.default {
+            self.check_wallpaper(image, "default wallpaper", c.origins.wallpaper_default);
+        }
+        for (&number, image) in &wallpaper.workspaces {
+            let at = c.origins.wallpaper_workspaces.get(&number).copied();
+            self.check_workspace(number, || "wallpaper".to_owned(), at);
+            self.check_wallpaper(image, &format!("wallpaper of workspace {number}"), at);
+        }
+    }
+
+    fn check_wallpaper(&mut self, image: &WallpaperImage, context: &str, at: Option<Loc>) {
+        let expected = if image.path.is_empty() {
+            "non-empty"
+        } else if !(image.path.starts_with('/') || image.path.starts_with("~/")) {
+            "absolute or start with `~/`"
+        } else {
+            return;
+        };
+        self.push(
+            ConfigErrorKind::InvalidWallpaper {
+                context: context.to_owned(),
+                path: image.path.clone(),
+                expected,
+            },
+            at,
+        );
     }
 
     fn bar(&mut self) {

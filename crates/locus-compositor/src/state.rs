@@ -49,8 +49,8 @@ use smithay::wayland::shm::ShmState;
 use tracing::{debug_span, error, info, info_span, trace, warn};
 
 use crate::backend::AnyBackend;
-use crate::bar_supervisor::BarSupervisor;
 use crate::bindings::Keymap;
+use crate::client_supervisor::{self, ClientSupervisor};
 use crate::cursor::Cursors;
 use crate::focus::GrabRoot;
 use crate::frame::{CursorDraw, CursorImage};
@@ -220,7 +220,8 @@ pub(crate) struct LocusState {
     pub(crate) ghosts: HashMap<WindowId, OutputId>,
     pub(crate) children: Vec<Child>,
     pub(crate) ipc: IpcServer,
-    pub(crate) bar: BarSupervisor,
+    pub(crate) bar: ClientSupervisor,
+    pub(crate) wallpaper: ClientSupervisor,
     #[cfg(feature = "xwayland")]
     pub(crate) xwayland: Option<crate::xwayland::Xwayland>,
     /// Every `Broadcast` effect so far, for tests.
@@ -347,7 +348,8 @@ impl LocusState {
             ghosts: HashMap::new(),
             children: Vec::new(),
             ipc: IpcServer::default(),
-            bar: BarSupervisor::default(),
+            bar: ClientSupervisor::none(client_supervisor::BAR),
+            wallpaper: ClientSupervisor::none(client_supervisor::WALLPAPER),
             #[cfg(feature = "xwayland")]
             xwayland: None,
             #[cfg(feature = "test-support")]

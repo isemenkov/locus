@@ -6,6 +6,15 @@ RUN apt-get update \
 RUN cargo install --locked --root /opt/xwayland-satellite \
       --git https://github.com/Supreeeme/xwayland-satellite --tag v0.8.3 xwayland-satellite
 
+FROM rust:1.99.0-trixie AS libdisplay-info
+
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends meson ninja-build hwdata python3 \
+ && rm -rf /var/lib/apt/lists/*
+RUN git clone --depth 1 --branch 0.3.0 https://gitlab.freedesktop.org/emersion/libdisplay-info.git /src \
+ && meson setup /build /src --prefix=/usr/local --buildtype=release \
+ && meson install -C /build --destdir /opt/libdisplay-info
+
 FROM rust:1.99.0-trixie AS dev
 
 ARG UID=1000
@@ -25,7 +34,6 @@ RUN apt-get update \
       libgbm-dev \
       libegl-dev \
       libgles-dev \
-      libdisplay-info-dev \
       libpixman-1-dev \
       libegl-mesa0 \
       libgl1-mesa-dri \
@@ -37,6 +45,9 @@ RUN apt-get update \
       xterm \
  && rm -rf /var/lib/apt/lists/*
 COPY --from=xwayland-satellite /opt/xwayland-satellite/bin/xwayland-satellite /usr/local/bin/
+# Trixie ships libdisplay-info 0.2 (soname 2); hosts like Arch ship 0.3 (soname 3).
+COPY --from=libdisplay-info /opt/libdisplay-info/usr/local/ /usr/local/
+RUN ldconfig
 
 RUN rustup component add clippy rustfmt
 

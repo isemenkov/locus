@@ -5,7 +5,7 @@ use std::num::NonZeroU8;
 use locus_config::rules::{Matcher, Pattern, Rule, RuleEffects, RuleExample, RuleName};
 use locus_config::{
     BarConfig, Binding, Color, Config, Key, Modifiers, RuleBuilder, Scratchpad, ScratchpadDef,
-    WorkspaceDef, cmd,
+    Wallpaper, WallpaperImage, WallpaperMode, WorkspaceDef, cmd,
 };
 use locus_core::{
     Action, ColumnWidth, LayoutKind, OutputName, Proportion, ScratchpadName, WindowProps,
@@ -236,4 +236,41 @@ fn xwayland_is_on_by_default_and_can_be_switched_off() {
     let off = Config::builder().xwayland(false).build();
     assert!(!off.xwayland.enabled);
     assert!(!off.validate().unwrap().xwayland().enabled);
+}
+
+#[test]
+fn wallpapers_default_and_per_workspace_last_call_wins() {
+    let config = Config::builder()
+        .wallpaper("/first.jpg")
+        .wallpaper_with(Wallpaper::new("~/default.jpg").mode(WallpaperMode::Tile))
+        .workspace_wallpaper(2, "/two.png")
+        .workspace_wallpaper_with(2, Wallpaper::new("/again.png").color("#112233"))
+        .workspace_wallpaper(5, "/five.webp")
+        .build();
+    let wallpaper = &config.wallpaper;
+    assert_eq!(
+        wallpaper.default,
+        Some(WallpaperImage {
+            path: "~/default.jpg".into(),
+            mode: WallpaperMode::Tile,
+            color: None,
+        })
+    );
+    assert_eq!(
+        wallpaper
+            .workspaces
+            .keys()
+            .map(|n| n.get().get())
+            .collect::<Vec<_>>(),
+        [2, 5]
+    );
+    assert_eq!(
+        wallpaper.workspaces[&WorkspaceNumber::new(2).unwrap()],
+        WallpaperImage {
+            path: "/again.png".into(),
+            mode: WallpaperMode::Fill,
+            color: Some(Color::rgb(0x11, 0x22, 0x33)),
+        }
+    );
+    config.validate().unwrap();
 }

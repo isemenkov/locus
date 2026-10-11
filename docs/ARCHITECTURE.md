@@ -59,6 +59,7 @@ locus/
     locus-render/             draw plan (pure) + GLES elements: borders, rounded clips, scrim, damage
     locus-compositor/         Smithay adapter: event loop, backends, protocols, input, effect executor
     locus-bar/                bar client: widget engine, providers, layer-shell transport
+    locus-wallpaper/          wallpaper client: per-workspace images on the background layer
     locus/                    composition root: `run(config)`, default config, `locus` binary
     locusctl/                 CLI binary over locus-ipc
   config-template/            starter user-config crate (copied to ~/.config/locus); own [workspace],
@@ -78,7 +79,8 @@ locus/
                        │                        │
                   locus-config ─────────────────┤
           ┌────────────┼──────────────┐         │
-   locus-render ─▶ locus-compositor  locus-bar ──┘
+   locus-render ─▶ locus-compositor  locus-bar ──┤
+                       │             locus-wallpaper ┘
                        │
                      locus  (composition root)        locusctl ── locus-ipc
 ```
@@ -94,7 +96,8 @@ Resolved edges (the exact table lives in `xtask/src/deps.rs`):
 | `locus-render` | core, config, wm (reads `Scene` and `AnimationSet`) |
 | `locus-compositor` | core, wm, config, render, ipc (`frame.rs` asks `locus-render` for the draw plan) |
 | `locus-bar` | core, config, ipc |
-| `locus` | core, config, compositor (the bar is spawned by binary name, not linked) |
+| `locus-wallpaper` | core, config, ipc |
+| `locus` | core, config, compositor (the bar and the wallpaper are spawned by binary name, not linked) |
 | `locusctl` | core, ipc |
 
 Rules (the morphly "only `pipeline` imports every stage" rule). Cargo only
@@ -115,9 +118,10 @@ dependencies, transitively (dev-dependencies are exempt):
 - Only `locus-compositor` touches Smithay, apart from `locus-render`'s
   `gles` feature (Smithay's GLES renderer types, enabled by the
   compositor's `winit` feature); only `locus-render` contains GPU code;
-  only `locus-bar` touches D-Bus/PipeWire/sysfs. Without `gles`,
+  only `locus-bar` touches D-Bus/PipeWire/sysfs; only `locus-wallpaper`
+  decodes images. Without `gles`,
   `locus-render` is pure and builds with no Smithay.
-- Only the `locus` crate wires the compositor, the bar supervisor, the IPC
+- Only the `locus` crate wires the compositor, the client supervisors, the IPC
   server and the config together. It contains no logic of its own.
 - `locus-ipc` depends only on `locus-core` + `serde`, so third-party tools
   can depend on it without pulling in the compositor.
@@ -698,7 +702,8 @@ fn config_is_valid() {
 - **Schema.** `Config { wm: WmConfig, rules, bindings, workspaces (labels/
   icons, same on every output), appearance (border width + active/
   inactive/urgent colours, corner radius, background), keyboard (xkb
-  RMLVO names, repeat), autostart, bar, outputs, input }`, all `Serialize + Deserialize`
+  RMLVO names, repeat), autostart, bar, outputs, input, xwayland,
+  wallpaper }`, all `Serialize + Deserialize`
   with `#[serde(default)]`. Scratchpad definitions stay in
   `WmConfig::scratchpads`; a pad key is an ordinary `ToggleScratchpad`
   binding. Wire forms: keys as raw keysym `u32`, modifiers as bitflags
@@ -718,6 +723,16 @@ fn config_is_valid() {
   accel_speed, accel_profile } }`, applied best-effort by libinput
   capability (a device that taps is a touchpad). Defaults: tap and
   natural scroll on touchpads, neither on mice.
+- **Wallpaper.** `wallpaper: WallpaperConfig { default:
+  Option<WallpaperImage>, workspaces: BTreeMap<WorkspaceNumber,
+  WallpaperImage> }`, `WallpaperImage { path, mode: WallpaperMode (fill,
+  fit, stretch, center, tile), color: Option<Color> }`; map keys are
+  strings on the wire (`"3"`). Builder `.wallpaper(path)`,
+  `.wallpaper_with(Wallpaper::new(path).mode(..).color(..))`,
+  `.workspace_wallpaper(n, path)`, `.workspace_wallpaper_with(n, ..)`;
+  the last call for a number wins. Empty by default: no wallpaper client
+  runs and `appearance.background` shows. Handed to `locus-wallpaper` as
+  `WallpaperHandoff { locus, protocol, wallpaper, background }` (§12a).
 - **Builder errors.** Builder methods take plain inputs and never fail or
   panic. Bad input (a pad name with a space, workspace `0`, proportion
   `1.5`, a malformed colour, an invalid rule name) is recorded with the
@@ -734,7 +749,10 @@ fn config_is_valid() {
   duplicate names, scale non-finite, outside `0.25..=8` or not a
   multiple of 1/120 with the nearest one suggested, zero mode size or
   refresh, two outputs at one position); input (`input`: `accel_speed`
-  outside `-1..=1`). Not errors: no `Quit` binding, rule and output names
+  outside `-1..=1`); wallpaper (`wallpaper`: an empty path or one neither
+  absolute nor starting with `~/`; `workspace_out_of_range` for a
+  workspace image above the count). Not errors: a wallpaper file that
+  does not exist (the client warns), no `Quit` binding, rule and output names
   (machine-specific), a configured mode the monitor does not offer
   (`warn!` naming the offered modes, then the size at its highest
   refresh, else the preferred mode), unknown xkb names (startup fails with
@@ -822,8 +840,8 @@ locus-compositor/src/
   outputs.rs        pure: pick_mode, arrange, configured (output config over a backend's spec)
   pacing.rs         pure: per-output vblank pacing state (Idle / Pending { redraw } / Paused)
                     and the frame held for its vblank
-  bar_supervisor.rs BarSpec; spawns locus-bar with its hand-off on stdin (non-blocking, written from
-                    a calloop source), restarts with backoff
+  client_supervisor.rs ClientSpec, Handoffs; spawns locus-bar and locus-wallpaper with their hand-offs
+                    on stdin (non-blocking, written from a calloop source), restarts with backoff
   frame_stats.rs    per-output ring of the last 600 frames: CPU time, damaged share, layer count
   xwayland/         (feature `xwayland`) mod.rs: XwaylandSpec discovery, --test-listenfd-support,
                     lazy satellite spawn, crash-loop guard, debug-state status; sockets.rs: X
@@ -1009,13 +1027,19 @@ locus-compositor/src/
   unknown names → `default`, no `default` → a built-in arrow). Hidden →
   nothing. winit hides the host cursor. Children inherit the user's
   `XCURSOR_*` from the environment; nothing is set.
-- **Bar supervisor.** `BarSpec { Disabled, Auto, Command }` (headless
-  default `Disabled`; winit and the `locus` binary `Auto`: `LOCUS_BAR`,
-  else `locus-bar` beside the executable, else on `PATH`). The bar is
-  spawned through `spawn.rs` with stdin piped, gets `BarHandoff` as one
-  JSON object and stdin closed. The 1 s tick notices its exit; restarts
-  wait 1 s doubling to 30 s, reset after 60 s alive; exit code 3 or a
-  failed spawn stops supervision. Times come from the compositor clock.
+- **Client supervisors.** One `ClientSupervisor` each for the bar and
+  the wallpaper, set by `HeadlessSpec.bar` and `.wallpaper`:
+  `ClientSpec { Disabled, Auto, Command }` (headless default `Disabled`;
+  winit, udev and the `locus` binary `Auto`: `LOCUS_BAR` /
+  `LOCUS_WALLPAPER`, else the binary of that name beside the executable,
+  else on `PATH`). The bar runs when the config enables it, the
+  wallpaper when the config names an image. Each is spawned through
+  `spawn.rs` with stdin piped, gets its hand-off (`BarHandoff`,
+  `WallpaperHandoff`) as one JSON object and stdin closed; the wallpaper
+  starts first, both before autostart. The 1 s tick notices an exit;
+  restarts wait 1 s doubling to 30 s, reset after 60 s alive; exit code
+  3 or a failed spawn stops that client's supervision. Times come from
+  the compositor clock.
 - **Windows.** A toplevel maps (`WindowMapped`) on its initial commit,
   before any buffer, with props from `xdg_toplevel` (`app_id`, `title`,
   `parent` resolved to a mapped `WindowId`, min/max size where both
@@ -1542,6 +1566,56 @@ locus-bar/src/
   focused column marked. It comes from the snapshot's `track`, so the
   first state already has it.
 
+## 12a. Wallpaper (`locus-wallpaper`)
+
+**Decision:** a first-party separate process like the bar (§12), so
+decoding large or untrusted image files never runs on the compositor's
+thread. Layer shell already places it (`ShellLevel::Background`); the
+compositor has no wallpaper code beyond the supervisor.
+
+```
+locus-wallpaper/src/
+  main.rs        stdin hand-off or --config FILE → run → exit code
+  lib.rs         read_handoff / parse_handoff (protocol check)
+  error.rs       WallpaperError: wallpaper_config, wallpaper_incompatible, wayland, io
+  choice.rs      (config, outputs' active workspaces) → image per output
+  image.rs       `~/` expansion, decode (image: JPEG, PNG, WebP), Sources: one decode per path
+  compose.rs     Placement per WallpaperMode, compose to a buffer-sized pixmap, Recent (LRU)
+  ipc.rs         subscribe [workspace, focus, outputs] + state; events trigger a state request
+  transport.rs   SCTK: a layer surface per output, shm buffers, fractional scale + viewport
+```
+
+- **Surfaces.** Per `wl_output` whose image is set: layer `background`,
+  namespace `locus-wallpaper`, anchored to all edges with size `0×0`,
+  `exclusive_zone = -1`, no keyboard, an empty input region, opaque
+  region over the whole surface, `XRGB8888` buffers. Created only for
+  outputs with an image and destroyed when the image goes, so
+  `appearance.background` stays the fallback. Outputs are matched to the
+  snapshot by `wl_output` name (v4).
+- **Choice.** An output shows the image of its active workspace, else
+  the default; workspace numbers are per output, so an image for
+  workspace 3 shows on every output whose active workspace is 3. Until
+  the first snapshot nothing is shown; without `LOCUS_SOCKET` (a manual
+  run) every output shows the default.
+- **Scale.** With `wp_fractional_scale_v1` and `wp_viewporter` the buffer
+  is `round(logical × preferred / 120)` and the viewport destination the
+  logical size; otherwise the integer buffer scale.
+- **Scaling.** `Fill` covers and crops centred, `Fit` letterboxes,
+  `Stretch` distorts, `Center` is 1:1 in physical pixels, `Tile` repeats
+  from the top-left (swaybg's modes). The cropped source is resized by
+  `image::imageops::resize` (Catmull-Rom, its support widened when
+  downscaling, so a 6000-pixel photo does not alias) and drawn over the
+  image's colour, else `appearance.background`, with tiny-skia.
+- **Caches.** Decoded images by path, decoded on first use and kept; a
+  path that failed is warned about once and shows the colour. Per
+  surface, the last 3 composed buffers by (image, physical size, scale),
+  so flipping between two workspaces does not scale again. A surface
+  commits only when that key changes: an idle session, or a switch to a
+  workspace with the same image, commits nothing.
+- **Hand-off.** `WallpaperHandoff { locus, protocol, wallpaper,
+  background }`; another protocol exits 3 (not restarted), another crate
+  version warns.
+
 ## 13. Errors, logging, diagnostics
 
 - Library crates: one `thiserror` enum per crate (`LayoutError`,
@@ -1579,13 +1653,17 @@ locus-bar/src/
   or `max < step`, mpris `max_chars == 0`, script `interval_ms == 0`,
   `ipc_text` names not `[a-z0-9_-]{1,64}` or repeated in one bar. `BarError`:
   `bar_config`, `bar_incompatible`, `wayland`, `font`, `io`, printed by
-  `locus-bar` as `error[code]: message`.
+  `locus-bar` as `error[code]: message`. `wallpaper` for a wallpaper
+  path that is empty or neither absolute nor `~/`. `WallpaperError`:
+  `wallpaper_config`, `wallpaper_incompatible`, `wayland`, `io`, printed
+  by `locus-wallpaper` the same way; an unreadable image is a `warn!`,
+  not an error.
   Protocol mistakes of clients (a screencopy buffer of the wrong size, a
   power mode for a gone output) are per-request protocol events plus a
   `debug!`, never a `CompositorError`.
   `locus-ipc`: `ErrorCode` on the wire (§11), `ClientError::code()` on the
   client side, printed by `locusctl` as `error[code]: message`.
-- Binaries (`locus`, `locusctl`, `locus-bar`, `xtask`): `anyhow` for
+- Binaries (`locus`, `locusctl`, `locus-bar`, `locus-wallpaper`, `xtask`): `anyhow` for
   propagation. `ConfigError` renders with rule/binding names so a failed
   `validate` reads like a compiler error.
 - `tracing` everywhere. Spans: `event{kind}` around each `State::handle`,
@@ -1609,7 +1687,8 @@ locus-bar/src/
 | `locusctl` | clap parse table (every `Action` spelled through the CLI, exhaustive), the binary against a fake server thread (output formats, remote error and missing socket exit codes) |
 | `locus-render` | compile-only check that the elements satisfy `RenderElement` for `GlesRenderer` and (feature `multi`) `GbmMultiRenderer`; draw plans of `wm` scenes (no GPU): `insta` snapshots of layer lists, ghosts and animation mid-flight with a fixed `Instant`; `RenderCache` bookkeeping unit tests; shader sources checked for their uniforms. Shader compilation and drawing are checked by hand |
 | `locus-compositor` | integration tests against the headless backend: `wayland-client` test clients on `UnixStream::pair` in the same thread, each wait alternating `Compositor::dispatch(0)` with non-blocking client reads until a `wl_display.sync` returns; assertions on what clients received (configures, states, `close`, keyboard enter/keys), `wm().snapshot()` and the recorded layers (animations advanced with the `ManualClock`); key events injected as evdev codes through the same filter as winit's; a `ManualClock` through `Compositor::with_clock`. IPC: connections on `UnixStream::pair` via `insert_ipc_client`, read without blocking between dispatches; the `all` stream compared with the recorded `Broadcast` effects; caps, malformed lines, disconnects; one file binds real sockets in a tempdir for the directory rules. The test API sits behind the `test-support` feature. Pure units: `pick_mode`/`arrange` tables, `clamp` table + proptest (always lands on an output), `Pacing`, cursor theme fallback/size/animation with an injected loader, VT keysyms. Headless: cursor status per surface and shape (`cursor_shown`), relative motion across outputs (`pointer_motion`), output config applied, no dmabuf without a GPU. Step 14 suites, one per protocol family: `popups`, `layer_focus`, `selection` (two clients, real pipes), `decoration`, `activation` (spawned children's environment), `fractional_scale` (+ viewport), `presentation`, `session_lock` (fake session for VT keys), `idle` (real 50 ms timeout), `output_power`, `pointer_constraints`, `screencopy` (shm contents read back); pure: the focus precedence table, activation freshness, confine rects, held frames. Step 15: `xwayland.rs` with `tests/common/fake-satellite.sh` (records argv, `DISPLAY` and its inherited fds, checked as listening in `/proc/net/unix`; accepts one client with `perl`) on a tempdir X directory: lazy start, `DISPLAY` in spawned children, restart by the next client, crash-loop stop, `--test-listenfd-support` failing, config off, missing binary, release on drop, `debug state`; pure: display search, lock format and stale locks, crash-loop counter. One test runs a real satellite (0.8.3), Xwayland and `xterm`, all in the dev image, so a native `cargo xtask ci` needs them installed. Step 16: `record.rs` (three recorded sessions replay with every checkpoint equal, a full disk stops recording only), `damage.rs` (5 s idle renders nothing, a focus move damages the two borders, a commit its surface, a bar redraw the bar; `frame_stats`), `isolation.rs` (a killed bar's zone released and the bar back after backoff, a stopped bar with a 128 KiB hand-off, a bar exiting mid hand-off, a child ignoring `SIGTERM` at quit; clients vanishing with a popup grab, before acking, mid capture, holding the clipboard; an unsent configure serial, an oversized buffer, long titles, 1000 map/unmap cycles, a client that stops reading; a proptest of 50 random operations over 3 clients with invariants after each). Winit is checked by hand (`cargo xtask run-nested`); udev (DRM, libseat, libinput, EDID, multi-GPU) is built and linted in CI and checked by hand from a TTY |
-| `locus-bar` | layout arithmetic with a no-overlap proptest; `OutputView`s and click/wheel → `Click` tables per button, `SystemState::apply`; the format renderer (proptest: valid templates leave no placeholder) and icon bands; PNG paint snapshots (`insta` binary) of every widget and state, decoration and scratchpad status, scale 1 and 2 (tray included), with a fixture font only; providers without a session: clock boundaries, sysfs on tempdir trees and recorded uevent datagrams, `LineSplitter`, `Backoff` and real `sh` scripts on a calloop loop, volume arithmetic; the D-Bus thread against a private `dbus-daemon` (tempdir config; the test fails when the binary is missing) with fake NetworkManager, MPRIS players, SNI items and watcher served by zbus; the IPC provider against a scripted server on `UnixStream::pair`; end-to-end tests running the real binary against a headless compositor on real sockets (clicks, idle commits, a script line and a bar text redrawing, a click command spawned; a tray menu opened by a right click as a popup above the bar and chosen by keys, on a private bus). Menus: `dbusmenu` layout parsing from a recorded reply, a fake `dbusmenu` (open, click, `LayoutUpdated` re-read), the navigation table, PNG snapshots of a level at scale 1 and 2. PipeWire is checked by hand. Compositor side: `layer_shell.rs`, `pointer.rs`, `bar_supervisor.rs` (scripts as fake bars, `ManualClock` backoff), `ipc_bar_text.rs` |
+| `locus-bar` | layout arithmetic with a no-overlap proptest; `OutputView`s and click/wheel → `Click` tables per button, `SystemState::apply`; the format renderer (proptest: valid templates leave no placeholder) and icon bands; PNG paint snapshots (`insta` binary) of every widget and state, decoration and scratchpad status, scale 1 and 2 (tray included), with a fixture font only; providers without a session: clock boundaries, sysfs on tempdir trees and recorded uevent datagrams, `LineSplitter`, `Backoff` and real `sh` scripts on a calloop loop, volume arithmetic; the D-Bus thread against a private `dbus-daemon` (tempdir config; the test fails when the binary is missing) with fake NetworkManager, MPRIS players, SNI items and watcher served by zbus; the IPC provider against a scripted server on `UnixStream::pair`; end-to-end tests running the real binary against a headless compositor on real sockets (clicks, idle commits, a script line and a bar text redrawing, a click command spawned; a tray menu opened by a right click as a popup above the bar and chosen by keys, on a private bus). Menus: `dbusmenu` layout parsing from a recorded reply, a fake `dbusmenu` (open, click, `LayoutUpdated` re-read), the navigation table, PNG snapshots of a level at scale 1 and 2. PipeWire is checked by hand. Compositor side: `layer_shell.rs`, `pointer.rs`, `client_supervisor.rs` (scripts as fake bars and wallpaper clients, every case for both, `ManualClock` backoff), `ipc_bar_text.rs` |
+| `locus-wallpaper` | pure: `place` table per mode and a sweep of degenerate and extreme sizes (crop inside the source, placement inside the buffer), exact pixels for `Center`/`Tile`/transparency/colour fill, `Recent` eviction, choice table, `~/` expansion, a failed path tried once, hand-off protocol check; PNG snapshots (`insta` binary) of every mode at scale 1 and 1.5 from generated gradients; end-to-end: the real binary against a headless compositor with two outputs (one at 1.5) on real sockets, asserting through the `test-support` accessors `background_pixel`, `background_buffer_size` and `background_buffer_id`: each output follows its active workspace and the default, JPEG/PNG/WebP, a missing image shows its colour, no surface without an image, a hot-plugged output, the buffer in physical pixels with the layer at the output's logical rect and no exclusive zone, no commit while idle or for the same image |
 
 The bulk of behaviour lives in the pure crates, so `cargo nextest run` over
 them is the primary feedback loop. It runs without a GPU, a seat, or a
@@ -1679,3 +1758,13 @@ Each step gets a `docs/stepN-implementation-plan.md` in the morphly format:
 scope recap, sources of truth, decisions table, phases, tests, definition of
 done, open risks, and a status section with measured actuals and an explicit
 deferral table (nothing silently dropped).
+
+The same rule holds after the build order is done: every change request
+(feature, fix, refactor, dependency bump, tooling change) gets its own
+`docs/changes/NNN-<slug>-implementation-plan.md` in that format before
+work starts, and is listed in
+[implementation-plan.md](implementation-plan.md#change-requests). The only
+exception is a config-only change: one that edits configuration values
+alone (`config-template/` settings, `*.toml` tool configs, CI or docker
+settings) and touches no Rust code in `crates/`, `xtask/` or the
+`locus-config` schema.

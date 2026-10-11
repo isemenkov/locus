@@ -1,14 +1,15 @@
-//! Keeps `locus-bar` running beside the compositor.
+//! Keeps a first-party client (`locus-bar`, `locus-wallpaper`) running
+//! beside the compositor.
 //!
-//! The bar is spawned like any child (so it gets `WAYLAND_DISPLAY`,
-//! `LOCUS_SOCKET` and `DISPLAY`) with its [`BarHandoff`] written to stdin as one JSON
-//! object, then stdin closed. The pipe is non-blocking and written from the
-//! event loop as the bar reads it: a stopped bar must not stop the
-//! compositor. Its exit is noticed by the 1 s tick. It is
-//! restarted after 1 s, the delay doubling up to 30 s and reset once a bar
-//! ran 60 s; exit code `3` (incompatible protocol) or a failed spawn stops
-//! the supervision. Times come from the compositor's clock. When the
-//! compositor exits the bar is left to end on Wayland EOF.
+//! The client is spawned like any child (so it gets `WAYLAND_DISPLAY`,
+//! `LOCUS_SOCKET` and `DISPLAY`) with its hand-off written to stdin as one
+//! JSON object, then stdin closed. The pipe is non-blocking and written
+//! from the event loop as the client reads it: a stopped client must not
+//! stop the compositor. Its exit is noticed by the 1 s tick. It is
+//! restarted after 1 s, the delay doubling up to 30 s and reset once a
+//! client ran 60 s; exit code `3` (incompatible protocol) or a failed
+//! spawn stops the supervision. Times come from the compositor's clock.
+//! When the compositor exits the client is left to end on Wayland EOF.
 
 use std::io::{ErrorKind, Write};
 use std::path::PathBuf;
@@ -16,8 +17,9 @@ use std::process::{Child, ChildStdin, Stdio};
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
-use locus_config::BarHandoff;
+use locus_config::{BarHandoff, ValidConfig, WallpaperHandoff};
 use locus_core::Command;
+use serde::Serialize;
 use smithay::reexports::calloop::generic::Generic;
 use smithay::reexports::calloop::{Interest, LoopHandle, Mode, PostAction};
 use smithay::reexports::rustix;
@@ -31,23 +33,76 @@ const FIRST_DELAY: Duration = Duration::from_secs(1);
 const MAX_DELAY: Duration = Duration::from_secs(30);
 const HEALTHY: Duration = Duration::from_secs(60);
 
-/// Exit code with which a bar asks not to be restarted.
+/// Exit code with which a client asks not to be restarted.
 const INCOMPATIBLE: i32 = 3;
 
-/// Which bar the compositor runs.
+/// Which binary the compositor runs for a first-party client.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub enum BarSpec {
+pub enum ClientSpec {
     /// None.
     #[default]
     Disabled,
-    /// `LOCUS_BAR`, else `locus-bar` next to the running executable, else
-    /// `locus-bar` on `PATH`; none found is a warning, not an error.
+    /// The client's environment variable (`LOCUS_BAR`, `LOCUS_WALLPAPER`),
+    /// else the binary of its name next to the running executable, else on
+    /// `PATH`; none found is a warning, not an error.
     Auto,
     Command(Command),
 }
 
+/// A client's name and the variable naming its binary.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Client {
+    pub(crate) name: &'static str,
+    pub(crate) env: &'static str,
+}
+
+pub(crate) const BAR: Client = Client {
+    name: "locus-bar",
+    env: "LOCUS_BAR",
+};
+
+pub(crate) const WALLPAPER: Client = Client {
+    name: "locus-wallpaper",
+    env: "LOCUS_WALLPAPER",
+};
+
+/// The clients' hand-offs, taken from the config before it is split.
 #[derive(Debug)]
-pub(crate) struct BarSupervisor {
+pub(crate) struct Handoffs {
+    bar: BarHandoff,
+    wallpaper: WallpaperHandoff,
+}
+
+impl Handoffs {
+    pub(crate) fn new(config: &ValidConfig) -> Self {
+        Self {
+            bar: BarHandoff::new(config, locus_ipc::PROTOCOL_VERSION),
+            wallpaper: WallpaperHandoff::new(config, locus_ipc::PROTOCOL_VERSION),
+        }
+    }
+
+    /// The bar's and the wallpaper's supervisors: the bar when the config
+    /// enables it, the wallpaper when the config names an image.
+    pub(crate) fn supervisors(
+        &self,
+        bar: ClientSpec,
+        wallpaper: ClientSpec,
+    ) -> (ClientSupervisor, ClientSupervisor) {
+        (
+            ClientSupervisor::new(BAR, bar, self.bar.bar.enabled, &self.bar),
+            ClientSupervisor::new(
+                WALLPAPER,
+                wallpaper,
+                !self.wallpaper.wallpaper.is_empty(),
+                &self.wallpaper,
+            ),
+        )
+    }
+}
+
+#[derive(Debug)]
+pub(crate) struct ClientSupervisor {
+    client: Client,
     command: Option<Command>,
     handoff: Rc<[u8]>,
     child: Option<(Child, Instant)>,
@@ -56,14 +111,20 @@ pub(crate) struct BarSupervisor {
     spawns: u32,
 }
 
-impl BarSupervisor {
-    /// No bar for `BarSpec::Disabled` or a disabled bar config.
-    pub(crate) fn new(spec: BarSpec, handoff: &BarHandoff) -> Self {
-        let command = if handoff.bar.enabled {
+impl ClientSupervisor {
+    /// Nothing runs for `ClientSpec::Disabled` or when the config does not
+    /// `want` the client.
+    pub(crate) fn new(
+        client: Client,
+        spec: ClientSpec,
+        want: bool,
+        handoff: &impl Serialize,
+    ) -> Self {
+        let command = if want {
             match spec {
-                BarSpec::Disabled => None,
-                BarSpec::Auto => discover(),
-                BarSpec::Command(command) => Some(command),
+                ClientSpec::Disabled => None,
+                ClientSpec::Auto => discover(client),
+                ClientSpec::Command(command) => Some(command),
             }
         } else {
             None
@@ -71,25 +132,21 @@ impl BarSupervisor {
         let handoff = match serde_json::to_vec(handoff) {
             Ok(json) => json.into(),
             Err(err) => {
-                error!(%err, "bar hand-off not encoded; no bar");
-                return Self::default();
+                error!(%err, client = client.name, "hand-off not encoded; not started");
+                return Self::none(client);
             }
         };
         Self {
             command,
             handoff,
-            child: None,
-            delay: FIRST_DELAY,
-            restart_at: None,
-            spawns: 0,
+            ..Self::none(client)
         }
     }
-}
 
-/// No bar.
-impl Default for BarSupervisor {
-    fn default() -> Self {
+    /// Runs nothing.
+    pub(crate) fn none(client: Client) -> Self {
         Self {
+            client,
             command: None,
             handoff: Rc::from(&[][..]),
             child: None,
@@ -98,10 +155,8 @@ impl Default for BarSupervisor {
             spawns: 0,
         }
     }
-}
 
-impl BarSupervisor {
-    /// Spawns the bar now; its hand-off is written from `handle`.
+    /// Spawns the client now; its hand-off is written from `handle`.
     pub(crate) fn start(
         &mut self,
         now: Instant,
@@ -111,26 +166,28 @@ impl BarSupervisor {
         let Some(command) = &self.command else {
             return;
         };
+        let name = self.client.name;
         self.restart_at = None;
         let Some(mut child) = spawn::spawn_with(command, session, Stdio::piped()) else {
-            error!("locus-bar could not be started; no bar this session");
+            error!("{name} could not be started; not running it this session");
             self.command = None;
             return;
         };
         if let Some(stdin) = child.stdin.take() {
-            write_handoff(handle, stdin, Rc::clone(&self.handoff));
+            write_handoff(handle, stdin, Rc::clone(&self.handoff), name);
         }
         self.spawns += 1;
         self.child = Some((child, now));
     }
 
-    /// Notices an exited bar and restarts it when its delay has passed.
+    /// Notices an exited client and restarts it when its delay has passed.
     pub(crate) fn tick(
         &mut self,
         now: Instant,
         session: spawn::Session<'_>,
         handle: &LoopHandle<'static, LocusState>,
     ) {
+        let name = self.client.name;
         if let Some((child, started)) = &mut self.child {
             match child.try_wait() {
                 Ok(None) => {}
@@ -140,7 +197,7 @@ impl BarSupervisor {
                     if status.code() == Some(INCOMPATIBLE) {
                         error!(
                             %status,
-                            "locus-bar does not match this compositor; not restarting it"
+                            "{name} does not match this compositor; not restarting it"
                         );
                         self.command = None;
                         return;
@@ -148,11 +205,11 @@ impl BarSupervisor {
                     if now.saturating_duration_since(started) >= HEALTHY {
                         self.delay = FIRST_DELAY;
                     }
-                    warn!(%status, restart_in = ?self.delay, "locus-bar exited");
+                    warn!(%status, restart_in = ?self.delay, "{name} exited");
                     self.restart_at = Some(now + self.delay);
                     self.delay = (self.delay * 2).min(MAX_DELAY);
                 }
-                Err(err) => warn!(%err, "waiting for locus-bar"),
+                Err(err) => warn!(%err, "waiting for {name}"),
             }
         }
         if self.restart_at.is_some_and(|at| now >= at) {
@@ -185,11 +242,16 @@ impl BarSupervisor {
     }
 }
 
-/// Writes `handoff` to the bar's stdin whenever the pipe has room, then
-/// closes it. A bar that exits first ends the write with `EPIPE`.
-fn write_handoff(handle: &LoopHandle<'static, LocusState>, stdin: ChildStdin, handoff: Rc<[u8]>) {
+/// Writes `handoff` to the client's stdin whenever the pipe has room, then
+/// closes it. A client that exits first ends the write with `EPIPE`.
+fn write_handoff(
+    handle: &LoopHandle<'static, LocusState>,
+    stdin: ChildStdin,
+    handoff: Rc<[u8]>,
+    name: &'static str,
+) {
     if let Err(err) = rustix::fs::fcntl_setfl(&stdin, OFlags::NONBLOCK) {
-        warn!(%err, "bar hand-off pipe left blocking; no hand-off");
+        warn!(%err, "{name} hand-off pipe left blocking; no hand-off");
         return;
     }
     let mut written = 0;
@@ -203,7 +265,7 @@ fn write_handoff(handle: &LoopHandle<'static, LocusState>, stdin: ChildStdin, ha
                 }
                 Err(err) if err.kind() == ErrorKind::Interrupted => {}
                 Err(err) => {
-                    warn!(%err, "writing the bar hand-off");
+                    warn!(%err, "writing the {name} hand-off");
                     return Ok(PostAction::Remove);
                 }
             }
@@ -211,27 +273,28 @@ fn write_handoff(handle: &LoopHandle<'static, LocusState>, stdin: ChildStdin, ha
         Ok(PostAction::Remove)
     });
     if let Err(err) = inserted {
-        warn!(%err, "bar hand-off not written");
+        warn!(%err, "{name} hand-off not written");
     }
 }
 
-fn discover() -> Option<Command> {
-    let found = std::env::var_os("LOCUS_BAR")
+fn discover(client: Client) -> Option<Command> {
+    let Client { name, env } = client;
+    let found = std::env::var_os(env)
         .filter(|v| !v.is_empty())
         .map(PathBuf::from)
         .or_else(|| {
-            let beside = std::env::current_exe().ok()?.with_file_name("locus-bar");
+            let beside = std::env::current_exe().ok()?.with_file_name(name);
             beside.is_file().then_some(beside)
         })
         .or_else(|| {
             std::env::split_paths(&std::env::var_os("PATH")?)
-                .map(|dir| dir.join("locus-bar"))
+                .map(|dir| dir.join(name))
                 .find(|path| path.is_file())
         });
     let Some(path) = found else {
-        warn!("no locus-bar found (LOCUS_BAR, next to this executable, PATH); no bar");
+        warn!("no {name} found ({env}, next to this executable, PATH); not running it");
         return None;
     };
-    info!(path = %path.display(), "bar");
+    info!(path = %path.display(), "{name}");
     Command::new([path.to_string_lossy().into_owned()]).ok()
 }

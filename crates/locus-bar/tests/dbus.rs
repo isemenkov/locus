@@ -1039,7 +1039,7 @@ fn tray_menus_open_click_and_follow_layout_changes() {
 fn tray_menu_opens_on_the_bar_and_keys_choose() {
     use locus_compositor::ShellLevel;
     use locus_compositor::{
-        BackendChoice, BarSpec, Compositor, HeadlessSpec, IpcSpec, OutputSpec, SocketSpec,
+        BackendChoice, ClientSpec, Compositor, HeadlessSpec, IpcSpec, OutputSpec, SocketSpec,
     };
     use locus_config::{BarConfig, Config, KeyboardConfig, WidgetConfig};
 
@@ -1080,7 +1080,7 @@ fn tray_menu_opens_on_the_bar_and_keys_choose() {
             outputs: vec![OutputSpec::new("HDMI-A-1", 1280, 720)],
             socket: SocketSpec::Path(wayland.clone()),
             ipc: IpcSpec::Path(ipc.clone()),
-            bar: BarSpec::Disabled,
+            bar: ClientSpec::Disabled,
             ..HeadlessSpec::default()
         }),
     )
