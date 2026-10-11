@@ -1,0 +1,6 @@
+---
+source: crates/locus-bar/tests/paint.rs
+expression: "rows(config, &[system(), alt], 1)"
+extension: png
+snapshot_kind: binary
+---

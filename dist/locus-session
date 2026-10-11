@@ -1,0 +1,43 @@
+#!/bin/sh
+# Starts Locus from a display manager.
+#
+# The compositor is $LOCUS_BIN when set, else the user's compiled config
+# ($XDG_CONFIG_HOME/locus/target/release/my-locus) when it exists, else
+# `locus`. Display managers often start sessions with a minimal PATH, so
+# ~/.cargo/bin is searched too. Output goes to the journal through
+# systemd-cat when it exists, else to $XDG_RUNTIME_DIR/locus.log. A session
+# bus is started only when there is none.
+
+config=${XDG_CONFIG_HOME:-$HOME/.config}
+
+if [ -d "$HOME/.cargo/bin" ]; then
+    case ":$PATH:" in
+        *":$HOME/.cargo/bin:"*) ;;
+        *) PATH=$PATH:$HOME/.cargo/bin; export PATH ;;
+    esac
+fi
+
+if [ -n "${LOCUS_BIN:-}" ]; then
+    bin=$LOCUS_BIN
+elif [ -x "$config/locus/target/release/my-locus" ]; then
+    bin=$config/locus/target/release/my-locus
+elif command -v locus >/dev/null 2>&1; then
+    bin=locus
+else
+    echo "locus-session: no compositor: set LOCUS_BIN, build $config/locus or install locus" >&2
+    exit 127
+fi
+
+set -- "$bin" "$@"
+
+if command -v systemd-cat >/dev/null 2>&1; then
+    set -- systemd-cat -t locus -- "$@"
+elif [ -n "${XDG_RUNTIME_DIR:-}" ] && [ -d "$XDG_RUNTIME_DIR" ]; then
+    exec >"$XDG_RUNTIME_DIR/locus.log" 2>&1
+fi
+
+if [ -z "${DBUS_SESSION_BUS_ADDRESS:-}" ] && command -v dbus-run-session >/dev/null 2>&1; then
+    set -- dbus-run-session -- "$@"
+fi
+
+exec "$@"

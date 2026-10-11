@@ -1,0 +1,798 @@
+use std::collections::HashMap;
+use std::ffi::{OsStr, OsString};
+use std::io::Write;
+use std::process::Child;
+use std::time::{Duration, Instant};
+
+use locus_config::{Appearance, InputConfig, KeyboardConfig, OutputConfig};
+use locus_core::{
+    Clock, Command, IdSequence, Logical, OutputId, OutputName, Point, Rect, Scale, Size, WindowId,
+};
+use locus_render::Planner;
+use locus_wm::anim::AnimationSet;
+use locus_wm::log::Recorder;
+use locus_wm::{Effect, Event, SceneKind};
+use smithay::desktop::{LayerSurface, PopupGrab, PopupManager, layer_map_for_output};
+use smithay::input::keyboard::{KeyboardHandle, Keycode, XkbConfig};
+use smithay::input::pointer::{CursorIcon, CursorImageStatus, PointerHandle};
+use smithay::input::{Seat, SeatState};
+use smithay::output::{Mode, Output, PhysicalProperties, Subpixel};
+use smithay::reexports::calloop::{LoopHandle, RegistrationToken};
+use smithay::reexports::wayland_protocols::wp::presentation_time::server::wp_presentation_feedback::Kind;
+use smithay::reexports::wayland_server::DisplayHandle;
+use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
+use smithay::reexports::wayland_server::backend::GlobalId;
+use smithay::reexports::wayland_protocols_misc::server_decoration::server::org_kde_kwin_server_decoration_manager::Mode as KdeDefaultMode;
+use smithay::utils::{ClockSource, Monotonic, Transform};
+use smithay::wayland::presentation::PresentationState;
+use smithay::wayland::idle_inhibit::IdleInhibitManagerState;
+use smithay::wayland::idle_notify::IdleNotifierState;
+use smithay::wayland::pointer_constraints::PointerConstraintsState;
+use smithay::wayland::relative_pointer::RelativePointerManagerState;
+use smithay::wayland::session_lock::SessionLockManagerState;
+use smithay::wayland::fractional_scale::FractionalScaleManagerState;
+use smithay::wayland::shell::kde::decoration::KdeDecorationState;
+use smithay::wayland::shell::xdg::decoration::XdgDecorationState;
+use smithay::wayland::viewporter::ViewporterState;
+use smithay::wayland::xdg_activation::XdgActivationState;
+use smithay::wayland::compositor::CompositorState;
+use smithay::wayland::cursor_shape::CursorShapeManagerState;
+use smithay::wayland::dmabuf::{DmabufGlobal, DmabufState};
+use smithay::wayland::output::OutputManagerState;
+use smithay::wayland::selection::data_device::DataDeviceState;
+use smithay::wayland::selection::ext_data_control::DataControlState as ExtDataControlState;
+use smithay::wayland::selection::primary_selection::PrimarySelectionState;
+use smithay::wayland::selection::wlr_data_control::DataControlState as WlrDataControlState;
+use smithay::wayland::shell::wlr_layer::WlrLayerShellState;
+use smithay::wayland::shell::xdg::XdgShellState;
+use smithay::wayland::shm::ShmState;
+use tracing::{debug_span, error, info, info_span, trace, warn};
+
+use crate::backend::AnyBackend;
+use crate::bar_supervisor::BarSupervisor;
+use crate::bindings::Keymap;
+use crate::cursor::Cursors;
+use crate::focus::GrabRoot;
+use crate::frame::{CursorDraw, CursorImage};
+use crate::frame_stats::{FrameStats, Sample};
+use crate::handlers::activation::Press;
+use crate::handlers::output_power::OutputPowerState;
+use crate::handlers::screencopy::ScreencopyState;
+use crate::handlers::selection::DndIcon;
+use crate::handlers::session_lock::SessionLock;
+use crate::ipc_server::IpcServer;
+use crate::present::Presented;
+use crate::windows::Windows;
+use crate::{CompositorError, OutputSpec, convert, frame, outputs};
+
+pub(crate) struct OutputEntry {
+    pub(crate) id: OutputId,
+    pub(crate) output: Output,
+    /// Global logical coordinates, the space `wm` areas live in.
+    pub(crate) rect: Rect<Logical>,
+    /// `rect` minus layer-shell exclusive zones: what `wm` arranges in.
+    pub(crate) area: Rect<Logical>,
+    #[cfg_attr(
+        not(any(feature = "udev", feature = "test-support")),
+        allow(dead_code, reason = "only udev unplugs outputs")
+    )]
+    global: GlobalId,
+    /// Rendered at the end of the loop turn.
+    pub(crate) dirty: bool,
+    /// The windows the last frame drew.
+    pub(crate) drawn: Vec<WindowId>,
+    /// The display is on; an output that is off renders nothing.
+    pub(crate) powered: bool,
+    pub(crate) planner: Planner,
+    pub(crate) stats: FrameStats,
+}
+
+/// An `xdg_popup.grab` in force and what its popups hang off.
+pub(crate) struct ActiveGrab {
+    pub(crate) grab: PopupGrab<LocusState>,
+    pub(crate) root: GrabRoot<LayerSurface>,
+}
+
+/// Key repeat for intercepted bindings; clients repeat forwarded keys
+/// themselves from `wl_keyboard.repeat_info`.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Repeat {
+    pub(crate) delay: Duration,
+    /// `None` disables repeat.
+    pub(crate) interval: Option<Duration>,
+}
+
+pub(crate) struct Shell {
+    pub(crate) appearance: Appearance,
+    pub(crate) autostart: Vec<Command>,
+    pub(crate) keymap: Keymap,
+    pub(crate) repeat: Repeat,
+    pub(crate) outputs: Vec<OutputConfig>,
+    #[cfg_attr(
+        not(feature = "udev"),
+        allow(dead_code, reason = "only libinput devices take input settings")
+    )]
+    pub(crate) input: InputConfig,
+}
+
+/// Globals whose state nothing reads after creation: Smithay serves them.
+struct Globals {
+    _output_manager: OutputManagerState,
+    _cursor_shape: CursorShapeManagerState,
+    _xdg_decoration: XdgDecorationState,
+    _viewporter: ViewporterState,
+    _fractional_scale: FractionalScaleManagerState,
+    _presentation: PresentationState,
+    _idle_inhibit: IdleInhibitManagerState,
+    _pointer_constraints: PointerConstraintsState,
+    _relative_pointer: RelativePointerManagerState,
+}
+
+impl Globals {
+    fn new(display: &DisplayHandle) -> Self {
+        Self {
+            _output_manager: OutputManagerState::new_with_xdg_output::<LocusState>(display),
+            _cursor_shape: CursorShapeManagerState::new::<LocusState>(display),
+            _xdg_decoration: XdgDecorationState::new::<LocusState>(display),
+            _viewporter: ViewporterState::new::<LocusState>(display),
+            _fractional_scale: FractionalScaleManagerState::new::<LocusState>(display),
+            _presentation: PresentationState::new::<LocusState>(
+                display,
+                <Monotonic as ClockSource>::ID as u32,
+            ),
+            _idle_inhibit: IdleInhibitManagerState::new::<LocusState>(display),
+            _pointer_constraints: PointerConstraintsState::new::<LocusState>(display),
+            _relative_pointer: RelativePointerManagerState::new::<LocusState>(display),
+        }
+    }
+}
+
+/// Everything the event loop's callbacks share. One thread, no locks.
+pub(crate) struct LocusState {
+    pub(crate) display: DisplayHandle,
+    pub(crate) handle: LoopHandle<'static, LocusState>,
+    pub(crate) running: bool,
+    pub(crate) wm: locus_wm::State,
+    pub(crate) clock: Box<dyn Clock>,
+    pub(crate) shell: Shell,
+    /// Intercepted keys still held, with their repeat timer.
+    pub(crate) held: HashMap<Keycode, Option<RegistrationToken>>,
+    pub(crate) socket: Option<OsString>,
+    pub(crate) compositor_state: CompositorState,
+    pub(crate) xdg_shell_state: XdgShellState,
+    pub(crate) shm_state: ShmState,
+    pub(crate) data_device_state: DataDeviceState,
+    pub(crate) primary_selection_state: PrimarySelectionState,
+    pub(crate) ext_data_control_state: ExtDataControlState,
+    pub(crate) wlr_data_control_state: WlrDataControlState,
+    /// The icon of a client drag in progress.
+    pub(crate) dnd_icon: Option<DndIcon>,
+    pub(crate) layer_shell_state: WlrLayerShellState,
+    pub(crate) dmabuf_state: DmabufState,
+    /// Advertised once a backend with a GPU knows its formats.
+    pub(crate) dmabuf_global: Option<DmabufGlobal>,
+    _globals: Globals,
+    pub(crate) seat_state: SeatState<Self>,
+    pub(crate) seat: Seat<Self>,
+    pub(crate) keyboard: KeyboardHandle<Self>,
+    pub(crate) pointer: PointerHandle<Self>,
+    /// Global logical position; `None` until the first motion.
+    pub(crate) cursor: Option<Point<Logical>>,
+    /// Something drawn changed: the surface under the cursor may differ.
+    pub(crate) pointer_stale: bool,
+    /// What the pointer focus asked the cursor to look like.
+    pub(crate) cursor_status: CursorImageStatus,
+    pub(crate) cursors: Cursors,
+    pub(crate) next_shell_surface: u64,
+    /// Layer surfaces unmapped by a null buffer, with their output.
+    pub(crate) unmapped_layers: Vec<(LayerSurface, OutputId)>,
+    pub(crate) popups: PopupManager,
+    pub(crate) popup_grab: Option<ActiveGrab>,
+    /// The `on_demand` layer surface last clicked, until a window is.
+    pub(crate) layer_focus: Option<LayerSurface>,
+    /// The latest key or button press: popup grabs and activation tokens
+    /// must name it.
+    pub(crate) press: Option<Press>,
+    pub(crate) activation_state: XdgActivationState,
+    pub(crate) kde_decoration_state: KdeDecorationState,
+    pub(crate) session_lock_state: SessionLockManagerState,
+    pub(crate) lock: SessionLock,
+    pub(crate) idle_notifier_state: IdleNotifierState<Self>,
+    /// Surfaces asking for idle to be inhibited while they show.
+    pub(crate) inhibitors: Vec<WlSurface>,
+    pub(crate) output_power: OutputPowerState,
+    /// The surface whose pointer constraint was last looked at.
+    pub(crate) constrained: Option<WlSurface>,
+    pub(crate) screencopy: ScreencopyState,
+    /// A surface may need a new preferred scale.
+    pub(crate) scales_stale: bool,
+    pub(crate) windows: Windows,
+    pub(crate) outputs: Vec<OutputEntry>,
+    output_ids: IdSequence<OutputId>,
+    /// The window `SetKeyboardFocus` last named.
+    pub(crate) focus: Option<WindowId>,
+    pub(crate) animations: AnimationSet<WindowId>,
+    /// Every window in a scene after the last batch of effects: its output
+    /// and kind.
+    pub(crate) shown: HashMap<WindowId, (OutputId, SceneKind)>,
+    /// Windows whose animation started as they left the scene of this
+    /// output: drawn until it ends (a scratchpad or a tile sliding out).
+    pub(crate) ghosts: HashMap<WindowId, OutputId>,
+    pub(crate) children: Vec<Child>,
+    pub(crate) ipc: IpcServer,
+    pub(crate) bar: BarSupervisor,
+    #[cfg(feature = "xwayland")]
+    pub(crate) xwayland: Option<crate::xwayland::Xwayland>,
+    /// Every `Broadcast` effect so far, for tests.
+    #[cfg(feature = "test-support")]
+    pub(crate) broadcasts: Vec<locus_core::StateChange>,
+    pub(crate) backend: AnyBackend,
+    pub(crate) started: Instant,
+    /// `LOCUS_RECORD`'s log; dropped after its first write error.
+    pub(crate) recorder: Option<Recorder<Box<dyn Write>>>,
+}
+
+/// The one instant `wm` reads while handling an event, so the recorder
+/// logs exactly the time `wm` saw.
+struct At(Instant);
+
+impl Clock for At {
+    fn now(&self) -> Instant {
+        self.0
+    }
+}
+
+impl LocusState {
+    #[allow(clippy::too_many_lines, reason = "one constructor of every global")]
+    pub(crate) fn new(
+        display: DisplayHandle,
+        handle: LoopHandle<'static, LocusState>,
+        wm: locus_wm::State,
+        clock: Box<dyn Clock>,
+        shell: Shell,
+        keyboard: &KeyboardConfig,
+        backend: AnyBackend,
+    ) -> Result<Self, CompositorError> {
+        let compositor_state = CompositorState::new::<Self>(&display);
+        let xdg_shell_state = XdgShellState::new::<Self>(&display);
+        let shm_state = ShmState::new::<Self>(&display, Vec::new());
+        let data_device_state = DataDeviceState::new::<Self>(&display);
+        let primary_selection_state = PrimarySelectionState::new::<Self>(&display);
+        let ext_data_control_state =
+            ExtDataControlState::new::<Self, _>(&display, Some(&primary_selection_state), |_| true);
+        let wlr_data_control_state =
+            WlrDataControlState::new::<Self, _>(&display, Some(&primary_selection_state), |_| true);
+        let layer_shell_state = WlrLayerShellState::new::<Self>(&display);
+        let globals = Globals::new(&display);
+        let mut seat_state = SeatState::new();
+        let mut seat = seat_state.new_wl_seat(&display, "seat0");
+        let xkb = XkbConfig {
+            rules: "",
+            model: &keyboard.model,
+            layout: &keyboard.layout,
+            variant: &keyboard.variant,
+            options: (!keyboard.options.is_empty()).then(|| keyboard.options.clone()),
+        };
+        let keyboard_handle = seat
+            .add_keyboard(
+                xkb,
+                i32::try_from(keyboard.repeat_delay_ms).unwrap_or(i32::MAX),
+                i32::try_from(keyboard.repeat_rate).unwrap_or(i32::MAX),
+            )
+            .map_err(|_| CompositorError::Keymap {
+                layout: keyboard.layout.clone(),
+                variant: keyboard.variant.clone(),
+                options: keyboard.options.clone(),
+                model: keyboard.model.clone(),
+            })?;
+        let pointer = seat.add_pointer();
+        let session_lock_state = SessionLockManagerState::new::<Self, _>(&display, |_| true);
+        let idle_notifier_state = IdleNotifierState::new(&display, handle.clone());
+        let output_power = OutputPowerState::new(&display);
+        let screencopy = ScreencopyState::new(&display);
+        let activation_state = XdgActivationState::new::<Self>(&display);
+        let kde_decoration_state =
+            KdeDecorationState::new::<Self>(&display, KdeDefaultMode::Server);
+        Ok(Self {
+            display,
+            handle,
+            running: true,
+            wm,
+            clock,
+            shell,
+            held: HashMap::new(),
+            socket: None,
+            compositor_state,
+            xdg_shell_state,
+            shm_state,
+            data_device_state,
+            primary_selection_state,
+            ext_data_control_state,
+            wlr_data_control_state,
+            dnd_icon: None,
+            layer_shell_state,
+            dmabuf_state: DmabufState::new(),
+            dmabuf_global: None,
+            _globals: globals,
+            seat_state,
+            seat,
+            keyboard: keyboard_handle,
+            pointer,
+            cursor: None,
+            pointer_stale: false,
+            cursor_status: CursorImageStatus::Named(CursorIcon::Default),
+            cursors: Cursors::from_env(),
+            next_shell_surface: 1,
+            unmapped_layers: Vec::new(),
+            popups: PopupManager::default(),
+            popup_grab: None,
+            layer_focus: None,
+            press: None,
+            activation_state,
+            kde_decoration_state,
+            session_lock_state,
+            lock: SessionLock::default(),
+            idle_notifier_state,
+            inhibitors: Vec::new(),
+            output_power,
+            constrained: None,
+            screencopy,
+            scales_stale: false,
+            windows: Windows::default(),
+            outputs: Vec::new(),
+            output_ids: IdSequence::new(),
+            focus: None,
+            animations: AnimationSet::new(),
+            shown: HashMap::new(),
+            ghosts: HashMap::new(),
+            children: Vec::new(),
+            ipc: IpcServer::default(),
+            bar: BarSupervisor::default(),
+            #[cfg(feature = "xwayland")]
+            xwayland: None,
+            #[cfg(feature = "test-support")]
+            broadcasts: Vec::new(),
+            backend,
+            started: Instant::now(),
+            recorder: None,
+        })
+    }
+
+    /// The X display children get, if any.
+    #[cfg(feature = "xwayland")]
+    pub(crate) fn x_display(&self) -> Option<&OsStr> {
+        self.xwayland
+            .as_ref()
+            .map(crate::xwayland::Xwayland::display)
+    }
+
+    #[cfg(not(feature = "xwayland"))]
+    #[allow(clippy::unused_self, reason = "the same call with the feature")]
+    pub(crate) fn x_display(&self) -> Option<&OsStr> {
+        None
+    }
+
+    #[cfg(not(feature = "xwayland"))]
+    #[allow(clippy::unused_self, reason = "the same call with the feature")]
+    pub(crate) fn xwayland_status(&self) -> Option<locus_ipc::XwaylandStatus> {
+        None
+    }
+
+    /// Runs `event` through `wm` and executes the effects.
+    pub(crate) fn handle(&mut self, event: Event) {
+        let _span = debug_span!("event", kind = event.kind()).entered();
+        if let Event::WindowUnmapped(id) = event {
+            self.animations.remove(&id);
+            self.ghosts.remove(&id);
+        }
+        let now = At(self.clock.now());
+        if let Some(recorder) = &mut self.recorder
+            && let Err(err) = recorder.event(now.0, &event)
+        {
+            self.stop_recording(&err);
+        }
+        let effects: Vec<Effect> = self.wm.handle(event, &now);
+        if let Some(recorder) = &mut self.recorder
+            && let Err(err) = recorder.handled(&self.wm)
+        {
+            self.stop_recording(&err);
+        }
+        self.apply(effects);
+    }
+
+    /// Starts the event log on `out`; `wm` must not have seen an event yet.
+    pub(crate) fn record(&mut self, out: Box<dyn Write>) {
+        match Recorder::new(out, self.clock.now(), &self.wm) {
+            Ok(recorder) => self.recorder = Some(recorder),
+            Err(err) => self.stop_recording(&err),
+        }
+    }
+
+    fn stop_recording(&mut self, err: &std::io::Error) {
+        warn!(%err, "writing the event log failed; recording stopped");
+        self.recorder = None;
+    }
+
+    /// The final checkpoint of a clean exit.
+    pub(crate) fn finish_recording(&mut self) {
+        if let Some(recorder) = self.recorder.take() {
+            match recorder.finish(&self.wm) {
+                Ok(_) => info!("event log complete"),
+                Err(err) => self.stop_recording(&err),
+            }
+        }
+    }
+
+    /// The output `wm` has focused.
+    pub(crate) fn focused_output(&self) -> Option<&OutputEntry> {
+        let id = self.wm.snapshot().focused_output?;
+        self.outputs.iter().find(|entry| entry.id == id)
+    }
+
+    #[cfg_attr(
+        not(any(feature = "winit", feature = "test-support")),
+        allow(dead_code, reason = "only winit and tests look outputs up by name")
+    )]
+    pub(crate) fn output_named(&self, name: &str) -> Option<&OutputEntry> {
+        self.outputs
+            .iter()
+            .find(|entry| entry.output.name() == name)
+    }
+
+    /// Asks for a frame on `id`: headless renders it at the end of this
+    /// loop turn, winit when the host compositor sends the redraw.
+    pub(crate) fn schedule_frame(&mut self, id: OutputId) {
+        self.pointer_stale = true;
+        if !self
+            .outputs
+            .iter()
+            .any(|entry| entry.id == id && entry.powered)
+        {
+            return;
+        }
+        if self.backend.schedule_frame(id)
+            && let Some(entry) = self.outputs.iter_mut().find(|entry| entry.id == id)
+        {
+            entry.dirty = true;
+        }
+    }
+
+    /// Turns output `id`'s display on or off. Off renders nothing (the
+    /// output stays in `wm`); on redraws it.
+    pub(crate) fn set_output_power(&mut self, id: OutputId, on: bool) {
+        let Some(entry) = self.outputs.iter_mut().find(|entry| entry.id == id) else {
+            return;
+        };
+        if entry.powered == on {
+            return;
+        }
+        info!(output = entry.output.name(), on, "output power");
+        entry.powered = on;
+        entry.dirty = false;
+        self.backend.set_power(id, on);
+        self.output_power.changed(id, on);
+        if on {
+            self.schedule_frame(id);
+        }
+    }
+
+    /// Every output on or off.
+    pub(crate) fn set_power(&mut self, on: bool) {
+        let ids: Vec<OutputId> = self.outputs.iter().map(|entry| entry.id).collect();
+        for id in ids {
+            self.set_output_power(id, on);
+        }
+    }
+
+    /// Input of any kind: activity for idle daemons, and outputs that are
+    /// off come back on.
+    pub(crate) fn input_activity(&mut self) {
+        self.activity();
+        if self.outputs.iter().any(|entry| !entry.powered) {
+            self.set_power(true);
+        }
+    }
+
+    pub(crate) fn schedule_all_frames(&mut self) {
+        for index in 0..self.outputs.len() {
+            self.schedule_frame(self.outputs[index].id);
+        }
+    }
+
+    /// The backend is ready for frames on every output (winit's redraw).
+    #[cfg_attr(
+        not(feature = "winit"),
+        allow(dead_code, reason = "only winit paces frames itself")
+    )]
+    pub(crate) fn frames_ready(&mut self) {
+        for entry in self.outputs.iter_mut().filter(|entry| entry.powered) {
+            entry.dirty = true;
+        }
+    }
+
+    /// Advertises `zwp_linux_dmabuf_v1` once the backend has a feedback.
+    pub(crate) fn advertise_dmabuf(&mut self) {
+        if self.dmabuf_global.is_some() {
+            return;
+        }
+        if let Some(feedback) = self.backend.take_dmabuf_feedback() {
+            let global = self
+                .dmabuf_state
+                .create_global_with_default_feedback::<Self>(&self.display, &feedback);
+            self.dmabuf_global = Some(global);
+        }
+    }
+
+    /// The backend is ready for a frame on `id` (udev's vblank).
+    #[cfg_attr(
+        not(feature = "udev"),
+        allow(dead_code, reason = "only udev paces frames per output")
+    )]
+    pub(crate) fn frame_ready(&mut self, id: OutputId) {
+        if let Some(entry) = self
+            .outputs
+            .iter_mut()
+            .find(|entry| entry.id == id && entry.powered)
+        {
+            entry.dirty = true;
+        }
+    }
+
+    /// Whether a frame waits for the end of a loop turn.
+    pub(crate) fn frames_pending(&self) -> bool {
+        self.outputs.iter().any(|entry| entry.dirty)
+    }
+
+    pub(crate) fn output_config(&self, name: &str) -> Option<&OutputConfig> {
+        self.shell
+            .outputs
+            .iter()
+            .find(|config| config.name.as_str() == name)
+    }
+
+    pub(crate) fn add_output(&mut self, spec: &OutputSpec) -> Option<OutputId> {
+        let spec = &outputs::configured(spec, self.output_config(&spec.name));
+        let Ok(name) = OutputName::new(spec.name.clone()) else {
+            warn!(name = spec.name, "output name rejected; output ignored");
+            return None;
+        };
+        let id = match self.output_ids.next() {
+            Ok(id) => id,
+            Err(err) => {
+                error!(%err, "no output id left; output ignored");
+                return None;
+            }
+        };
+        let output = Output::new(
+            spec.name.clone(),
+            PhysicalProperties {
+                size: spec.physical.size_mm.into(),
+                subpixel: Subpixel::Unknown,
+                make: spec.physical.make.clone(),
+                model: spec.physical.model.clone(),
+            },
+        );
+        let global = output.create_global::<Self>(&self.display);
+        let rect = spec.rect();
+        configure_output(&output, spec);
+        self.outputs.push(OutputEntry {
+            id,
+            output,
+            rect,
+            area: rect,
+            global,
+            dirty: true,
+            drawn: Vec::new(),
+            powered: true,
+            planner: Planner::new(),
+            stats: FrameStats::default(),
+        });
+        self.handle(Event::OutputAdded {
+            id,
+            name,
+            area: rect,
+            scale: Scale::new(spec.scale),
+        });
+        Some(id)
+    }
+
+    pub(crate) fn change_output(&mut self, id: OutputId, spec: &OutputSpec) {
+        let spec = &outputs::configured(spec, self.output_config(&spec.name));
+        let Some(entry) = self.outputs.iter_mut().find(|entry| entry.id == id) else {
+            return;
+        };
+        configure_output(&entry.output, spec);
+        entry.rect = spec.rect();
+        entry.dirty = true;
+        self.scales_stale = true;
+        layer_map_for_output(&entry.output).arrange();
+        let zone = layer_map_for_output(&entry.output).non_exclusive_zone();
+        let area = convert::from_rect(zone).translate(entry.rect.origin.to_vector());
+        entry.area = area;
+        self.handle(Event::OutputChanged {
+            id,
+            area,
+            scale: Scale::new(spec.scale),
+        });
+        self.lock_output_changed(id);
+        self.keep_cursor_on_outputs();
+    }
+
+    #[cfg_attr(
+        not(any(feature = "udev", feature = "test-support")),
+        allow(dead_code, reason = "only udev unplugs outputs")
+    )]
+    pub(crate) fn remove_output(&mut self, id: OutputId) {
+        let Some(index) = self.outputs.iter().position(|entry| entry.id == id) else {
+            return;
+        };
+        self.close_layers(index);
+        let entry = self.outputs.remove(index);
+        self.output_power.removed(id);
+        self.fail_captures(Some(id));
+        for window in self.windows.mapped_mut() {
+            if window.outputs.remove(&id)
+                && let Some(toplevel) = window.toplevel()
+            {
+                entry.output.leave(toplevel.wl_surface());
+            }
+        }
+        self.display.remove_global::<Self>(entry.global);
+        self.backend.output_removed(id);
+        self.handle(Event::OutputRemoved(id));
+        self.keep_cursor_on_outputs();
+    }
+
+    /// A cursor left off every output (its output unplugged or moved)
+    /// goes to the focused output's centre.
+    fn keep_cursor_on_outputs(&mut self) {
+        let Some(cursor) = self.cursor else {
+            return;
+        };
+        if self.outputs.iter().any(|entry| entry.rect.contains(cursor)) {
+            return;
+        }
+        if let Some(home) = self.home() {
+            self.move_cursor(home);
+        }
+        self.pointer_stale = true;
+    }
+
+    /// Renders every output marked dirty since its last frame, all at one
+    /// instant. Windows drawn get `wl_surface.enter` and a frame callback
+    /// only when the frame rendered; an output still animating schedules
+    /// its next frame. Finished animations are dropped afterwards.
+    pub(crate) fn render_dirty(&mut self) {
+        if !self.frames_pending() {
+            return;
+        }
+        let now = self.clock.now();
+        for index in 0..self.outputs.len() {
+            if !self.outputs[index].dirty {
+                continue;
+            }
+            self.outputs[index].dirty = false;
+            let id = self.outputs[index].id;
+            let output = self.outputs[index].output.clone();
+            let rect = self.outputs[index].rect;
+            let _span = info_span!("frame", output = output.name()).entered();
+            let started = Instant::now();
+            let Some(frame) = frame::build(self, index, now) else {
+                continue;
+            };
+            let background = self.shell.appearance.background;
+            let rendered = match self.backend.render(id, &output, rect, background, &frame) {
+                Ok(rendered) => rendered,
+                Err(err) => {
+                    error!(code = err.code(), "{err}");
+                    continue;
+                }
+            };
+            self.outputs[index].stats.push(Sample {
+                cpu: started.elapsed(),
+                damage: rendered.damage,
+                elements: frame.plan.layers.len(),
+            });
+            let damaged = rendered.damaged;
+            self.lock_rendered(id);
+            self.run_captures(id, &output, rect, &frame, damaged);
+            self.outputs[index].drawn.clone_from(&frame.plan.windows);
+            trace!(
+                layers = frame.plan.layers.len(),
+                animating = frame.plan.animating,
+                damaged,
+                "frame rendered"
+            );
+            for entry in self.windows.mapped_mut() {
+                if entry.id.is_some_and(|w| !frame.plan.windows.contains(&w))
+                    && entry.outputs.remove(&id)
+                    && let Some(toplevel) = entry.window.toplevel()
+                {
+                    output.leave(toplevel.wl_surface());
+                }
+            }
+            let mut windows = Vec::with_capacity(frame.plan.windows.len());
+            for &window in &frame.plan.windows {
+                let Some(entry) = self.windows.by_id_mut(window) else {
+                    continue;
+                };
+                if let Some(toplevel) = entry.window.toplevel()
+                    && entry.outputs.insert(id)
+                {
+                    output.enter(toplevel.wl_surface());
+                    self.scales_stale = true;
+                }
+                windows.push(entry.window.clone());
+            }
+            let mut surfaces: Vec<WlSurface> = Vec::new();
+            if let Some(CursorDraw {
+                image: CursorImage::Surface { surface, .. },
+                ..
+            }) = &frame.cursor
+            {
+                surfaces.push(surface.clone());
+            }
+            surfaces.extend(frame.dnd_icon.as_ref().map(|(icon, _)| icon.clone()));
+            surfaces.extend(frame.lock.clone());
+            let presented = Presented::collect(
+                &output,
+                windows,
+                frame.shell.values().cloned().collect(),
+                surfaces,
+            );
+            let elapsed = self.started.elapsed();
+            if !damaged {
+                presented.discard(elapsed);
+            } else if let Some(presented) = self.backend.hold(id, presented) {
+                presented.present(
+                    smithay::utils::Clock::<Monotonic>::new().now(),
+                    0,
+                    Kind::empty(),
+                    elapsed,
+                );
+            }
+            if frame.plan.animating || frame.cursor.as_ref().is_some_and(CursorDraw::animated) {
+                self.schedule_frame(id);
+            }
+        }
+        for window in self.animations.prune(now) {
+            self.ghosts.remove(&window);
+            self.pointer_stale = true;
+        }
+        self.update_inhibit();
+    }
+
+    /// Children that exited are waited for so they do not linger as
+    /// zombies.
+    pub(crate) fn reap(&mut self) {
+        self.children
+            .retain_mut(|child| !matches!(child.try_wait(), Ok(Some(_)) | Err(_)));
+    }
+}
+
+fn configure_output(output: &Output, spec: &OutputSpec) {
+    let pixels = spec.physical.pixels.unwrap_or((
+        convert::round(f64::from(spec.size.0) * spec.scale),
+        convert::round(f64::from(spec.size.1) * spec.scale),
+    ));
+    let mode = Mode {
+        size: pixels.into(),
+        refresh: spec.physical.refresh_mhz,
+    };
+    output.change_current_state(
+        Some(mode),
+        Some(Transform::Normal),
+        Some(smithay::output::Scale::Fractional(spec.scale)),
+        Some(spec.position.into()),
+    );
+    output.set_preferred(mode);
+}
+
+impl OutputSpec {
+    pub(crate) fn rect(&self) -> Rect<Logical> {
+        Rect::new(
+            Point::new(f64::from(self.position.0), f64::from(self.position.1)),
+            Size::new(f64::from(self.size.0), f64::from(self.size.1)),
+        )
+    }
+}

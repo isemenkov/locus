@@ -1,0 +1,239 @@
+#![allow(clippy::unwrap_used, reason = "test fixtures")]
+
+use std::num::NonZeroU8;
+
+use locus_config::rules::{Matcher, Pattern, Rule, RuleEffects, RuleExample, RuleName};
+use locus_config::{
+    BarConfig, Binding, Color, Config, Key, Modifiers, RuleBuilder, Scratchpad, ScratchpadDef,
+    WorkspaceDef, cmd,
+};
+use locus_core::{
+    Action, ColumnWidth, LayoutKind, OutputName, Proportion, ScratchpadName, WindowProps,
+    WindowRole, WorkspaceNumber,
+};
+
+const SUPER: Modifiers = Modifiers::SUPER;
+
+fn sample() -> Config {
+    Config::builder()
+        .workspaces(9)
+        .label(1, "web")
+        .bind(SUPER, Key::Return, Action::Spawn(cmd(["foot"])))
+        .bind(SUPER, Key::l, Action::FocusNext)
+        .scratchpad(
+            Scratchpad::new("term", cmd(["foot", "--app-id", "scratch-term"]))
+                .app_id("scratch-term")
+                .key(SUPER, Key::grave),
+        )
+        .rule(
+            RuleBuilder::app_id("firefox")
+                .workspace(1)
+                .example_match("firefox"),
+        )
+        .bar(BarConfig::default())
+        .build()
+}
+
+fn term() -> ScratchpadName {
+    ScratchpadName::new("term").unwrap()
+}
+
+#[test]
+fn architecture_sample_builds_plain_data() {
+    let mut expected = Config::default();
+    expected.wm.workspaces = NonZeroU8::new(9).unwrap();
+    expected.wm.scratchpads.push(ScratchpadDef {
+        name: term(),
+        command: cmd(["foot", "--app-id", "scratch-term"]),
+        output: None,
+    });
+    expected.workspaces.push(WorkspaceDef {
+        number: WorkspaceNumber::new(1).unwrap(),
+        label: Some("web".into()),
+        icon: None,
+    });
+    expected.bindings = vec![
+        Binding::new(SUPER, Key::Return, Action::Spawn(cmd(["foot"]))),
+        Binding::new(SUPER, Key::l, Action::FocusNext),
+        Binding::new(SUPER, Key::grave, Action::ToggleScratchpad(term())),
+    ];
+    expected.rules = vec![
+        Rule::new(
+            RuleName::new("scratchpad:term").unwrap(),
+            Matcher::app_id(Pattern::exact("scratch-term")),
+            RuleEffects::default().with_scratchpad(term()),
+        )
+        .example(RuleExample::matches(WindowProps::toplevel("scratch-term"))),
+        Rule::new(
+            RuleName::new("app_id=firefox").unwrap(),
+            Matcher::app_id(Pattern::exact("firefox")),
+            RuleEffects::default().with_workspace(WorkspaceNumber::new(1).unwrap()),
+        )
+        .example(RuleExample::matches(WindowProps::toplevel("firefox"))),
+    ];
+    assert_eq!(sample(), expected);
+    sample().validate().unwrap();
+}
+
+#[test]
+fn scratchpad_sugar() {
+    let config = Config::builder()
+        .scratchpad(
+            Scratchpad::new("term", cmd(["foot"]))
+                .app_id("pad-term")
+                .output("DP-1")
+                .key(SUPER, Key::grave),
+        )
+        .scratchpad(Scratchpad::new("music", cmd(["ncspot"])).app_id("pad-music"))
+        .build();
+    assert_eq!(
+        config.wm.scratchpads[0].output,
+        Some(OutputName::new("DP-1").unwrap())
+    );
+    assert_eq!(
+        config.bindings.len(),
+        1,
+        "a pad without a key binds nothing"
+    );
+    let names: Vec<_> = config.rules.iter().map(|r| r.name.as_str()).collect();
+    assert_eq!(names, ["scratchpad:term", "scratchpad:music"]);
+    let valid = config.validate().unwrap();
+    let placement = valid.rules().resolve(&WindowProps::toplevel("pad-music"));
+    assert_eq!(
+        placement.effects.scratchpad,
+        Some(ScratchpadName::new("music").unwrap())
+    );
+}
+
+#[test]
+fn rule_sugar() {
+    let config = Config::builder()
+        .rule(
+            RuleBuilder::all([
+                Matcher::app_id("firefox"),
+                Matcher::title(Pattern::glob("*Picture-in-Picture*")),
+            ])
+            .name("firefox pip")
+            .as_dialog(true)
+            .focus(false)
+            .example_match(WindowProps::toplevel("firefox").with_title("Picture-in-Picture"))
+            .example_reject("firefox"),
+        )
+        .rule(
+            RuleBuilder::role(WindowRole::Dialog)
+                .layout(LayoutKind::Stack)
+                .width(0.5)
+                .output("DP-2")
+                .example_match(WindowProps {
+                    role: WindowRole::Dialog,
+                    ..WindowProps::toplevel("x")
+                }),
+        )
+        .rule(
+            RuleBuilder::not(Matcher::app_id("a"))
+                .width(ColumnWidth::FULL)
+                .example_match("b"),
+        )
+        .rule(
+            RuleBuilder::any([Matcher::app_id("a"), Matcher::app_id("b")])
+                .focus(true)
+                .example_match("a"),
+        )
+        .build();
+    let names: Vec<_> = config.rules.iter().map(|r| r.name.as_str()).collect();
+    assert_eq!(
+        names,
+        [
+            "firefox pip",
+            "role=dialog",
+            "not(app_id=a)",
+            "any(app_id=a, app_id=b)"
+        ]
+    );
+    assert_eq!(
+        config.rules[1].then,
+        RuleEffects::default()
+            .with_layout(LayoutKind::Stack)
+            .with_width(ColumnWidth::Proportion(Proportion::new(0.5).unwrap()))
+            .with_output(OutputName::new("DP-2").unwrap())
+    );
+    assert_eq!(config.rules[0].examples.len(), 2);
+    config.validate().unwrap();
+}
+
+#[test]
+fn wm_and_appearance_setters() {
+    let config = Config::builder()
+        .layout(LayoutKind::Grid)
+        .default_width(0.5)
+        .focus_new(false)
+        .gaps(4.0, 8.0)
+        .border(3.0, "#ffffff", "#00000080", "#ff0000")
+        .corner_radius(0.0)
+        .background("#101010")
+        .autostart(cmd(["waybar"]))
+        .build();
+    assert_eq!(config.wm.default_layout, LayoutKind::Grid);
+    assert_eq!(
+        config.wm.default_width,
+        ColumnWidth::Proportion(Proportion::new(0.5).unwrap())
+    );
+    assert!(!config.wm.focus_new);
+    assert_eq!(config.wm.style.inner_gap(), 4.0);
+    assert_eq!(config.wm.style.outer_gap(), 8.0);
+    let a = config.appearance;
+    assert_eq!(a.border.width, 3.0);
+    assert_eq!(a.border.inactive, Color::rgba(0, 0, 0, 0x80));
+    assert_eq!(a.background, Color::rgb(0x10, 0x10, 0x10));
+    assert_eq!(config.autostart, [cmd(["waybar"])]);
+    config.validate().unwrap();
+}
+
+#[test]
+fn bad_input_leaves_previous_value() {
+    let config = Config::builder()
+        .workspaces(4)
+        .workspaces(0)
+        .default_width(0.5)
+        .default_width(2.0)
+        .background("#nope")
+        .build();
+    assert_eq!(config.wm.workspaces.get(), 4);
+    assert_eq!(
+        config.wm.default_width,
+        ColumnWidth::Proportion(Proportion::new(0.5).unwrap())
+    );
+    assert_eq!(
+        config.appearance.background,
+        Config::default().appearance.background
+    );
+    assert_eq!(
+        config.validate().unwrap_err().codes(),
+        ["no_workspaces", "invalid_proportion", "invalid_color"]
+    );
+}
+
+#[test]
+fn invalid_pad_name_records_one_error() {
+    let line = line!() + 3;
+    let errors = Config::builder()
+        .scratchpad(
+            Scratchpad::new("my term", cmd(["foot"]))
+                .app_id("t")
+                .key(SUPER, Key::grave),
+        )
+        .build()
+        .validate()
+        .unwrap_err();
+    assert_eq!(errors.codes(), ["invalid_scratchpad_name"]);
+    assert_eq!(errors.errors()[0].location().unwrap().line(), line);
+}
+
+#[test]
+fn xwayland_is_on_by_default_and_can_be_switched_off() {
+    assert!(Config::default().xwayland.enabled);
+    assert!(Config::builder().build().xwayland.enabled);
+    let off = Config::builder().xwayland(false).build();
+    assert!(!off.xwayland.enabled);
+    assert!(!off.validate().unwrap().xwayland().enabled);
+}

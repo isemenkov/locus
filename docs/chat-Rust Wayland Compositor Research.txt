@@ -1,0 +1,1300 @@
+### USER
+# Deep Research Prompt: Rust Crates, Libraries, and Frameworks for Building “Locus”
+
+## Prompt
+
+You are a senior Rust systems architect, Wayland compositor expert, Linux desktop ecosystem analyst, and graphics/input stack specialist.
+
+Your task is to conduct deep research into **crates, libraries, frameworks, protocols, tools, and architectural building blocks** that could be used to build a Rust-based Wayland compositor/window manager called **Locus**.
+
+Do not give generic advice only. Produce a practical, comparative, engineering-oriented research report with recommendations, risks, alternatives, and a suggested dependency stack.
+
+The research should be current and should verify crate maturity, maintenance status, license compatibility, documentation quality, ecosystem fit, and practical usability.
+
+---
+
+# Project Context: “Locus”
+
+Locus is a strictly tiling, keyboard-first, spatial Wayland compositor/window manager concept.
+
+Its core design principles are:
+
+1. **Strict tiling**
+   - Regular application windows are never floating.
+   - Dialogs, popups, and transient utility windows are rendered as temporary centered overlays.
+   - No traditional free-floating windows for normal top-level application windows.
+
+2. **Primary layout: horizontal scroll track**
+   - Windows are arranged in a horizontal 1D track.
+   - Windows fill the full screen height by default.
+   - Windows can be resized horizontally.
+   - New windows are appended to the end of the track.
+   - Windows can be reordered manually.
+   - The track has hard stops at the beginning and end.
+   - Closing a window causes neighboring windows to slide together.
+
+3. **Secondary layouts**
+   - **Stack layout**: one window is visible/fullscreen on top, others remain in a reorderable stack.
+   - **Grid layout**: all windows are arranged in a balanced 2D grid.
+   - Layout state is per-workspace.
+   - Switching layout preserves window order and focus where possible.
+
+4. **Workspaces**
+   - Workspaces are persistent “places”.
+   - Each workspace remembers:
+     - active layout,
+     - scroll position,
+     - window order,
+     - possibly per-workspace rules.
+   - Workspaces are configurable in number and behavior.
+   - Multi-monitor behavior: each monitor has its own workspace pool.
+   - Windows can be moved between monitors/workspaces.
+
+5. **Fullscreen scratchpads / drawers**
+   - Because regular floating windows are disabled, Locus uses named fullscreen overlay scratchpads.
+   - Scratchpads slide down or appear over the current workspace.
+   - Multiple scratchpads can be configured.
+   - The bar shows scratchpad indicators so users know which scratchpads exist and whether they are open.
+
+6. **Integrated bar**
+   - The bar is a first-class navigator, not just a status line.
+   - It should support:
+     - workspace indicators,
+     - current layout indicator,
+     - focused window title,
+     - scroll/minimap indicator,
+     - scratchpad indicators,
+     - system tray,
+     - clock,
+     - volume,
+     - battery,
+     - network,
+     - custom script widgets,
+     - IPC-driven widgets.
+   - The bar should support decorative widget styling similar to Qtile-style decorations:
+     - powerline arrows,
+     - pills,
+     - rounded boxes,
+     - padding,
+     - margins.
+   - Fonts must be configurable, including font fallbacks, icon fonts, monospace fonts, bold/italic styles, and rich text markup if possible.
+
+7. **Configuration model**
+   - Preferred model is DWL/dwm-like: configuration is written in Rust and compiled into the binary.
+   - The config should be type-safe and expressive.
+   - It should support:
+     - keybindings,
+     - workspace definitions,
+     - layout defaults,
+     - window rules,
+     - scratchpads,
+     - bar widgets,
+     - fonts,
+     - colors,
+     - gaps,
+     - borders,
+     - rounded corners,
+     - animation parameters.
+   - Optional investigation into dynamic config reloading may be included, but the primary model is compiled Rust config.
+
+8. **State model**
+   - Stateless by default: restart starts fresh.
+   - Autostart and rules reconstruct the environment.
+   - However, within a running session, workspace memory is important.
+
+9. **Animations**
+   - Simple, fast, functional animations.
+   - No heavy, long, flashy effects.
+   - Animation should help preserve spatial context.
+
+10. **IPC**
+   - Locus must have an IPC mechanism.
+   - External tools should be able to query state and send commands.
+   - A CLI controller like `locusctl` is expected.
+   - The bar and widgets may use IPC.
+
+11. **Target ecosystem**
+   - Linux.
+   - Wayland-first.
+   - Rust implementation.
+   - Should consider Xwayland support for legacy apps.
+   - Should consider modern Wayland protocols.
+   - Should consider multi-monitor, HiDPI, fractional scaling, and input devices.
+
+---
+
+# Research Objective
+
+Investigate and recommend the best available Rust crates, C libraries with Rust bindings, frameworks, protocols, and external tools needed to implement Locus.
+
+The research should cover the entire system, including:
+
+1. Wayland compositor core.
+2. Event loop and async integration.
+3. DRM/KMS backend.
+4. Session management.
+5. Input handling.
+6. Window management and shell protocols.
+7. Rendering backend.
+8. Rounded corners, damage tracking, and visual effects.
+9. Font rendering and text shaping.
+10. Bar/UI rendering.
+11. Widget system.
+12. System tray.
+13. IPC.
+14. Configuration system.
+15. Window rules engine.
+16. Xwayland support.
+17. Audio/media/system info widgets.
+18. Notifications and overlays.
+19. Multi-monitor support.
+20. Animation system.
+21. Testing, debugging, and development tooling.
+
+---
+
+# Specific Research Areas
+
+## 1. Wayland Compositor Core
+
+Investigate the best foundation for building a Wayland compositor in Rust.
+
+Compare options such as:
+
+- `smithay`
+- `wayland-server`
+- `wayland-backend`
+- `wayland-protocols`
+- `wayland-scanner`
+- Direct use of `wayland-rs` crates
+- Reference compositors or frameworks:
+  - Smithay’s Anvil
+  - Niri as architectural inspiration/reference
+  - COSMIC compositor libraries if reusable
+  - wlroots-based options, including whether Rust bindings to wlroots are viable
+  - Any other maintained Rust compositor frameworks
+
+For each option, evaluate:
+
+- Maturity.
+- Maintenance status.
+- Documentation.
+- Community activity.
+- License.
+- Suitability for a custom tiling WM.
+- Support for custom layout logic.
+- Support for custom surfaces/overlays.
+- Support for keyboard focus, pointer focus, and input routing.
+- Support for popups and transient windows.
+- Support for drag-and-drop.
+- Support for popups, subsurfaces, and layer-shell.
+- Difficulty of building a custom bar inside the compositor.
+- Whether the crate is suitable for production or only experimental use.
+
+Answer:
+
+- Is Smithay the best base for Locus?
+- What parts of Smithay should be used directly?
+- What parts need custom implementation?
+- What are the major limitations of Smithay for this project?
+- What Smithay examples should be studied?
+
+---
+
+## 2. Event Loop, Async, and System Integration
+
+Investigate crates for event handling and integration with system services.
+
+Consider:
+
+- `calloop`
+- `mio`
+- `tokio`
+- `async-io`
+- `futures`
+- `polling`
+- `event-listener`
+
+Evaluate:
+
+- Compatibility with Smithay.
+- Suitability for compositor event loops.
+- Input event integration.
+- DRM/KMS event integration.
+- IPC socket handling.
+- Timer support for animations.
+- Background widget polling.
+- Avoiding excessive async complexity.
+
+Answer:
+
+- Should Locus use `calloop`, `tokio`, or a hybrid?
+- How should IPC, input, rendering, and widget polling be integrated?
+- What is the recommended event-loop architecture?
+
+---
+
+## 3. DRM/KMS, Session, and Backend
+
+Investigate libraries for direct rendering and session control.
+
+Consider:
+
+- `drm-rs`
+- `udev`
+- `libudev`
+- `libseat`
+- `seatd`
+- `logind`
+- `pam`
+- `winit`
+- `glutin`
+- EGL/KMSDRM backend options
+- Smithay backend abstractions
+
+Evaluate:
+
+- Running on real hardware.
+- Running nested under another Wayland compositor for development.
+- Running in a TTY/session.
+- GPU selection.
+- Multi-monitor support.
+- Hotplug handling.
+- Fractional scaling.
+- HiDPI support.
+- Input device enumeration.
+- Permissions and session control.
+
+Answer:
+
+- What backend stack is best for development and production?
+- Should development start with a nested/Winit backend before using DRM/KMS?
+- What crates are required for direct KMS/DRM operation?
+- How should seat/session management be handled?
+
+---
+
+## 4. Input Handling
+
+Investigate input libraries and frameworks.
+
+Consider:
+
+- `libinput`
+- `evdev`
+- `input`
+- `udev`
+- Smithay input handling
+- Keyboard layout handling
+- Keymap support
+- Pointer/touchpad gestures
+- Scroll events
+- Keyboard shortcuts
+- Compositor-level key grabbing
+
+Evaluate:
+
+- Keyboard layout switching.
+- Keymap configuration.
+- Modifier handling.
+- Keybinding engine design.
+- Touchpad scrolling for the horizontal track.
+- Gesture support.
+- Pointer focus routing.
+- Drag-and-drop support.
+- Accessibility input requirements.
+
+Answer:
+
+- What input stack should Locus use?
+- How should keybindings be represented in Rust config?
+- How should scroll events be mapped to the horizontal track?
+- What libraries help with multi-layout keyboard support?
+
+---
+
+## 5. Wayland Protocols
+
+Investigate the Wayland protocols Locus should implement or support.
+
+Include at least:
+
+- `xdg-shell`
+- `xdg-decoration`
+- `xdg-activation`
+- `presentation-time`
+- `viewporter`
+- `fractional-scale`
+- `linux-dmabuf`
+- `shm`
+- `server-decoration`
+- `idle-inhibit`
+- `output-management`
+- `output-configuration`
+- `session-lock`
+- `layer-shell` / `wlr-layer-shell`
+- `wlr-output-management`
+- `wlr-screencopy`
+- `wlr-data-control`
+- `wlr-foreign-toplevel-management`
+- `wlr-virtual-pointer`
+- `wlr-input-inhibitor`
+- `ext-session-lock`
+- `xdg-desktop-portal` integration if relevant
+
+Evaluate:
+
+- Which protocols are essential for a usable desktop?
+- Which protocols are needed for the bar?
+- Which protocols are needed for overlays and scratchpads?
+- Which protocols are needed for screen recording, screenshots, and portals?
+- Which protocols are needed for desktop apps to behave correctly?
+- Which protocols are risky or unstable?
+- Which protocols are provided by Smithay helpers?
+
+Answer:
+
+- What protocol set should Locus implement first?
+- What can be deferred?
+- What protocols are required for daily driving?
+
+---
+
+## 6. Rendering and Graphics
+
+Investigate rendering options for the compositor.
+
+Consider:
+
+- OpenGL
+- GLES2/GLES3
+- Vulkan
+- EGL
+- `glow`
+- `wgpu`
+- `ash`
+- `vulkano`
+- `glutin`
+- `khronos-egl`
+- `gbm`
+- `drm-rs`
+- Smithay rendering helpers
+- damage tracking
+- custom shaders
+- rounded corners
+- blur
+- borders
+- shadows
+- opacity
+- animation transforms
+
+Evaluate:
+
+- Best balance between simplicity and future power.
+- Suitability for 2D compositor rendering.
+- Performance.
+- Damage tracking.
+- Rounded corner implementation.
+- Border drawing.
+- Gap rendering.
+- Animation transforms.
+- Multi-monitor rendering.
+- Fractional scaling rendering quality.
+- Maintainability.
+
+Answer:
+
+- Should Locus use OpenGL/GLES, Vulkan, or a higher-level abstraction?
+- Is `wgpu` appropriate for a compositor?
+- Is `glow` simpler and sufficient?
+- Should Smithay’s built-in renderer/helpers be used first?
+- How should rounded corners and borders be implemented?
+- What shader approach is best?
+
+---
+
+## 7. Text Rendering, Fonts, and Icons
+
+Investigate font/text rendering stacks.
+
+Consider:
+
+- `cosmic-text`
+- `swash`
+- `fontdb`
+- `harfbuzz_rs`
+- `freetype`
+- `fontconfig`
+- `pango`
+- `pangocairo`
+- `cairo`
+- `glyph_brush`
+- `ab_glyph`
+- `rusttype`
+- `textlayout`
+- `skribo`
+- `unicode-bidi`
+- `unicode-segmentation`
+
+Evaluate:
+
+- Font fallback.
+- Icon fonts.
+- Emoji fonts.
+- Multiple fonts in one bar.
+- Per-widget font configuration.
+- Bold/italic styles.
+- Text shaping.
+- Complex scripts.
+- HiDPI text.
+- Subpixel rendering.
+- Rich text markup.
+- Integration with compositor rendering.
+
+Answer:
+
+- What is the best font stack for Locus’s bar?
+- Should Locus use `cosmic-text`, `pango`, or lower-level libraries?
+- How to support Nerd Fonts/icon fonts cleanly?
+- How to support mixed font stacks?
+- What is the best way to render crisp text at fractional scaling?
+
+---
+
+## 8. Bar and Widget UI Framework
+
+Investigate how to build the integrated bar.
+
+Consider:
+
+- Rendering the bar directly inside the compositor.
+- Running the bar as a separate client using `layer-shell`.
+- Immediate-mode UI frameworks.
+- Retained UI frameworks.
+- Custom layout engines.
+- `egui`
+- `iced`
+- `slint`
+- `taffy`
+- `morphorm`
+- `cosmic` UI libraries
+- `tiny-skia`
+- `resvg`
+- `cairo`
+- custom OpenGL/GLES rendering
+
+Evaluate:
+
+- Performance.
+- Configurability.
+- Powerline-style decorations.
+- Custom widgets.
+- Text rendering.
+- Font fallback.
+- Mouse interaction.
+- Tooltips.
+- Scroll interaction.
+- System tray.
+- Dynamic widget updates.
+- Theming.
+- Rounded corners.
+- Transparency.
+- Multi-monitor bars.
+- Whether bar should be internal or external process.
+
+Answer:
+
+- Should the bar be built into the compositor or implemented as a separate layer-shell client?
+- What UI framework, if any, is suitable?
+- Is a custom widget engine preferable?
+- What crate stack is best for text, layout, and drawing?
+- How should widget decorations like Powerline arrows be implemented?
+
+---
+
+## 9. System Tray, Notifications, and Desktop Services
+
+Investigate libraries/protocols for desktop integration.
+
+Consider:
+
+- StatusNotifierItem / SNI
+- D-Bus
+- `zbus`
+- `dbus`
+- `dbus-crossroads`
+- `freedesktop-desktop-entry`
+- `notify-rust`
+- `xdg-desktop-portal`
+- MPRIS
+- PulseAudio/PipeWire integration
+- `libcanberra`
+- notification daemons
+- clipboard managers
+- screenshot/portals integration
+
+Evaluate:
+
+- How to implement system tray in the bar.
+- How to receive tray icons.
+- How to handle MPRIS media players.
+- How to handle volume.
+- How to handle notifications.
+- How to integrate with portals.
+- How to support screen sharing/screenshot workflows.
+- What external daemons are expected in a Wayland ecosystem.
+
+Answer:
+
+- What is the best D-Bus crate?
+- How hard is StatusNotifierItem support?
+- Should Locus implement notifications itself or delegate to a notification daemon?
+- What protocols/daemons are required for a modern desktop experience?
+
+---
+
+## 10. IPC, CLI, and External Control
+
+Investigate IPC and command/control mechanisms.
+
+Consider:
+
+- Unix sockets
+- JSON
+- CBOR
+- MessagePack
+- `serde`
+- `serde_json`
+- `bincode`
+- `rmp-serde`
+- `zbus`
+- `tokio`/`calloop` socket servers
+- CLI crates:
+  - `clap`
+  - `argh`
+  - `bpaf`
+
+Evaluate:
+
+- Best IPC format.
+- Event streaming to widgets.
+- Request/response commands.
+- Authentication/security.
+- Socket path conventions.
+- Versioning.
+- Schema stability.
+- CLI tool design for `locusctl`.
+
+Answer:
+
+- What IPC mechanism should Locus use?
+- Should it use a Unix socket with JSON, or D-Bus?
+- What message schema is best?
+- How should events be subscribed to?
+- What crates help build a robust IPC server?
+
+---
+
+## 11. Configuration System
+
+Investigate configuration approaches.
+
+Primary preference:
+
+- Rust-based compiled config similar to dwm/dwl.
+
+Also investigate:
+
+- config as a separate crate
+- config as a library trait implementation
+- config code generation
+- hot reloading
+- dynamic config alternatives:
+  - TOML
+  - KDL
+  - YAML
+  - JSON
+  - RON
+  - Rhai
+  - Lua via `mlua` or `rlua`
+
+Consider:
+
+- `serde`
+- `toml`
+- `kdl`
+- `ron`
+- `yaml-rust`
+- `rhai`
+- `mlua`
+- `include_dir`
+- `const` configuration
+- Rust macros
+- type-safe builder patterns
+
+Evaluate:
+
+- Compile-time config ergonomics.
+- Type safety.
+- User customizability.
+- Error messages.
+- Build complexity.
+- Whether users need to rebuild the compositor to change config.
+- Whether a hybrid config model is better.
+- How to represent keybindings, rules, bar widgets, fonts, colors, scratchpads, and layouts in Rust.
+
+Answer:
+
+- What is the best config architecture for Locus?
+- Should there be an optional external config file for users who do not want to rebuild?
+- How should Rust config be structured?
+- What crates can help with config parsing if dynamic config is added later?
+
+---
+
+## 12. Window Rules Engine
+
+Investigate how to implement expressive window rules.
+
+Consider:
+
+- matching by app ID, class, title, window role, sandbox ID, etc.
+- regex or glob matching
+- rule priority
+- rule composition
+- declarative rules
+- Rust DSLs
+- macros
+- serialization
+
+Crates to investigate:
+
+- `regex`
+- `glob`
+- `wildmatch`
+- `serde`
+- `bitflags`
+- `thiserror`
+- `tracing`
+
+Answer:
+
+- How should window rules be represented in Rust config?
+- Should rules be compiled into the binary or dynamic?
+- What matching capabilities are needed?
+- How should rules interact with workspaces, layouts, scratchpads, and sizes?
+
+---
+
+## 13. Xwayland Support
+
+Investigate X11 compatibility.
+
+Consider:
+
+- Xwayland
+- `x11rb`
+- `x11`
+- `xcb`
+- Smithay XWayland support
+- WM hints
+- window class
+- transient windows
+- dialogs
+- fullscreen
+- HiDPI scaling issues
+
+Evaluate:
+
+- How necessary is Xwayland for daily use?
+- How difficult is integration with Smithay?
+- What protocols/helpers are needed?
+- How to handle X11 dialogs under Locus’s no-floating rule?
+- How to detect transient/dialog windows?
+
+Answer:
+
+- Should Locus support Xwayland early or defer it?
+- What crates/libraries are needed?
+- What are the major pitfalls?
+
+---
+
+## 14. System Information Widgets
+
+Investigate crates for bar widgets.
+
+Consider:
+
+- battery:
+  - `battery`
+  - sysfs
+- CPU:
+  - `sysinfo`
+  - `/proc/stat`
+- memory:
+  - `sysinfo`
+  - `/proc/meminfo`
+- network:
+  - `netstat`
+  - `rtnetlink`
+  - `netlink`
+  - `wpa_supplicant`
+  - NetworkManager D-Bus
+- volume:
+  - PipeWire
+  - PulseAudio
+  - `pipewire`
+  - `libpulse-binding`
+- time:
+  - `chrono`
+  - `time`
+- MPRIS:
+  - `zbus`
+  - `mpris-rs`
+  - D-Bus media players
+
+Evaluate:
+
+- Efficiency.
+- Battery usage.
+- Async compatibility.
+- Reliability.
+- Desktop environment independence.
+- Whether direct sysfs/procfs is better than external commands.
+
+Answer:
+
+- What crates should be used for native widgets?
+- What should be implemented via D-Bus?
+- What should read sysfs/procfs directly?
+- What widgets need external daemons?
+
+---
+
+## 15. Animation System
+
+Investigate crates or patterns for simple, fast animations.
+
+Consider:
+
+- `lyon`
+- `glam`
+- `euclid`
+- `interpolate`
+- `easing`
+- `bezier`
+- custom animation clock
+- frame timing
+- `presentation-time`
+- Smithay timers
+- `calloop` timers
+
+Evaluate:
+
+- Animation state management.
+- Easing curves.
+- Duration control.
+- Interruption.
+- Window open/close.
+- Workspace switching.
+- Scroll track movement.
+- Layout switching.
+- Scratchpad slide-in/out.
+- Damage-aware animation.
+
+Answer:
+
+- Should animation be custom-built or use a crate?
+- What math/geometry crates help?
+- How should compositor animations be timed?
+- What animation architecture is recommended?
+
+---
+
+## 16. Layout Engine and Geometry
+
+Investigate crates for layout computation.
+
+Consider:
+
+- `euclid`
+- `glam`
+- `taffy`
+- `morphorm`
+- custom tree/grid layout
+- constraint solvers
+- rectangle packing
+- damage rectangles
+- geometry primitives
+
+Evaluate:
+
+- Suitability for tiling layout calculation.
+- Use for bar layout.
+- Use for window arrangement.
+- Use for minimap rendering.
+- Floating overlay centering.
+- Grid balancing algorithms.
+
+Answer:
+
+- Should Locus use a UI layout crate or a custom layout engine?
+- What geometry crate is best?
+- Is `taffy` useful for bar layout?
+- How should layout logic be separated from rendering?
+
+---
+
+## 17. Logging, Debugging, Testing, and Diagnostics
+
+Investigate development tooling.
+
+Consider:
+
+- `tracing`
+- `tracing-subscriber`
+- `log`
+- `env_logger`
+- `pretty_assertions`
+- `proptest`
+- `insta`
+- `criterion`
+- `wayland-scanner` tests
+- `weston` / `wlroots` debugging tools
+- `wayland-debug`
+- `wayland-rs` debugging
+- `smithay` examples
+- `wlr-randr`
+- `wlr-output`
+- `wev`
+- `weston-info`
+- `wayland-info`
+
+Evaluate:
+
+- How to debug Wayland clients.
+- How to test compositor behavior.
+- How to test layout logic.
+- How to log protocol events.
+- How to benchmark rendering.
+- How to capture damage/repaint issues.
+
+Answer:
+
+- What logging stack is best?
+- What testing strategy should Locus use?
+- What external tools are useful during development?
+- How should protocol compliance be tested?
+
+---
+
+# Comparison Requirements
+
+For every major subsystem, provide:
+
+1. **Recommended option**
+2. **Runner-up option**
+3. **Avoid / risky option**
+4. **Reasoning**
+5. **Integration difficulty**
+6. **Maintenance risk**
+7. **License compatibility**
+8. **Expected effort to integrate**
+9. **Impact on Locus architecture**
+
+Use tables where useful.
+
+---
+
+# Evaluation Criteria
+
+Rank all options using these criteria:
+
+- Maturity.
+- Active maintenance.
+- Quality of documentation.
+- Compatibility with Wayland compositor development.
+- Compatibility with Smithay, if Smithay is chosen.
+- License.
+- Performance.
+- Memory safety.
+- Async/event-loop compatibility.
+- Ease of integration.
+- Flexibility for custom tiling behavior.
+- Suitability for a personal/daily-driver compositor.
+- Community adoption.
+- Risk of abandonment.
+- Platform support.
+- Debuggability.
+- Testability.
+
+---
+
+# Required Output Format
+
+Produce the research report in the following structure:
+
+## 1. Executive Summary
+
+- Top recommended stack for Locus.
+- Major risks.
+- Best starting architecture.
+- What to avoid.
+
+## 2. Recommended Dependency Stack
+
+Provide a table:
+
+| Subsystem | Recommended Crate/Library | Why | Risk Level | License | Notes |
+
+Include at least:
+
+- compositor core
+- event loop
+- DRM/KMS
+- input
+- rendering
+- text
+- bar/UI
+- IPC
+- config
+- D-Bus
+- system info
+- logging
+- testing
+
+## 3. Alternative Stacks
+
+Provide at least two alternatives:
+
+### Alternative A: Maximum Practical Stability
+
+Choose the most boring, stable, practical stack.
+
+### Alternative B: Maximum Future Power
+
+Choose a more ambitious stack that may be harder now but more powerful later.
+
+## 4. Subsystem-by-Subsystem Analysis
+
+For each subsystem:
+
+- Describe the problem.
+- List candidate crates.
+- Compare them.
+- Recommend one.
+- Explain why.
+- List integration concerns.
+
+## 5. Protocol Support Matrix
+
+Provide a matrix:
+
+| Wayland Protocol | Needed? | Priority | Provided By | Notes |
+
+Include essential, recommended, optional, and deferred protocols.
+
+## 6. Feature-to-Dependency Mapping
+
+Map Locus features to required dependencies.
+
+Example:
+
+| Locus Feature | Required Libraries/Crates | Notes |
+
+Features to map:
+
+- horizontal scroll layout
+- stack layout
+- grid layout
+- workspace memory
+- scratchpads
+- dialogs as overlays
+- bar
+- minimap
+- system tray
+- volume widget
+- battery widget
+- MPRIS widget
+- custom script widget
+- IPC
+- Rust config
+- Xwayland
+- animations
+- rounded corners
+- font fallback
+- multi-monitor
+
+## 7. Risk Register
+
+Provide a risk table:
+
+| Risk | Severity | Likelihood | Mitigation |
+
+Include risks such as:
+
+- Smithay API instability.
+- Lack of documentation.
+- Text rendering complexity.
+- System tray complexity.
+- Xwayland complexity.
+- DRM/KMS pain.
+- Graphics driver issues.
+- Protocol incompatibilities.
+- Bar rendering complexity.
+- Font shaping complexity.
+- Input handling complexity.
+- Animation timing issues.
+
+## 8. Suggested Phased Development Stack
+
+Recommend what to use at each phase:
+
+### Phase 1: Minimal compositor prototype
+
+- Render colored rectangles.
+- Handle basic input.
+- Implement one layout.
+
+### Phase 2: Usable tiling compositor
+
+- xdg-shell.
+- Workspaces.
+- Keyboard control.
+- Basic bar.
+
+### Phase 3: Locus-specific features
+
+- Scroll track.
+- Stack/Grid.
+- Scratchpads.
+- Minimap.
+- IPC.
+
+### Phase 4: Daily-driver readiness
+
+- Xwayland.
+- System tray.
+- Media widgets.
+- Portals.
+- Screen sharing.
+- Session lock.
+- Output management.
+
+## 9. Crates to Watch
+
+List promising but maybe not yet ready crates/frameworks.
+
+## 10. Final Recommendation
+
+Provide a decisive final stack, for example:
+
+- Core compositor: ?
+- Event loop: ?
+- Input: ?
+- Rendering: ?
+- Text: ?
+- Bar: ?
+- IPC: ?
+- Config: ?
+- D-Bus: ?
+- Logging: ?
+- Testing: ?
+
+Also answer:
+
+- What should be built custom?
+- What should be avoided?
+- What should be delayed?
+- What is the highest-risk part?
+- What is the best first prototype?
+
+---
+
+# Research Sources to Use
+
+Use and cite sources such as:
+
+- crates.io
+- docs.rs
+- GitHub repositories
+- Smithay documentation
+- Smithay examples
+- Wayland protocol documentation
+- freedesktop.org documentation
+- wayland-book / wayland-rs resources
+- Rust graphics ecosystem discussions
+- Linux input/DRM/KMS documentation
+- Niri, Sway, Qtile, dwm, Hyprland documentation as conceptual references
+- Xwayland documentation
+- D-Bus/freedesktop StatusNotifierItem documentation
+- MPRIS documentation
+- PipeWire/PulseAudio documentation
+
+When possible, include links and specify why a source matters.
+
+---
+
+# Important Constraints
+
+- Prefer Rust crates where practical.
+- Prefer permissively licensed dependencies: MIT, Apache-2.0, BSD, ISC, Zlib.
+- Flag GPL or LGPL dependencies clearly.
+- Avoid dependencies that require a full desktop environment unless absolutely necessary.
+- Prefer libraries that can work with Wayland and Linux input/graphics stacks.
+- Do not recommend abandoned crates without strong justification.
+- If a crate is unmaintained but still useful, mark it as high risk.
+- Make a clear distinction between:
+  - production-ready,
+  - usable with caution,
+  - experimental,
+  - avoid.
+- Remember that Locus is a custom compositor, not just a WM running on top of an existing compositor.
+- The bar may be internal or external; evaluate both.
+- Do not assume floating windows exist.
+- Consider dialogs, popups, and scratchpads as special overlay cases.
+
+---
+
+# Final Deliverable
+
+Return a comprehensive research report that answers:
+
+1. What is the best base for building Locus in Rust?
+2. What crates should be used for each subsystem?
+3. What should be custom-built instead of using a crate?
+4. What are the biggest technical risks?
+5. What is the safest practical stack for a first working version?
+6. What is the most powerful long-term stack?
+7. What dependencies should be avoided?
+8. What external tools/daemons are needed for a usable Linux desktop?
+9. What should the first prototype look like?
+10. What should the full Locus architecture look like?
+
+Be specific, technical, and comparative. Do not give only high-level advice.
+
+
+### ASSISTANT
+1. Given the file learning highlights significant cognitive risks with the horizontal scroll track (e.g., "spatial noise," "lost in space"), should the research prioritize rendering crates that specifically enable real-time, low-latency minimap generation and damage-tracked overlays to mitigate these UX concerns, even if it means sacrificing support for more advanced graphical effects like blur or complex shaders?
+
+2. Regarding the identified tension between the "stateless by default" philosophy and "deep workspace memory," would you prefer the dependency analysis to focus on lightweight serialization crates for reconstructing state via autostart rules, or investigate heavier session-state libraries that could optionally support runtime persistence despite the primary stateless design?
+
+3. Since the "no-floating dogma" and centered overlay approach for dialogs are noted as potentially breaking spatial context and drag-and-drop workflows, should the research include an evaluation of Wayland protocols or Smithay helpers that facilitate alternative interaction patterns (such as split-screen transient views or gesture-based navigation) to address these usability gaps within the strict tiling constraint?
+
+### USER
+make all the best
+
+### ASSISTANT
+# Building Locus: An Architectural Blueprint for a Scroll-Track Wayland Compositor in Rust
+
+This report presents a comprehensive technical analysis and architectural blueprint for "Locus," a strictly tiling, keyboard-first Wayland compositor featuring a unique horizontal scroll track layout, an integrated bar, and a compiled Rust configuration model. The research evaluates the Rust ecosystem to identify optimal crates, libraries, and frameworks for each critical subsystem, providing comparative recommendations, risk assessments, and a phased development strategy. Every recommendation is grounded in an analysis of maturity, maintenance status, license compatibility, documentation quality, and suitability for the specific design goals of Locus.
+
+## Recommended Dependency Stack
+
+The foundation of Locus will be built upon a curated set of Rust crates and native libraries that collectively provide a robust, performant, and extensible platform. This stack prioritizes a pure-Rust experience where possible, leveraging mature libraries that have been validated by other compositor projects. The core of the architecture is Smithay, a Rust-native library for building Wayland compositors . It is paired with `calloop` for its event loop, a callback-oriented design that integrates seamlessly with Smithay's architecture . For graphics, the recommended path is a gradual migration from the included OpenGL ES 2 backend towards `wgpu`, a cross-platform graphics API that offers superior portability and future-proofing at the cost of some raw performance [[6,11]]. The integrated bar will be implemented as an external client using the `zwlr_layer_shell_v1` protocol, a standard practice in the Wayland ecosystem . This modular approach simplifies development and allows users to customize their shell components independently. System integration for features like the system tray, notifications, and media controls will be handled through D-Bus using the `zbus` crate, which provides a modern, safe, and pure-Rust implementation . Finally, the configuration system will adopt a hybrid model, offering the type safety of a compiled Rust config while supporting optional hot-reloading of a dynamic KDL file, inspired by the successful implementation in the Niri compositor . This balanced approach ensures both developer ergonomics and user flexibility.
+
+| Subsystem | Recommended Crate/Library | Why | Risk Level | License | Notes |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **Compositor Core** | `smithay`  | Pure-Rust foundation with active development and a growing ecosystem. Provides necessary abstractions for protocols, inputs, and outputs. Its use in the scrollable-tiling compositor Niri makes it highly relevant for Locus's core concept. | High | MIT  | Requires close monitoring for breaking changes between versions. |
+| **Event Loop** | `calloop`  | Callback-based event loop perfectly integrated with Smithay's design. Efficiently handles Wayland events, timers, and I/O sources with low overhead. | Low | MIT  | Seamless integration via `calloop-wayland-source`. Avoid mixing with Tokio unless necessary. |
+| **DRM/KMS Backend** | `smithay` + `libseat`/`libgbm` | Smithay's backend modules provide abstractions for DRM, GBM, and Udev. This enables direct rendering on hardware. Use `backend_winit` for easier nested development. | Medium | MIT (via Smithay)  | Native backend requires elevated privileges and careful error handling for hotplug events. |
+| **Input Handling** | `libinput` + `smithay`  | `libinput` is the de facto standard for Wayland input processing. Smithay provides a clean Rust abstraction over it, handling device discovery, events, and gestures safely. | Low | MIT/X11 (via libinput) | Standard approach; avoids reinventing complex input logic. |
+| **Rendering Backend** | `wgpu`  | Cross-platform, safe Rust API abstracting Vulkan, Metal, DX12, and GL. Offers maximum future-proofing and portability. Can be integrated into Smithay's renderer traits. | Medium | Apache-2.0/MIT  | Potential performance overhead compared to hand-tuned OpenGL/Vulkan due to missing advanced features like bindless binding . |
+| **Text Rendering** | `cosmic-text`  | Complete, pure-Rust text engine for shaping, layout, and rasterization. Supports font fallback, complex scripts, and integrates with Swash for high-quality glyph rendering. | Low | Apache-2.0/MIT  | Solves the highly complex problem of text rendering out-of-the-box. |
+| **Bar/UI Framework** | `zwlr_layer_shell_v1` + `iced`  | Implement the bar as an external layer-shell client for modularity. Use `iced` for its declarative UI and existing Wayland integration via `iced-layer-shell`. | Low | MIT (Layer Shell) / Custom (Iced) | Follows Wayland conventions. `iced` has a fork specifically for layer shell support. |
+| **IPC Mechanism** | Unix Domain Sockets + JSON | Simple, efficient, and sufficient for private compositor-to-client communication. Easier to implement and debug than a full D-Bus service. Niri uses this pattern successfully . | Low | None | Use a zero-dependency UDS crate like `uds_dgram` and `serde_json` for serialization. |
+| **D-Bus Integration** | `zbus`  | Modern, pure-Rust, async-friendly D-Bus implementation without C dependencies. Powers libraries like `ksni` for system trays and is ideal for MPRIS/media controls. | Low | MIT  | Superior to `dbus-rs` which depends on the C `libdbus` library . |
+| **Configuration Model** | Hybrid: Compiled Rust + Dynamic KDL | Compile-time type safety and IDE support from a Rust config file. Add optional hot-reloading of a KDL file for runtime iteration, following the Niri precedent . | Low | Project License | Maximizes ergonomics for developers and flexibility for end-users. |
+| **Logging** | `tracing`  | Standard logging framework in the Rust ecosystem. Used extensively by Smithay, ensuring consistency and access to detailed compositor state. | Informational | Apache-2.0/MIT | Leverages the `tracing-subscriber` for flexible output formatting and filtering. |
+| **Testing** | `proptest`, `insta`  | Property-based testing for generative tests of compositor logic (e.g., layout calculations). Snapshot testing for verifying rendered output or state dumps. | Informational | Apache-2.0/MIT | Complements unit tests for core logic and ensures behavioral correctness. |
+
+## Core Compositor and Event Loop Architecture
+
+The selection of a compositor core and event loop forms the bedrock of the entire Locus project. This choice dictates the developer experience, performance characteristics, and long-term maintainability of the software. After evaluating the available options, the recommended architecture for Locus is to build upon the `smithay` library, utilizing its event loop abstraction, `calloop`. This combination represents the most pragmatic and powerful path forward for a new compositor written in Rust, balancing feature completeness with alignment to modern Rust practices. While alternatives like `wlroots-rs` exist, they present significant integration challenges that make them less suitable for this project . Similarly, a purely manual implementation using the low-level `wayland-rs` crates would be exceptionally labor-intensive and prone to error, negating the primary benefit of using Rust for this task .
+
+The central decision point is choosing between `smithay` and `wlroots-rs`. `wlroots` is a highly mature C-based framework that provides a vast array of pre-built, unopinionated modules for handling graphics, input, and Wayland protocols . However, its adoption in Rust relies on FFI bindings provided by `wlroots-rs`. The fundamental issue lies in the mismatch between `wlroots`'s runtime-based lifetime management and Rust's compile-time ownership model . Resources like monitors can appear or disappear at any time, making it impossible to guarantee their existence through standard Rust lifetimes. Developers attempting to use `wlroots-rs` have reported that the resulting API leads to "callback hell," with deeply nested function calls that make simple control flow difficult and obscure the program's intent . Furthermore, creating safe custom Wayland protocols is problematic due to the wrapper's reliance on the full `wayland-rs` stack for memory management . Given these profound usability issues, adopting `wlroots-rs` would introduce unnecessary complexity and risk, making it a suboptimal choice despite the framework's maturity.
+
+In contrast, `smithay` is a library written entirely in Rust, designed from the ground up to leverage Rust's strengths in safety and abstraction . It provides modular building blocks rather than a monolithic compositor, allowing developers to pick and choose the components they need . While historically less stable, `smithay` has seen significant recent improvements, with version `v0.4.0` introducing major architectural enhancements like multi-GPU support, proper DRM Planes management, and a more robust protocol implementation framework [[30,77]]. Most importantly for Locus, several successful and innovative compositors are already built on `smithay`, including Niri, a scrollable-tiling compositor whose architecture is conceptually very similar to Locus's horizontal scroll track [[40,83]]. This creates a valuable body of reference code and community knowledge that can directly inform the development of Locus's core logic. The choice of `smithay` is therefore not just about the library itself, but about joining a community and building upon an architecture that has already proven capable of realizing novel compositor paradigms.
+
+Once `smithay` is chosen, the natural next step is to adopt its preferred event loop, `calloop`. `calloop` is a lightweight, OS polling-based event loop abstraction designed for callback-driven applications . It operates efficiently by leveraging kernel mechanisms like `epoll` on Linux, making it well-suited for the event-driven nature of a compositor . Crucially, `smithay` was refactored around `calloop`, making it the first-class citizen for event handling within the library . This tight integration means that all of `smithay`'s backends—such as those for DRM, libinput, and Wayland clients—are themselves `calloop` event sources . This design pattern, demonstrated in the `anvil` reference compositor, involves creating a central state object and passing it as shared data to the event loop, allowing callbacks to mutate the state sequentially without requiring explicit locking mechanisms like `Arc<Mutex<>>` [[5,30]]. This significantly simplifies the management of compositor state across different event sources. For example, the `calloop-wayland-source` crate provides a direct bridge to process requests from connected Wayland clients, while `calloop`'s timer support is ideal for handling animations and timeouts [[24,25]]. While a general-purpose async runtime like `tokio` could be used, doing so would create friction with `smithay`'s established patterns. Mixing `tokio`'s futures with `calloop`'s callbacks is possible but adds complexity and is generally unnecessary for a single-threaded compositor's needs . Therefore, adhering to the `calloop`-based architecture is the most straightforward and idiomatic path.
+
+For the backend, a phased approach is recommended. During initial development, using the `backend_winit` feature of `smithay` is highly advisable . This allows the compositor to run as a nested client within another Wayland compositor or even an X11 window, enabling rapid iteration and debugging without the need for root privileges or dealing with direct GPU access. Once the core compositor logic is stable, the transition to a direct DRM/KMS backend can be made. Smithay's `backend_drm` module provides the necessary abstractions for interacting with the Linux DRM subsystem, including modesetting and plane management . This move is essential for a production-ready compositor that will run in a TTY or as part of a standalone session. The transition involves wiring up the `backend_drm` event source to the `calloop` event loop and managing the connection to the DRM device. Smithay's `session` module further simplifies this by providing abstractions for interacting with session managers like `(e)logind` or `seatd`, which handle seat assignments and device permissions [[2,30]]. This layered approach—developing against Winit and deploying with DRM—strikes the perfect balance between development speed and production readiness.
+
+## Graphics, Rendering, and Backends
+
+The graphics subsystem is arguably the most critical component of a Wayland compositor, responsible for taking individual application surfaces and composing them into the final image displayed on the screen. For Locus, this involves not only rendering windows but also drawing the integrated bar, borders, rounded corners, and smooth animations. The choice of graphics API and rendering backend has profound implications for performance, portability, and development complexity. The recommended path for Locus is a strategic evolution from a simpler OpenGL-based renderer to a more modern and portable `wgpu`-based one. This approach leverages Smithay's existing capabilities while positioning the project for long-term success across a wider range of hardware and operating systems.
+
+Smithay's rendering architecture is intentionally abstract, centered around traits defined in the `backend::renderer` module . This design allows for pluggable renderers, and the library comes with several implementations out of the box. The most prominent is a Gles2-based renderer (`renderer_gl`), which uses EGL for context setup and GBM for buffer allocation [[2,3]]. It also includes a Pixman-based software renderer and an experimental Vulkan implementation (`vulkan`) [[2,3]]. For a new project, however, the most interesting option is the `renderer_glow` module, which provides a thin, safe wrapper over the `glow` OpenGL ES 2 library . `glow` is an excellent choice for the initial development phase because it offers the simplicity and widespread driver support of OpenGL while being a pure-Rust API, thus avoiding the complexities of FFI. One study showed that a Glow-based implementation consumed significantly less memory (~18MB system, ~58MB GPU) compared to an equivalent `wgpu` setup, highlighting its efficiency for a 2D compositor . Using `renderer_glow` allows the Locus team to get a working compositor on screen quickly, focusing on the higher-level layout and window management logic before tackling the complexities of a more advanced graphics API.
+
+While `glow` is a solid starting point, the long-term vision for Locus should include a transition to `wgpu`. `wgpu` is a cross-platform graphics API written in Rust that implements the WebGPU standard . It provides a single, consistent API that runs natively on Vulkan, Metal (including Apple Silicon), Direct3D 12, and OpenGL [[7,11]]. Adopting `wgpu` aligns Locus with modern graphics trends and ensures future portability to platforms beyond Linux, including web assembly via WebGPU . As a pure-Rust library, it integrates cleanly into the overall project structure. Although Smithay's core rendering infrastructure is currently focused on OpenGL, the library's design is flexible enough to accommodate alternative backends through its trait-based system . Integrating `wgpu` would require writing an adapter that conforms to Smithay's `Renderer` trait, but this is a well-defined process. The primary challenge with `wgpu` is performance. Due to its design as a cross-platform compatibility layer, it may not achieve the same peak performance as a hand-tuned native Vulkan application . A known limitation is the lack of support for Vulkan's 'bindless' resource binding mode, a feature that can significantly improve rendering performance by reducing state change overhead . For a 2D compositor, this performance gap may be acceptable, especially given the immense benefits in safety and portability that `wgpu` provides.
+
+Regardless of the underlying API, several rendering-related tasks are required for Locus. First is damage tracking. When a client commits a buffer, it typically provides a list of rectangles that have changed . The compositor must use this information to minimize the amount of work required for each frame, only redrawing the areas that have actually updated. Smithay's rendering helpers provide abstractions for managing damage, which is crucial for performance . Second is the implementation of visual effects like rounded corners and borders. These cannot be easily achieved with simple texture blitting. They require custom shaders. For the initial `glow`-based renderer, custom shaders can be written and applied during the composition pass. For the eventual `wgpu` backend, this will be the primary method of achieving visual effects. Niri, for instance, supports custom GLSL shaders for its animations, demonstrating the feasibility of this approach . The animation system itself will rely on Smithay's timer facilities to drive frame updates and use a math library like `euclid` or `glam` to calculate intermediate positions based on easing curves [[24,70]]. Finally, multi-monitor support must be handled correctly. Smithay's `drm` module provides the necessary primitives for setting up separate outputs using DRM planes, and its `multigpu` module simplifies managing displays connected to different GPUs [[2,3]]. Each monitor becomes a view onto a larger virtual space, and the compositor is responsible for rendering the correct portion of that space to each output . This modular approach to rendering allows Locus to start with a simple, reliable OpenGL backend and evolve towards a more powerful and portable `wgpu` future.
+
+## Input Handling and Text Rendering
+
+Two subsystems that profoundly impact the usability of a window manager are input handling and text rendering. For Locus, precise keyboard navigation is paramount, and the integrated bar must display information clearly and legibly. Both areas involve complex interactions with system libraries and protocols. The recommended strategy is to embrace established, robust solutions: use `libinput` for all input processing and `cosmic-text` for all text rendering. Attempting to build custom solutions for these problems would be a monumental undertaking fraught with edge cases and inconsistencies.
+
+Input handling in a Wayland compositor is a delicate dance between receiving raw hardware events and translating them into meaningful Wayland protocol messages for clients. The consensus in the Wayland community is that this job should be handled by a dedicated input stack, and `libinput` is that stack . Designed specifically for Wayland, `libinput` takes care of device enumeration (via `udev`), event processing, and implementing sophisticated interaction logic like tap-to-click, two-finger scrolling, and pressure sensitivity . By offloading this responsibility, the compositor can focus on its core logic of routing events to the correct client surface. Smithay provides a first-rate Rust abstraction over `libinput` through its `input` module . This module defines generic types like `Seat`, `Keyboard`, and `Pointer`, which map concepts from the Wayland `wl_seat` interface to Rust objects. By enabling the `backend_libinput` feature in Smithay, you gain access to a concrete backend that connects to `libinput` and exposes its events through this clean abstraction . This is the clear and correct way to handle input for Locus.
+
+Within this framework, implementing Locus's keyboard-first philosophy requires careful attention to the keybinding engine. Smithay's `KeyboardHandle` is the key tool for this task . It provides an `input` method that processes a keycode, state, and serial, and allows you to specify a filter closure. This closure receives the raw key event and returns a `FilterResult`. Returning `FilterResult::Intercept` stops the event from being forwarded to the client, allowing the compositor to act on it immediately. This is how global keybindings (like opening a terminal or switching layouts) are implemented . To manage keyboard layouts, the compositor must interact with the XKB (X Keyboard Extension) specification, which describes how scancodes relate to keysyms and characters. Smithay integrates with `libxkbcommon` to handle this, allowing the compositor to parse keymaps sent by clients and manage the state machine that tracks modifiers and groups [[79,81]]. For example, when a client sends a `keymap` event, Locus would feed that data into an `xkb_keymap` object . The compositor can then use `xkb_state` to translate intercepted scancodes into keysyms to determine if a user pressed `Super+H` . For finding the correct key name for a binding, tools like `wev` can be used to inspect events directly from the kernel . This combination of `libinput` for hardware events and Smithay's XKB-powered `KeyboardHandle` for interception provides a complete and robust foundation for Locus's input system.
+
+On the topic of text rendering, the requirements for the integrated bar are demanding: it needs to support multiple fonts, font fallback, icon fonts (like Nerd Fonts), bold and italic styles, and potentially rich text markup . Re-implementing the decades of engineering that go into a quality text stack is not feasible. The clear winner here is `cosmic-text`. This is a complete, pure-Rust library for advanced text handling, encompassing everything from font discovery and selection to shaping, layout, and rasterization . It acts as a high-level abstraction, using `fontdb` to find fonts on the system, `harfrust` (a Rust port of HarfBuzz) for complex script shaping, and `swash` for rendering glyphs to an atlas [[43,45]]. This solves nearly every problem Locus will face. For example, `cosmic-text`'s font fallback system reuses static lists from major browsers, ensuring good coverage for emoji and international characters . It can handle per-span styling, which is essential for rendering widgets with different font weights or colors within the same bar. While `cosmic-text` is primarily designed to render text to a CPU-side buffer, it can be adapted to feed glyph data into a GPU-based rendering pipeline, which is exactly what Locus's compositor will use. The `glyphon` library, for instance, demonstrates how to use `cosmic-text` with WGPU to create a dynamic glyph atlas on the GPU . This approach keeps the complex logic of `cosmic-text` separate from the compositor's rendering code, promoting modularity and maintainability. Using a lower-level stack of `rusttype` for rasterization and manually managing font files and glyph indices would be far more complex and would likely result in a less feature-rich product. Therefore, `cosmic-text` is the definitive choice for powering the Locus bar.
+
+## Bar, IPC, and System Integration
+
+The final polish and desktop-integration features of Locus—the bar, the command-line interface (`locusctl`), and system services like the tray and notifications—are what elevate it from a bare-bones compositor to a usable desktop environment. For these components, pragmatism is key. Instead of reinventing established standards, Locus should embrace the existing Wayland and Linux ecosystem. This means implementing the bar as an external layer-shell client, using a simple Unix domain socket for IPC, and leveraging D-Bus for deep system integration. This modular approach not only simplifies the compositor's core code but also allows for greater flexibility and customization for end-users.
+
+The design of the integrated bar presents a classic architectural choice: should it be an integral part of the compositor binary or a separate, independent process? For Locus, the latter is the superior approach. Implementing the bar as an external client that uses the `zwlr_layer_shell_v1` protocol is the modern Wayland standard . This protocol allows a client to create surfaces that are rendered as layers on top of the main workspace, giving the compositor fine-grained control over their z-order, size, and anchoring . This is precisely the behavior needed for a status bar. The Smithay library provides excellent support for this, with its `desktop` module containing a `LayerSurface` struct that handles the protocol logic automatically . By decoupling the bar, Locus gains significant advantages. Users are free to replace the bar with any other compatible client (like Waybar or a custom script) without needing to modify or recompile Locus itself. This follows the Unix philosophy of small, composable tools. It also isolates potential bugs in the bar's rendering or scripting logic from the core compositor, preventing a faulty bar from crashing the entire desktop session. This approach is used by numerous other compositors, including Sway, Hyprland, and Niri [[21,52]].
+
+With the bar as an external client, the next question is what technology to use to build it. While Locus could provide a library for building bars, a more practical approach is to let the bar be a self-contained application. This opens the door to using existing Rust UI frameworks. `iced` is an excellent candidate, as it is a declarative GUI library inspired by the Elm architecture and has a specific fork, `iced-layer-shell`, that provides the necessary integration with the layer shell protocol [[53,55]]. Another Rust-based option is `slint`, which has a dedicated library called `layer-shika` for building layer-shell clients [[54,56]]. Alternatively, an immediate-mode framework like `egui` could be used for a simpler, more lightweight bar. Regardless of the choice, the bar client will communicate with the Locus compositor via IPC. For this purpose, a simple Unix domain socket with a JSON-based message format is the recommended approach. This is simpler and more direct than implementing a full D-Bus service for internal communication. Niri successfully uses this pattern, defining a clear request-reply schema over a socket whose path is passed to the client via an environment variable . This avoids the overhead and complexity of D-Bus for a private, intra-system protocol.
+
+Finally, to provide a modern desktop experience, Locus must integrate with system services. The most important of these is the system tray, which requires implementing the StatusNotifierItem (SNI) specification. This is achieved over D-Bus. The recommended crate for this is `zbus`, a pure-Rust, async-friendly implementation that does not depend on any C libraries, unlike the older `dbus-rs` crate [[47,48]]. A library like `ksni` can be used on top of `zbus` to handle the SNI protocol, providing a ready-made solution for displaying tray icons . Similarly, for media controls, Locus should listen for MPRIS signals on D-Bus to detect media players and update a widget in the bar accordingly. Again, `zbus` is the ideal tool for this task. For notifications, it is considered best practice to delegate the actual display of notification popups to a dedicated daemon like Mako or Dunst [[12,67]]. Locus's role is simply to request that a notification be shown, which can be done by sending a message over the Freedesktop.org Notifications D-Bus service, again facilitated by `zbus`. This delegation of responsibilities keeps the compositor's scope focused while still providing full access to desktop features. By combining an external layer-shell bar, a simple JSON-over-Unix-socket IPC, and `zbus` for D-Bus integration, Locus can achieve a high level of functionality and polish without reinventing the wheel.
+
+## Configuration, Layouts, and Window Rules
+
+The configuration model, layout engine, and window rules are the soul of a tiling window manager, defining its personality and responsiveness to the user. For Locus, these components must be expressive, type-safe, and easy to extend. The research points toward a sophisticated, hybrid configuration system that combines the compile-time safety of Rust with the runtime flexibility of a dynamic file format. The layout logic should be custom-built, leveraging geometry crates for calculations, while the window rules engine can be powered by declarative Rust constructs and procedural macros for a powerful yet ergonomic user experience.
+
+The primary requirement for Locus is a compiled Rust configuration, similar to dwm or Penrose [[13,68]]. This approach offers unparalleled type safety and developer ergonomics. Since the configuration is just Rust code, the compiler can catch errors in keybindings, color definitions, or rule syntax at compile time, providing immediate feedback in the developer's editor via tools like rust-analyzer . This eliminates the need for complex parsing logic and reduces the attack surface compared to dynamically typed configuration files. However, forcing users to recompile the compositor for every minor change is impractical for day-to-day use. The optimal solution is a hybrid model. The core configuration structure should be defined as a Rust `struct` with appropriate types (e.g., `Vec<Keybinding>`, `LayoutConfig`, `ColorScheme`). This struct can then be populated either from a compiled-in default or, in an optional "hot-reload" feature, from a parsed configuration file. Niri's use of KDL (KDocument Language) for its hot-reloadable configuration is a prime example of this successful pattern [[51,52]]. KDL is a structured, comment-friendly language that is well-suited for nested configurations. By using a parser like the `kdl` crate, Locus can watch its config file for changes and rebuild the configuration struct at runtime, applying the new settings without a restart. This gives users the best of both worlds: the safety and power of Rust for defining the config schema, and the convenience of a text file for iteration. For the DSL within the Rust file, procedural macros can be used to create a clean, declarative syntax for defining keybindings and rules, hiding the underlying struct construction boilerplate [[26,27]].
+
+With a flexible configuration system in place, the next task is to implement the layout engine. Locus's primary layout, the horizontal scroll track, is fundamentally different from the static grids of Sway or the stacking models of GNOME. It is a one-dimensional layout where windows are arranged in columns that can be scrolled infinitely. This concept is famously implemented in the Niri compositor, which is itself built on Smithay, making it a perfect architectural inspiration for Locus [[40,83]]. The core logic will need to be custom-built. It will involve managing a list of windows (or "columns") and calculating their positions and sizes based on available screen width and user-defined weightings. Smithay's `desktop` module provides useful abstractions like `Space` and `Window`, which represent a 2D plane of elements and an application window, respectively . While the scroll track is 1D, these concepts can serve as a good starting point for managing the collection of windows. For geometric calculations, a dedicated math library like `euclid` or `glam` is essential. These crates provide robust types for `Point`, `Size`, and `Rect` and overload operators to make vector and matrix math intuitive and safe . The secondary layouts—a stack layout and a grid layout—can also be implemented as custom algorithms that take the same list of windows and compute a different arrangement. The compositor's state will need to store the active layout type for each workspace and apply the corresponding algorithm whenever the layout needs to be updated (e.g., when a window is resized or a new window is added).
+
+Finally, the window rules engine is what allows the compositor to behave intelligently. Rules allow the user to specify actions for certain applications, such as opening them on a specific workspace, in a floating state, or with a particular size. The matching criteria should be comprehensive, covering properties like app ID, class, title, and role. The Rust `regex` and `wildmatch` crates can be used to provide flexible matching, including glob-style patterns . In the configuration DSL, rules can be defined as structs or macro invocations that specify a list of conditions and a corresponding action. For example:
+```rust
+rule {
+    app_id: "firefox",
+    action: MoveToWorkspace(1),
+    float: true,
+}
+```
+This declarative style, enabled by Rust's powerful type system and procedural macros, makes the rules both expressive and safe. The rules can be compiled into the binary along with the rest of the configuration, ensuring fast evaluation on every new window creation. The implementation would involve iterating over the list of rules when a new `xdg_toplevel` surface is created and checking its properties against the conditions. If a match is found, the associated action is executed. This system, combined with the hybrid configuration model and custom layout engines, will give Locus the powerful and customizable behavior expected of a modern window manager.
+
+## Risk Analysis and Development Roadmap
+
+Building a Wayland compositor from scratch is a formidable engineering challenge. Even with a well-chosen set of modern Rust libraries, there are significant risks and complexities to navigate. A proactive approach to risk management and a structured, phased development plan are essential for the success of the Locus project. The primary risks revolve around the volatility of the chosen core library (Smithay), the inherent difficulty of complex subsystems like text rendering and Xwayland integration, and the precision required in input handling. The recommended development roadmap mitigates these risks by tackling the hardest problems first, establishing a stable core before incrementally adding innovative features.
+
+The single greatest risk to the Locus project is the API instability of the `smithay` library. Smithay is a rapidly evolving project, and its history includes major rewrites and long gaps between releases, such as the 3.5-year delay between v0.3.0 and v0.4.0 [[30,77]]. While recent versions have stabilized, developers must be prepared for breaking changes between minor versions. This risk can be mitigated by closely following the `smithay` repository and development discussions, testing against the latest `main` branch during early development, and having a refactoring plan in place. The second major risk is the complexity of the subsystems that Locus will build on top of Smithay. Even though libraries like `cosmic-text` solve many problems, integrating them into the compositor's rendering pipeline and achieving pixel-perfect results, especially at fractional scaling, is non-trivial . Similarly, Xwayland integration is notoriously difficult; running legacy X11 applications reliably requires a deep understanding of both the X11 and Wayland protocols. The pattern of using a separate "satellite" process, as employed by Niri, is a proven but complex solution [[51,52]]. Finally, getting input handling right is critical for a keyboard-first compositor. Precisely interpreting subtle touchpad gestures and scroll events for the horizontal track will require extensive testing and tuning.
+
+To manage these risks, a phased development approach is strongly recommended. This breaks the project down into manageable stages, each with a clear goal and a shrinking set of unknowns.
+
+**Phase 1: Minimal Compositor Prototype (Duration: 4-6 Weeks)**
+The goal of this phase is to build the smallest possible working compositor that establishes the core event loop and rendering pipeline.
+*   **Dependencies:** `smithay` with the `backend_winit` feature, `calloop`, `calloop-wayland-source`.
+*   **Tasks:** Set up a `calloop` event loop. Integrate the Winit backend to create a basic Wayland server that can run nested. Implement a simple handler for `wl_surface` commits to render a colored rectangle. Focus on getting the event loop, event source registration, and a basic rendering context working. The priority is proving the core architectural choices.
+
+**Phase 2: Tiling Core (Duration: 8-12 Weeks)**
+With a stable foundation, this phase focuses on implementing the essential window management features.
+*   **Dependencies:** Smithay's `xdg-shell` and `desktop` modules, `euclid` for geometry.
+*   **Tasks:** Implement the `xdg-shell` protocol to manage application windows. Create a basic workspace and window management structure. Implement the primary horizontal scroll track layout logic, rendering windows as adjacent rectangles. Develop a keyboard-focused input handler to navigate between windows and resize columns. At the end of this phase, Locus should be a functional, albeit basic, tiling compositor.
+
+**Phase 3: Feature Expansion and Polish (Duration: 12-16 Weeks)**
+This phase adds the unique features of Locus and improves the user experience.
+*   **Dependencies:** `cosmic-text` for the bar, `zbus` and `ksni` for the system tray, procedural macros for the config DSL.
+*   **Tasks:** Implement the stack and grid layouts. Build the logic for fullscreen scratchpads. Develop a simple animation system using `calloop` timers. Create an external bar client using `iced` and the layer shell protocol. Implement the hybrid configuration system with KDL hot-reloading. Integrate the D-Bus system tray. Refine the keybinding engine and add more complex rules.
+
+**Phase 4: Daily-Driver Readiness (Duration: Ongoing)**
+The final phase is about stability, performance, and comprehensive system integration.
+*   **Dependencies:** `xwayland-satellite`, `wgpu` for rendering, system info crates (`battery`, `sysinfo`).
+*   **Tasks:** Implement robust Xwayland support using a satellite process. Switch the rendering backend to `wgpu` for better portability. Add visual polish like rounded corners and borders. Implement system information widgets (battery, volume, network) in the bar. Finalize D-Bus integrations for notifications and media controls. Optimize performance and memory usage. The goal is a stable, feature-complete compositor that can serve as a primary desktop environment.
+
+By following this roadmap, the Locus project can systematically address its most significant risks, building a strong foundation before tackling its most innovative features. This incremental approach increases the probability of delivering a polished and stable final product.

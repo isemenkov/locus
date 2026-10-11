@@ -1,0 +1,89 @@
+---
+source: crates/locus-core/tests/action_wire.rs
+expression: actions
+---
+[
+  {
+    "type": "focus_next"
+  },
+  {
+    "type": "focus_prev"
+  },
+  {
+    "type": "focus_window",
+    "args": 3
+  },
+  {
+    "type": "move_column",
+    "args": "left"
+  },
+  {
+    "type": "resize_column",
+    "args": {
+      "proportion": -0.1
+    }
+  },
+  {
+    "type": "set_column_width",
+    "args": {
+      "proportion": 0.5
+    }
+  },
+  {
+    "type": "set_layout",
+    "args": "grid"
+  },
+  {
+    "type": "cycle_layout"
+  },
+  {
+    "type": "focus_workspace",
+    "args": {
+      "number": 3
+    }
+  },
+  {
+    "type": "send_to_workspace",
+    "args": {
+      "target": "next",
+      "follow": true
+    }
+  },
+  {
+    "type": "focus_output",
+    "args": {
+      "dir": "up"
+    }
+  },
+  {
+    "type": "send_to_output",
+    "args": {
+      "target": {
+        "name": "DP-1"
+      },
+      "follow": false
+    }
+  },
+  {
+    "type": "toggle_scratchpad",
+    "args": "term"
+  },
+  {
+    "type": "close"
+  },
+  {
+    "type": "spawn",
+    "args": [
+      "foot",
+      "-e",
+      "htop"
+    ]
+  },
+  {
+    "type": "power_outputs",
+    "args": false
+  },
+  {
+    "type": "quit"
+  }
+]

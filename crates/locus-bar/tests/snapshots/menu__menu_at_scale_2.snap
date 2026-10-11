@@ -1,0 +1,6 @@
+---
+source: crates/locus-bar/tests/menu.rs
+expression: png(2)
+extension: png
+snapshot_kind: binary
+---

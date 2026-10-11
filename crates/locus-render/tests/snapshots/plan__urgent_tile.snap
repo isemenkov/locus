@@ -1,0 +1,10 @@
+---
+source: crates/locus-render/tests/plan.rs
+assertion_line: 339
+expression: render(&plan)
+---
+surface #1 2,2 796x996 r8
+border  #1 0,0 800x1000 w2 r10 urgent
+surface #2 802,2 796x996 r8
+border  #2 800,0 800x1000 w2 r10 active
+animating: false

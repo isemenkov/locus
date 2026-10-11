@@ -1,0 +1,29 @@
+[package]
+name = "locus-wm"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+locus-core.workspace = true
+locus-layout.workspace = true
+locus-rules.workspace = true
+locus-anim.workspace = true
+serde.workspace = true
+serde_json = { workspace = true, features = ["float_roundtrip"] }
+
+[dev-dependencies]
+divan.workspace = true
+insta.workspace = true
+proptest.workspace = true
+serde_json.workspace = true
+
+[[bench]]
+name = "handle"
+harness = false
+
+[lints]
+workspace = true

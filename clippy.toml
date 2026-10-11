@@ -1,0 +1,16 @@
+allow-unwrap-in-tests = true
+allow-expect-in-tests = true
+disallowed-methods = [
+    { path = "euclid::Point2D::cast_unit", reason = "changes units silently; convert through Scale" },
+    { path = "euclid::Point2D::to_untyped", reason = "erases units; convert through Scale" },
+    { path = "euclid::Point2D::from_untyped", reason = "erases units; convert through Scale" },
+    { path = "euclid::Size2D::cast_unit", reason = "changes units silently; convert through Scale" },
+    { path = "euclid::Size2D::to_untyped", reason = "erases units; convert through Scale" },
+    { path = "euclid::Size2D::from_untyped", reason = "erases units; convert through Scale" },
+    { path = "euclid::Vector2D::cast_unit", reason = "changes units silently; convert through Scale" },
+    { path = "euclid::Vector2D::to_untyped", reason = "erases units; convert through Scale" },
+    { path = "euclid::Vector2D::from_untyped", reason = "erases units; convert through Scale" },
+    { path = "euclid::Rect::cast_unit", reason = "changes units silently; convert through Scale" },
+    { path = "euclid::Rect::to_untyped", reason = "erases units; convert through Scale" },
+    { path = "euclid::Rect::from_untyped", reason = "erases units; convert through Scale" },
+]

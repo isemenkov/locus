@@ -1,0 +1,13 @@
+---
+source: crates/locus-rules/tests/compile.rs
+expression: "RuleSet::compile(bad_set()).unwrap_err().to_string()"
+---
+rule `editor`: invalid regex "(unclosed": regex parse error:
+    (unclosed
+    ^
+error: unclosed group
+rule `nothing`: sets no effect
+rule `nothing`: needs at least one example that should match
+rule `browser`: example 1 should match but does not
+rule `term`: `scratchpad` cannot be combined with `workspace` or `output`
+rule `fine` is defined more than once

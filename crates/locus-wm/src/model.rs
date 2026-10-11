@@ -1,0 +1,196 @@
+use std::time::Instant;
+
+use locus_core::{
+    LayoutKind, Logical, OutputId, OutputName, Rect, Scale, ScrollOffset, Size, WindowId,
+    WindowProps, WorkspaceId, WorkspaceNumber,
+};
+use locus_layout::{Arrangement, Column, LayoutStyle, WorkspaceView, arrange};
+
+use crate::WmConfig;
+use crate::config::ScratchpadDef;
+
+#[derive(Clone, Debug)]
+pub(crate) struct OutputSlot {
+    pub(crate) id: OutputId,
+    pub(crate) name: OutputName,
+    pub(crate) area: Rect<Logical>,
+    pub(crate) scale: Scale,
+}
+
+#[derive(Clone, Debug)]
+pub(crate) struct Workspace {
+    pub(crate) layout: LayoutKind,
+    pub(crate) columns: Vec<Column>,
+    pub(crate) focus: Option<WindowId>,
+    pub(crate) scroll: ScrollOffset,
+}
+
+impl Workspace {
+    pub(crate) fn new(layout: LayoutKind) -> Self {
+        Self {
+            layout,
+            columns: Vec::new(),
+            focus: None,
+            scroll: ScrollOffset::default(),
+        }
+    }
+
+    pub(crate) fn view<'a>(&'a self, style: &'a LayoutStyle) -> WorkspaceView<'a> {
+        WorkspaceView {
+            columns: &self.columns,
+            focus: self.focus,
+            scroll: self.scroll,
+            style,
+        }
+    }
+
+    pub(crate) fn arrange(&self, style: &LayoutStyle, area: Rect<Logical>) -> Arrangement {
+        arrange(self.layout, &self.view(style), area)
+    }
+
+    pub(crate) fn position(&self, id: WindowId) -> Option<usize> {
+        self.columns.iter().position(|c| c.window == id)
+    }
+
+    pub(crate) fn focus_index(&self) -> Option<usize> {
+        self.position(self.focus?)
+    }
+
+    /// Removes `id`'s column. If it had focus, the column that takes its
+    /// index gets it, else the one to its left.
+    pub(crate) fn remove(&mut self, id: WindowId) -> Option<Column> {
+        let i = self.position(id)?;
+        let column = self.columns.remove(i);
+        if self.focus == Some(id) {
+            self.focus = self
+                .columns
+                .get(i)
+                .or_else(|| i.checked_sub(1).and_then(|j| self.columns.get(j)))
+                .map(|c| c.window);
+        }
+        Some(column)
+    }
+}
+
+/// One output's workspaces. With `output: None` the pool is parked: it keeps
+/// its memory until an output adopts it. Only the sole pool can be parked.
+#[derive(Clone, Debug)]
+pub(crate) struct Pool {
+    pub(crate) output: Option<OutputSlot>,
+    pub(crate) workspaces: Vec<Workspace>,
+    pub(crate) active: usize,
+}
+
+impl Pool {
+    pub(crate) fn new(config: &WmConfig, output: Option<OutputSlot>) -> Self {
+        Self {
+            output,
+            workspaces: (0..config.workspaces.get())
+                .map(|_| Workspace::new(config.default_layout))
+                .collect(),
+            active: 0,
+        }
+    }
+
+    pub(crate) fn area(&self) -> Option<Rect<Logical>> {
+        self.output.as_ref().map(|slot| slot.area)
+    }
+
+    pub(crate) fn workspace_id(&self, index: usize) -> Option<WorkspaceId> {
+        Some(WorkspaceId {
+            output: self.output.as_ref()?.id,
+            number: workspace_number(index)?,
+        })
+    }
+
+    pub(crate) fn active(&self) -> &Workspace {
+        &self.workspaces[self.active]
+    }
+
+    pub(crate) fn active_mut(&mut self) -> &mut Workspace {
+        &mut self.workspaces[self.active]
+    }
+}
+
+pub(crate) fn workspace_number(index: usize) -> Option<WorkspaceNumber> {
+    WorkspaceNumber::new(u8::try_from(index + 1).ok()?)
+}
+
+#[derive(Clone, Debug)]
+pub(crate) struct WindowEntry {
+    pub(crate) props: WindowProps,
+    pub(crate) location: Location,
+    /// What the compositor was last told: size and visibility.
+    pub(crate) configured: Option<(Size<Logical>, bool)>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum Location {
+    Track {
+        pool: usize,
+        workspace: usize,
+    },
+    /// A dialog. `parent` is what it is centred on; `size` is the last size
+    /// the client reported.
+    Overlay {
+        owner: Owner,
+        parent: Option<WindowId>,
+        size: Option<Size<Logical>>,
+    },
+    Scratchpad {
+        pad: usize,
+    },
+}
+
+/// What a dialog is shown with: it is drawn exactly when its owner is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Owner {
+    Window(WindowId),
+    Workspace { pool: usize, workspace: usize },
+    Scratchpad(usize),
+}
+
+/// Where a dialog's owner chain ends.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Home {
+    Track { pool: usize, workspace: usize },
+    Pad(usize),
+}
+
+#[derive(Clone, Debug)]
+pub(crate) struct Pad {
+    pub(crate) def: ScratchpadDef,
+    pub(crate) state: PadState,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum PadState {
+    Empty,
+    /// Spawned at `since`; the window shows when it maps.
+    Pending {
+        since: Instant,
+    },
+    Hidden {
+        window: WindowId,
+    },
+    Shown {
+        window: WindowId,
+        pool: usize,
+    },
+}
+
+impl PadState {
+    pub(crate) fn window(self) -> Option<WindowId> {
+        match self {
+            Self::Hidden { window } | Self::Shown { window, .. } => Some(window),
+            Self::Empty | Self::Pending { .. } => None,
+        }
+    }
+
+    pub(crate) fn shown_on(self) -> Option<usize> {
+        match self {
+            Self::Shown { pool, .. } => Some(pool),
+            _ => None,
+        }
+    }
+}

@@ -1,0 +1,112 @@
+use locus_core::{Action, Logical, OutputId, OutputName, Rect, Scale, Size, WindowId, WindowProps};
+use serde::{Deserialize, Serialize};
+
+/// Everything that can change window-management state.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "type", content = "args", rename_all = "snake_case")]
+pub enum Event {
+    Action(Action),
+    WindowMapped {
+        id: WindowId,
+        props: WindowProps,
+    },
+    WindowUnmapped(WindowId),
+    /// Updates the stored properties. Rules are not re-run: the window stays
+    /// where it is.
+    WindowPropsChanged {
+        id: WindowId,
+        props: WindowProps,
+    },
+    /// The size the client committed. Places dialogs; tiles and
+    /// scratchpads ignore it.
+    WindowSizeChanged {
+        id: WindowId,
+        size: Size<Logical>,
+    },
+    /// `area` is the usable region (bar zones excluded).
+    OutputAdded {
+        id: OutputId,
+        name: OutputName,
+        area: Rect<Logical>,
+        scale: Scale,
+    },
+    OutputRemoved(OutputId),
+    OutputChanged {
+        id: OutputId,
+        area: Rect<Logical>,
+        scale: Scale,
+    },
+    Urgent(WindowId),
+    Tick,
+}
+
+impl Event {
+    /// The variant name in snake case, for logs and tracing spans.
+    #[must_use]
+    pub fn kind(&self) -> &'static str {
+        match self {
+            Self::Action(_) => "action",
+            Self::WindowMapped { .. } => "window_mapped",
+            Self::WindowUnmapped(_) => "window_unmapped",
+            Self::WindowPropsChanged { .. } => "window_props_changed",
+            Self::WindowSizeChanged { .. } => "window_size_changed",
+            Self::OutputAdded { .. } => "output_added",
+            Self::OutputRemoved(_) => "output_removed",
+            Self::OutputChanged { .. } => "output_changed",
+            Self::Urgent(_) => "urgent",
+            Self::Tick => "tick",
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used, reason = "tests")]
+
+    use std::num::{NonZeroU32, NonZeroU64};
+
+    use locus_core::{Point, WidthDelta};
+
+    use super::*;
+
+    #[test]
+    fn events_round_trip_through_json() {
+        let window = WindowId::from_raw(NonZeroU64::MIN);
+        let output = OutputId::from_raw(NonZeroU32::MIN);
+        let area = Rect::new(Point::new(0.0, 32.0), Size::new(1920.0, 1048.0));
+        let events = [
+            Event::Action(Action::ResizeColumn(WidthDelta::Pixels(-40))),
+            Event::WindowMapped {
+                id: window,
+                props: WindowProps::toplevel("foot").with_title("shell"),
+            },
+            Event::WindowUnmapped(window),
+            Event::WindowSizeChanged {
+                id: window,
+                size: Size::new(400.0, 300.0),
+            },
+            Event::OutputAdded {
+                id: output,
+                name: OutputName::new("DP-1").unwrap(),
+                area,
+                scale: Scale::new(1.5),
+            },
+            Event::OutputChanged {
+                id: output,
+                area,
+                scale: Scale::new(2.0),
+            },
+            Event::OutputRemoved(output),
+            Event::Urgent(window),
+            Event::Tick,
+        ];
+        for event in events {
+            let json = serde_json::to_string(&event).unwrap();
+            assert_eq!(
+                serde_json::from_str::<Event>(&json).unwrap(),
+                event,
+                "{json}"
+            );
+        }
+    }
+}

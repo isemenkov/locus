@@ -1,0 +1,153 @@
+---
+source: crates/locus-core/tests/snapshot.rs
+expression: populated()
+---
+{
+  "outputs": [
+    {
+      "id": 1,
+      "name": "eDP-1",
+      "focused": true,
+      "area": {
+        "origin": [
+          0.0,
+          32.0
+        ],
+        "size": [
+          1920.0,
+          1048.0
+        ]
+      },
+      "active_workspace": 1
+    },
+    {
+      "id": 2,
+      "name": "DP-1",
+      "focused": false,
+      "area": {
+        "origin": [
+          1920.0,
+          0.0
+        ],
+        "size": [
+          2560.0,
+          1440.0
+        ]
+      },
+      "active_workspace": 2
+    }
+  ],
+  "workspaces": [
+    {
+      "output": 1,
+      "number": 1,
+      "active": true,
+      "layout": "scroll",
+      "scroll": 960.0,
+      "focus": 2,
+      "urgent": false,
+      "columns": [
+        {
+          "window": 1,
+          "width": {
+            "proportion": 1.0
+          },
+          "app_id": "foot",
+          "title": null
+        },
+        {
+          "window": 2,
+          "width": {
+            "proportion": 0.5
+          },
+          "app_id": "firefox",
+          "title": "Inbox"
+        }
+      ],
+      "track": {
+        "columns": [
+          {
+            "window": 1,
+            "width": 1920.0
+          },
+          {
+            "window": 2,
+            "width": 960.0
+          }
+        ],
+        "scroll": 960.0,
+        "viewport_width": 1920.0,
+        "focused": 2
+      }
+    },
+    {
+      "output": 2,
+      "number": 2,
+      "active": true,
+      "layout": "grid",
+      "scroll": 0.0,
+      "focus": 3,
+      "urgent": true,
+      "columns": [
+        {
+          "window": 3,
+          "width": {
+            "proportion": 1.0
+          },
+          "app_id": "mpv",
+          "title": null
+        }
+      ],
+      "track": null
+    }
+  ],
+  "overlays": [
+    {
+      "window": 4,
+      "owner": {
+        "window": 2
+      },
+      "app_id": "firefox",
+      "title": "Save as"
+    },
+    {
+      "window": 5,
+      "owner": {
+        "workspace": {
+          "output": 1,
+          "number": 1
+        }
+      },
+      "app_id": "polkit",
+      "title": null
+    },
+    {
+      "window": 7,
+      "owner": {
+        "scratchpad": "term"
+      },
+      "app_id": null,
+      "title": null
+    }
+  ],
+  "scratchpads": [
+    {
+      "name": "term",
+      "status": "open",
+      "output": 1,
+      "window": 6,
+      "app_id": "foot",
+      "title": "~"
+    },
+    {
+      "name": "music",
+      "status": "pending",
+      "output": null,
+      "window": null,
+      "app_id": null,
+      "title": null
+    }
+  ],
+  "focused_output": 1,
+  "focused_window": 6
+}

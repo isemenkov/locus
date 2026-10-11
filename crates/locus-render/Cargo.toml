@@ -1,0 +1,30 @@
+[package]
+name = "locus-render"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[features]
+gles = ["dep:smithay"]
+multi = ["gles", "smithay/renderer_multi", "smithay/backend_gbm", "smithay/backend_drm"]
+
+[dependencies]
+locus-core.workspace = true
+locus-config.workspace = true
+locus-wm.workspace = true
+smithay = { workspace = true, optional = true, features = ["renderer_gl", "wayland_frontend"] }
+thiserror.workspace = true
+
+[dev-dependencies]
+divan.workspace = true
+insta.workspace = true
+
+[[bench]]
+name = "plan"
+harness = false
+
+[lints]
+workspace = true

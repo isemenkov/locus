@@ -1,0 +1,52 @@
+[package]
+name = "locus-compositor"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[features]
+default = ["winit"]
+winit = ["smithay/backend_winit", "smithay/backend_drm", "smithay/renderer_gl", "locus-render/gles"]
+udev = [
+    "smithay/backend_drm",
+    "smithay/backend_gbm",
+    "smithay/backend_egl",
+    "smithay/backend_libinput",
+    "smithay/backend_udev",
+    "smithay/backend_session_libseat",
+    "smithay/renderer_gl",
+    "smithay/renderer_multi",
+    "locus-render/multi",
+    "dep:libdisplay-info",
+]
+test-support = []
+xwayland = []
+
+[dependencies]
+locus-core.workspace = true
+locus-wm.workspace = true
+locus-config.workspace = true
+locus-render.workspace = true
+locus-ipc.workspace = true
+serde_json.workspace = true
+smithay = { workspace = true, features = ["wayland_frontend", "desktop"] }
+wayland-protocols-wlr = { workspace = true, features = ["server"] }
+thiserror.workspace = true
+tracing.workspace = true
+xcursor.workspace = true
+libdisplay-info = { workspace = true, optional = true }
+
+[dev-dependencies]
+locus-compositor = { workspace = true, features = ["test-support"] }
+wayland-client.workspace = true
+wayland-protocols = { workspace = true, features = ["staging", "unstable"] }
+wayland-protocols-wlr.workspace = true
+wayland-protocols-misc.workspace = true
+tempfile.workspace = true
+proptest.workspace = true
+
+[lints]
+workspace = true

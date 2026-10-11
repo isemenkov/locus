@@ -1,0 +1,105 @@
+FROM rust:1.99.0-trixie AS xwayland-satellite
+
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends clang libclang-dev pkg-config libxcb1-dev libxcb-cursor-dev \
+ && rm -rf /var/lib/apt/lists/*
+RUN cargo install --locked --root /opt/xwayland-satellite \
+      --git https://github.com/Supreeeme/xwayland-satellite --tag v0.8.3 xwayland-satellite
+
+FROM rust:1.99.0-trixie AS dev
+
+ARG UID=1000
+ARG GID=1000
+
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends \
+      clang \
+      libclang-dev \
+      pkg-config \
+      libwayland-dev \
+      libxkbcommon-dev \
+      libudev-dev \
+      libinput-dev \
+      libseat-dev \
+      libdrm-dev \
+      libgbm-dev \
+      libegl-dev \
+      libgles-dev \
+      libdisplay-info-dev \
+      libpixman-1-dev \
+      libegl-mesa0 \
+      libgl1-mesa-dri \
+      libpipewire-0.3-dev \
+      libspa-0.2-dev \
+      dbus-daemon \
+      xwayland \
+      libxcb-cursor0 \
+      xterm \
+ && rm -rf /var/lib/apt/lists/*
+COPY --from=xwayland-satellite /opt/xwayland-satellite/bin/xwayland-satellite /usr/local/bin/
+
+RUN rustup component add clippy rustfmt
+
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends desktop-file-utils shellcheck \
+ && rm -rf /var/lib/apt/lists/*
+
+RUN curl -fsSL "https://github.com/cargo-bins/cargo-binstall/releases/latest/download/cargo-binstall-$(uname -m)-unknown-linux-musl.tgz" \
+      | tar -xz -C /usr/local/cargo/bin \
+ && cargo binstall --no-confirm --locked cargo-nextest@0.9.148 cargo-deny@0.20.2 cargo-insta@1.49.0 \
+ && rm -rf /usr/local/cargo/registry /usr/local/cargo/git
+
+RUN groupadd -g "$GID" dev \
+ && useradd -m -u "$UID" -g "$GID" -s /bin/bash dev \
+ && install -d -o dev -g dev /usr/local/cargo/registry /usr/local/cargo/git /home/dev/target /workspace \
+ && install -d -o dev -g dev -m 700 "/run/user/$UID"
+
+USER dev
+ENV CARGO_TARGET_DIR=/home/dev/target \
+    XDG_RUNTIME_DIR=/run/user/$UID
+WORKDIR /workspace
+CMD ["bash"]
+
+FROM dev AS gui
+
+USER root
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends \
+      dbus-x11 \
+      fonts-dejavu-core \
+      fonts-jetbrains-mono \
+      adwaita-icon-theme \
+      mesa-utils \
+      wayland-utils \
+      wev \
+      wlr-randr \
+      wlopm \
+      foot \
+      fuzzel \
+      grim \
+      slurp \
+      wl-clipboard \
+      cliphist \
+      swaylock \
+      swayidle \
+      mpv \
+      weston \
+      wf-recorder \
+      firefox-esr \
+      nautilus \
+      gtk-4-examples \
+      featherpad \
+      x11-apps \
+      x11-utils \
+      copyq \
+      pipewire \
+      pipewire-bin \
+      wireplumber \
+      xdg-desktop-portal \
+      xdg-desktop-portal-wlr \
+      xdg-desktop-portal-gtk \
+ && rm -rf /var/lib/apt/lists/* \
+ && echo 'dev:dev' | chpasswd
+COPY locus-session /usr/local/bin/
+ENV LANG=C.UTF-8
+USER dev

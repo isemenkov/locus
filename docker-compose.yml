@@ -1,0 +1,37 @@
+name: locus
+
+services:
+  dev:
+    build:
+      context: ./docker/dev
+      target: dev
+      args:
+        UID: ${UID:-1000}
+        GID: ${GID:-1000}
+    image: locus-dev
+    init: true
+    volumes:
+      - .:/workspace
+      - cargo-registry:/usr/local/cargo/registry
+      - cargo-git:/usr/local/cargo/git
+      - target:/home/dev/target
+
+  # Nested (winit) runs: host Wayland socket + GPU render node.
+  gui:
+    extends: dev
+    profiles: [gui]
+    build:
+      target: gui
+    image: locus-gui
+    shm_size: 1gb
+    environment:
+      WAYLAND_DISPLAY: /run/host-wayland
+    volumes:
+      - ${XDG_RUNTIME_DIR}/${WAYLAND_DISPLAY:-wayland-0}:/run/host-wayland
+    devices:
+      - /dev/dri:/dev/dri
+
+volumes:
+  cargo-registry:
+  cargo-git:
+  target:

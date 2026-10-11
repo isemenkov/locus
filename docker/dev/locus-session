@@ -1,0 +1,64 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+if [[ -z ${DBUS_SESSION_BUS_ADDRESS:-} ]]; then
+    exec dbus-run-session -- "$0" "$@"
+fi
+
+target=${CARGO_TARGET_DIR:-/workspace/target}/debug
+log_dir=$XDG_RUNTIME_DIR/logs
+mkdir -p "$log_dir" ~/.config/xdg-desktop-portal
+cp /workspace/dist/locus-portals.conf ~/.config/xdg-desktop-portal/
+
+cargo build --manifest-path /workspace/Cargo.toml -p locus -p locus-bar -p locusctl
+
+export XDG_CURRENT_DESKTOP=locus XDG_SESSION_TYPE=wayland
+export PATH=$target:$PATH
+
+pids=()
+cleanup() {
+    for pid in "${pids[@]}"; do
+        kill "$pid" 2>/dev/null || true
+    done
+    wait 2>/dev/null || true
+}
+trap cleanup EXIT
+
+pipewire >"$log_dir/pipewire.log" 2>&1 &
+pids+=($!)
+wireplumber >"$log_dir/wireplumber.log" 2>&1 &
+pids+=($!)
+
+before=$(compgen -G "$XDG_RUNTIME_DIR/wayland-*" || true)
+LOCUS_BAR=$target/locus-bar RUST_LOG=${RUST_LOG:-info} \
+    "$target/locus" >"$log_dir/locus.log" 2>&1 &
+locus=$!
+pids=("$locus" "${pids[@]}")
+
+socket=
+for _ in $(seq 100); do
+    for path in "$XDG_RUNTIME_DIR"/wayland-*; do
+        [[ -S $path && $before != *"$path"* ]] && socket=${path##*/}
+    done
+    [[ -n $socket ]] && break
+    if ! kill -0 "$locus" 2>/dev/null; then
+        tail -n 30 "$log_dir/locus.log" >&2
+        echo "locus-session: locus exited before listening" >&2
+        exit 1
+    fi
+    sleep 0.1
+done
+if [[ -z $socket ]]; then
+    echo "locus-session: no Wayland socket after 10 s; see $log_dir/locus.log" >&2
+    exit 1
+fi
+
+export WAYLAND_DISPLAY=$socket
+export LOCUS_SOCKET=$XDG_RUNTIME_DIR/locus/$socket.sock
+dbus-update-activation-environment WAYLAND_DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_TYPE LOCUS_SOCKET
+
+echo "locus-session: WAYLAND_DISPLAY=$WAYLAND_DISPLAY, logs in $log_dir (swaylock password: dev)"
+if [[ $# -eq 0 ]]; then
+    set -- bash
+fi
+"$@"

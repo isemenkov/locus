@@ -1,0 +1,241 @@
+use std::num::{NonZeroU32, NonZeroU64};
+
+use clap::{CommandFactory, Parser};
+use locus_core::{
+    Action, ColumnWidth, Command, Direction, LayoutKind, OutputName, OutputRef, Proportion,
+    ScratchpadName, TrackDirection, WidthDelta, WindowId, WorkspaceNumber, WorkspaceRef,
+};
+
+use super::{Cli, Cmd};
+
+fn parse(args: &[&str]) -> Result<Cli, clap::Error> {
+    Cli::try_parse_from(std::iter::once("locusctl").chain(args.iter().copied()))
+}
+
+fn action(args: &[&str]) -> Action {
+    let mut full = vec!["action"];
+    full.extend_from_slice(args);
+    match parse(&full)
+        .unwrap_or_else(|err| panic!("{args:?}: {err}"))
+        .command
+    {
+        Cmd::Action { action } => Action::from(action),
+        other => panic!("{other:?}"),
+    }
+}
+
+/// A CLI spelling for `action`; exhaustive, so a new `Action` fails to
+/// compile here until `locusctl` can send it.
+fn spelling(action: &Action) -> Vec<String> {
+    let words: Vec<String> = match action {
+        Action::FocusNext => vec!["focus-next".into()],
+        Action::FocusPrev => vec!["focus-prev".into()],
+        Action::FocusWindow(id) => vec!["focus-window".into(), id.to_string()],
+        Action::MoveColumn(direction) => vec![
+            "move-column".into(),
+            match direction {
+                TrackDirection::Left => "left",
+                TrackDirection::Right => "right",
+            }
+            .into(),
+        ],
+        Action::ResizeColumn(delta) => vec![
+            "resize-column".into(),
+            match delta {
+                WidthDelta::Proportion(p) => format!("{:+}%", p * 100.0),
+                WidthDelta::Pixels(px) => format!("{px:+}px"),
+            },
+        ],
+        Action::SetColumnWidth(width) => vec![
+            "set-column-width".into(),
+            match width {
+                ColumnWidth::Proportion(p) => format!("{}%", p.get() * 100.0),
+                ColumnWidth::Fixed(px) => format!("{px}px"),
+            },
+        ],
+        Action::SetLayout(layout) => vec![
+            "set-layout".into(),
+            match layout {
+                LayoutKind::Scroll => "scroll",
+                LayoutKind::Stack => "stack",
+                LayoutKind::Grid => "grid",
+            }
+            .into(),
+        ],
+        Action::CycleLayout => vec!["cycle-layout".into()],
+        Action::FocusWorkspace(target) => vec!["focus-workspace".into(), workspace(*target)],
+        Action::SendToWorkspace { target, follow } => {
+            let mut words = vec!["send-to-workspace".into(), workspace(*target)];
+            if *follow {
+                words.push("--follow".into());
+            }
+            words
+        }
+        Action::FocusOutput(target) => vec!["focus-output".into(), output(target)],
+        Action::SendToOutput { target, follow } => {
+            let mut words = vec!["send-to-output".into(), output(target)];
+            if *follow {
+                words.push("--follow".into());
+            }
+            words
+        }
+        Action::ToggleScratchpad(name) => vec!["toggle-scratchpad".into(), name.to_string()],
+        Action::Close => vec!["close".into()],
+        Action::Spawn(command) => {
+            let mut words = vec!["spawn".into(), "--".into(), command.program().into()];
+            words.extend(command.args().iter().cloned());
+            words
+        }
+        Action::PowerOutputs(on) => vec![
+            "power-outputs".into(),
+            if *on { "on" } else { "off" }.into(),
+        ],
+        Action::Quit => vec!["quit".into()],
+    };
+    words
+}
+
+fn workspace(target: WorkspaceRef) -> String {
+    match target {
+        WorkspaceRef::Number(n) => n.to_string(),
+        WorkspaceRef::Next => "next".into(),
+        WorkspaceRef::Prev => "prev".into(),
+    }
+}
+
+fn output(target: &OutputRef) -> String {
+    match target {
+        OutputRef::Name(name) => name.to_string(),
+        OutputRef::Next => "next".into(),
+        OutputRef::Prev => "prev".into(),
+        OutputRef::Dir(Direction::Left) => "left".into(),
+        OutputRef::Dir(Direction::Right) => "right".into(),
+        OutputRef::Dir(Direction::Up) => "up".into(),
+        OutputRef::Dir(Direction::Down) => "down".into(),
+    }
+}
+
+fn every_action() -> Vec<Action> {
+    let n = |n| WorkspaceRef::Number(WorkspaceNumber::new(n).unwrap());
+    vec![
+        Action::FocusNext,
+        Action::FocusPrev,
+        Action::FocusWindow(WindowId::from_raw(NonZeroU64::new(3).unwrap())),
+        Action::MoveColumn(TrackDirection::Left),
+        Action::MoveColumn(TrackDirection::Right),
+        Action::ResizeColumn(WidthDelta::Proportion(0.1)),
+        Action::ResizeColumn(WidthDelta::Proportion(-0.05)),
+        Action::ResizeColumn(WidthDelta::Pixels(50)),
+        Action::ResizeColumn(WidthDelta::Pixels(-50)),
+        Action::SetColumnWidth(ColumnWidth::Proportion(Proportion::new(0.5).unwrap())),
+        Action::SetColumnWidth(ColumnWidth::Fixed(NonZeroU32::new(800).unwrap())),
+        Action::SetLayout(LayoutKind::Scroll),
+        Action::SetLayout(LayoutKind::Stack),
+        Action::SetLayout(LayoutKind::Grid),
+        Action::CycleLayout,
+        Action::FocusWorkspace(n(3)),
+        Action::FocusWorkspace(WorkspaceRef::Next),
+        Action::FocusWorkspace(WorkspaceRef::Prev),
+        Action::SendToWorkspace {
+            target: n(2),
+            follow: true,
+        },
+        Action::SendToWorkspace {
+            target: WorkspaceRef::Next,
+            follow: false,
+        },
+        Action::FocusOutput(OutputRef::Name(OutputName::new("DP-1").unwrap())),
+        Action::FocusOutput(OutputRef::Next),
+        Action::FocusOutput(OutputRef::Prev),
+        Action::FocusOutput(OutputRef::Dir(Direction::Left)),
+        Action::FocusOutput(OutputRef::Dir(Direction::Right)),
+        Action::FocusOutput(OutputRef::Dir(Direction::Up)),
+        Action::FocusOutput(OutputRef::Dir(Direction::Down)),
+        Action::SendToOutput {
+            target: OutputRef::Name(OutputName::new("HDMI-A-1").unwrap()),
+            follow: true,
+        },
+        Action::SendToOutput {
+            target: OutputRef::Dir(Direction::Right),
+            follow: false,
+        },
+        Action::ToggleScratchpad(ScratchpadName::new("term").unwrap()),
+        Action::Close,
+        Action::Spawn(Command::new(["foot", "-e", "htop"]).unwrap()),
+        Action::Spawn(Command::new(["true"]).unwrap()),
+        Action::PowerOutputs(false),
+        Action::PowerOutputs(true),
+        Action::Quit,
+    ]
+}
+
+#[test]
+fn cli_is_well_formed() {
+    Cli::command().debug_assert();
+}
+
+#[test]
+fn every_action_has_a_cli_spelling() {
+    for expected in every_action() {
+        let words = spelling(&expected);
+        let args: Vec<&str> = words.iter().map(String::as_str).collect();
+        assert_eq!(action(&args), expected, "{args:?}");
+    }
+}
+
+#[test]
+fn spawn_takes_arguments_with_or_without_separator() {
+    let expected = Action::Spawn(Command::new(["foot", "-e", "htop"]).unwrap());
+    assert_eq!(action(&["spawn", "foot", "-e", "htop"]), expected);
+    assert_eq!(action(&["spawn", "--", "foot", "-e", "htop"]), expected);
+    assert!(parse(&["action", "spawn"]).is_err());
+}
+
+#[test]
+fn action_json_accepts_any_action() {
+    assert_eq!(
+        action(&["json", r#"{"type":"set_layout","args":"grid"}"#]),
+        Action::SetLayout(LayoutKind::Grid)
+    );
+    let err = parse(&["action", "json", r#"{"type":"warp"}"#]).unwrap_err();
+    assert_eq!(err.kind(), clap::error::ErrorKind::ValueValidation);
+    let err = parse(&["action", "json", "not json"]).unwrap_err();
+    assert_eq!(err.kind(), clap::error::ErrorKind::ValueValidation);
+}
+
+#[test]
+fn bad_values_are_usage_errors() {
+    for args in [
+        &["action", "set-layout", "diagonal"][..],
+        &["action", "focus-workspace", "0"],
+        &["action", "focus-workspace", "256"],
+        &["action", "resize-column", "10"],
+        &["action", "set-column-width", "0%"],
+        &["action", "set-column-width", "150%"],
+        &["action", "set-column-width", "0px"],
+        &["action", "toggle-scratchpad", "my term"],
+        &["action", "move-column", "up"],
+        &["action", "focus-window", "0"],
+        &["action", "focus-window", "w3"],
+        &["action", "frobnicate"],
+        &["subscribe"],
+        &["subscribe", "everything"],
+    ] {
+        assert!(parse(args).is_err(), "{args:?} accepted");
+    }
+}
+
+#[test]
+fn global_flags_go_anywhere() {
+    let cli = parse(&["windows", "--json", "--socket", "/tmp/s.sock"]).unwrap();
+    assert!(cli.json);
+    assert_eq!(
+        cli.socket.as_deref(),
+        Some(std::path::Path::new("/tmp/s.sock"))
+    );
+    let cli = parse(&["--json", "subscribe", "track", "focus"]).unwrap();
+    assert!(matches!(
+        cli.command,
+        Cmd::Subscribe { topics } if topics == [locus_ipc::Topic::Track, locus_ipc::Topic::Focus]
+    ));
+}

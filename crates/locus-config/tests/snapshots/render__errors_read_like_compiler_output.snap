@@ -1,0 +1,22 @@
+---
+source: crates/locus-config/tests/render.rs
+expression: broken().validate().unwrap_err().to_string()
+---
+error[invalid_scratchpad_name]: scratchpad name "my term" must be non-empty without whitespace or control characters
+  --> crates/locus-config/tests/render.rs:12:21
+error[animation_duration]: animation duration 1500 ms exceeds the limit of 1000 ms
+error[workspace_out_of_range]: workspace definition 0 names workspace 5, but only 4 are configured
+  --> crates/locus-config/tests/render.rs:9:10
+error[duplicate_binding]: binding 1 `SUPER+Q` repeats binding 0 (first bound at crates/locus-config/tests/render.rs:10:10)
+  --> crates/locus-config/tests/render.rs:11:10
+error[unclaimed_scratchpad]: scratchpad `music` can never get a window: no rule assigns windows to it
+  --> crates/locus-config/tests/render.rs:13:10
+error[no_positive_example]: rule `app_id=firefox`: needs at least one example that should match
+  --> crates/locus-config/tests/render.rs:14:10
+error[invalid_regex]: rule `editor`: invalid regex "(unclosed": regex parse error:
+    (unclosed
+    ^
+error: unclosed group
+  --> crates/locus-config/tests/render.rs:15:10
+error[workspace_out_of_range]: rule `app_id=firefox` names workspace 7, but only 4 are configured
+  --> crates/locus-config/tests/render.rs:14:10

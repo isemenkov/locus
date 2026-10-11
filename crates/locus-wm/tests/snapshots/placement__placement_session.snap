@@ -1,0 +1,36 @@
+---
+source: crates/locus-wm/tests/placement.rs
+expression: "format!(\"{}\\n{}\", s.log(), s.render())"
+---
+> output_added 1 "test" 1920x1080 at 0,0
+  broadcast {"type":"outputs_changed","outputs":[{"id":1,"name":"test","focused":true,"area":{"origin":[0.0,0.0],"size":[1920.0,1080.0]}}]}
+  broadcast {"type":"workspace_focused","workspace":{"output":1,"number":1}}
+  redraw output 1
+> map #1 foot
+  configure #1 1920x1080 visible
+  keyboard_focus #1
+  broadcast {"type":"track_changed","workspace":{"output":1,"number":1},"track":{"columns":[{"window":1,"width":1920.0}],"scroll":0.0,"viewport_width":1920.0,"focused":1}}
+  broadcast {"type":"focus_changed","window":1}
+  redraw output 1
+> map #2 mail
+  configure #2 1920x1080 hidden
+  broadcast {"type":"track_changed","workspace":{"output":1,"number":2},"track":{"columns":[{"window":2,"width":1920.0}],"scroll":0.0,"viewport_width":1920.0,"focused":2}}
+> map #3 pip
+  configure #3 576x1080 hidden
+  broadcast {"type":"track_changed","workspace":{"output":1,"number":1},"track":{"columns":[{"window":1,"width":1920.0},{"window":3,"width":576.0000228881836}],"scroll":0.0,"viewport_width":1920.0,"focused":1}}
+> map #4 gimp
+  configure #1 1920x1080 hidden
+  configure #3 1920x1080 hidden
+  configure #4 1920x1080 visible
+  keyboard_focus #4
+  animate #3 576x1080@1920,0 -> 1920x1080@0,0
+  broadcast {"type":"layout_changed","workspace":{"output":1,"number":1},"layout":"stack"}
+  broadcast {"type":"focus_changed","window":4}
+  redraw output 1
+> map #5 mail
+  configure #5 1920x1080 hidden
+  broadcast {"type":"track_changed","workspace":{"output":1,"number":2},"track":{"columns":[{"window":2,"width":1920.0},{"window":5,"width":1920.0}],"scroll":0.0,"viewport_width":1920.0,"focused":2}}
+
+output 1 "test" 1920x1080 at 0,0 *
+* ws1 stack [foot#1] [pip#3](0.3) [gimp#4]*
+  ws2 scroll scroll=0 [mail#2]* [mail#5]

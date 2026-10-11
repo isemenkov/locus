@@ -1,0 +1,10 @@
+---
+source: crates/locus-render/tests/plan.rs
+assertion_line: 213
+expression: "render(&desk.plan(&mut Planner::new()))"
+---
+surface #2 2,2 796x996 r8
+border  #2 0,0 800x1000 w2 r10 inactive
+surface #3 802,2 796x996 r8
+border  #3 800,0 800x1000 w2 r10 active
+animating: false

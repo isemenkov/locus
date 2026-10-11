@@ -1,0 +1,25 @@
+[package]
+name = "locus-config"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+locus-core.workspace = true
+locus-wm.workspace = true
+bitflags.workspace = true
+jiff.workspace = true
+serde.workspace = true
+thiserror.workspace = true
+xkeysym.workspace = true
+
+[dev-dependencies]
+insta.workspace = true
+proptest.workspace = true
+serde_json.workspace = true
+
+[lints]
+workspace = true

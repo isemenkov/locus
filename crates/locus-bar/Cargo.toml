@@ -1,0 +1,62 @@
+[package]
+name = "locus-bar"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "locus-bar"
+path = "src/main.rs"
+doc = false
+
+[features]
+default = ["pipewire", "dbus"]
+pipewire = ["dep:pipewire"]
+dbus = [
+    "dep:zbus",
+    "dep:async-channel",
+    "dep:async-executor",
+    "dep:async-io",
+    "dep:futures-lite",
+    "dep:freedesktop-icons",
+    "dep:resvg",
+]
+
+[dependencies]
+async-channel = { workspace = true, optional = true }
+async-executor = { workspace = true, optional = true }
+async-io = { workspace = true, optional = true }
+freedesktop-icons = { workspace = true, optional = true }
+futures-lite = { workspace = true, optional = true }
+resvg = { workspace = true, optional = true }
+zbus = { workspace = true, optional = true }
+locus-core.workspace = true
+locus-config.workspace = true
+locus-ipc.workspace = true
+anyhow.workspace = true
+calloop.workspace = true
+cosmic-text.workspace = true
+jiff = { workspace = true, features = ["tz-system", "tzdb-zoneinfo"] }
+pipewire = { workspace = true, optional = true }
+rustix.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+smithay-client-toolkit.workspace = true
+thiserror.workspace = true
+tiny-skia.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+wayland-client.workspace = true
+
+[dev-dependencies]
+locus-compositor = { workspace = true, features = ["test-support"] }
+insta.workspace = true
+proptest.workspace = true
+tempfile.workspace = true
+wayland-protocols.workspace = true
+
+[lints]
+workspace = true

@@ -1,0 +1,186 @@
+---
+source: crates/locus-config/tests/serde.rs
+expression: "BarConfig::default()"
+---
+{
+  "enabled": true,
+  "position": "top",
+  "height": 28,
+  "font": [
+    "monospace"
+  ],
+  "left": [
+    "workspaces",
+    "title"
+  ],
+  "center": [
+    "clock"
+  ],
+  "right": [
+    "tray",
+    "volume",
+    "battery"
+  ],
+  "style": {
+    "background": "#1a1b26",
+    "foreground": "#c0caf5",
+    "dim": "#565f89",
+    "accent": null,
+    "urgent": null,
+    "padding": 6.0,
+    "spacing": 4.0,
+    "margin": 4.0,
+    "decoration": "none"
+  },
+  "widgets": {
+    "workspaces": {
+      "minimap": true,
+      "scratchpads": true,
+      "show_empty": true,
+      "style": {
+        "font": null,
+        "foreground": null,
+        "background": null,
+        "decoration": null
+      }
+    },
+    "layout": {
+      "style": {
+        "font": null,
+        "foreground": null,
+        "background": null,
+        "decoration": null
+      }
+    },
+    "title": {
+      "max_chars": 80,
+      "style": {
+        "font": null,
+        "foreground": null,
+        "background": null,
+        "decoration": null
+      }
+    },
+    "clock": {
+      "format": "%a %d %b  %H:%M",
+      "alt_format": null,
+      "timezone": null,
+      "commands": {
+        "left": null,
+        "middle": null,
+        "right": null,
+        "scroll_up": null,
+        "scroll_down": null
+      },
+      "style": {
+        "font": null,
+        "foreground": null,
+        "background": null,
+        "decoration": null
+      }
+    },
+    "battery": {
+      "device": null,
+      "format": "{icon} {percent}%",
+      "format_charging": "{icon} {percent}% +",
+      "format_full": "{icon} full",
+      "icons": [
+        "BAT"
+      ],
+      "warning": 20,
+      "critical": 10,
+      "commands": {
+        "left": null,
+        "middle": null,
+        "right": null,
+        "scroll_up": null,
+        "scroll_down": null
+      },
+      "style": {
+        "font": null,
+        "foreground": null,
+        "background": null,
+        "decoration": null
+      }
+    },
+    "volume": {
+      "format": "{icon} {percent}%",
+      "format_muted": "MUTE",
+      "icons": [
+        "VOL"
+      ],
+      "step": 5,
+      "max": 100,
+      "commands": {
+        "left": null,
+        "middle": null,
+        "right": null,
+        "scroll_up": null,
+        "scroll_down": null
+      },
+      "style": {
+        "font": null,
+        "foreground": null,
+        "background": null,
+        "decoration": null
+      }
+    },
+    "network": {
+      "format_wifi": "{icon} {ssid}",
+      "format_ethernet": "ETH",
+      "format_other": "{name}",
+      "format_disconnected": "OFF",
+      "icons": [
+        "WIFI"
+      ],
+      "commands": {
+        "left": null,
+        "middle": null,
+        "right": null,
+        "scroll_up": null,
+        "scroll_down": null
+      },
+      "style": {
+        "font": null,
+        "foreground": null,
+        "background": null,
+        "decoration": null
+      }
+    },
+    "tray": {
+      "icon_theme": "hicolor",
+      "show_passive": false,
+      "commands": {
+        "left": null,
+        "middle": null,
+        "right": null,
+        "scroll_up": null,
+        "scroll_down": null
+      },
+      "style": {
+        "font": null,
+        "foreground": null,
+        "background": null,
+        "decoration": null
+      }
+    },
+    "mpris": {
+      "format": "{status} {artist} - {title}",
+      "max_chars": 60,
+      "ignore": [],
+      "commands": {
+        "left": null,
+        "middle": null,
+        "right": null,
+        "scroll_up": null,
+        "scroll_down": null
+      },
+      "style": {
+        "font": null,
+        "foreground": null,
+        "background": null,
+        "decoration": null
+      }
+    }
+  }
+}

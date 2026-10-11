@@ -1,0 +1,6 @@
+---
+source: crates/locus-bar/tests/paint.rs
+expression: "png(&mut engine, &edp(), 2)"
+extension: png
+snapshot_kind: binary
+---

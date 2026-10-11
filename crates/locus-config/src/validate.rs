@@ -1,0 +1,842 @@
+use std::collections::{HashMap, HashSet};
+use std::time::Duration;
+
+use locus_core::{Action, Command, ScratchpadName, WorkspaceNumber, WorkspaceRef};
+use locus_wm::WmConfig;
+
+use crate::config::{Loc, origin};
+use crate::format::{self, FormatError};
+use crate::rules::{RuleError, RuleName, RuleSet};
+use crate::{
+    Appearance, BarConfig, BatteryOptions, Binding, ClickCommands, Config, ConfigError,
+    ConfigErrorKind, ConfigErrors, Decoration, InputConfig, KeyboardConfig, MprisOptions,
+    NetworkOptions, OutputConfig, VolumeOptions, WidgetConfig, WorkspaceDef, XwaylandConfig,
+};
+
+pub(crate) const MAX_ANIMATION: Duration = Duration::from_millis(1000);
+pub(crate) const MAX_SCRATCHPAD_TIMEOUT: Duration = Duration::from_secs(60);
+const SCALES: std::ops::RangeInclusive<f64> = 0.25..=8.0;
+/// `wp_fractional_scale_v1` denominator: scales are multiples of 1/120.
+const SCALE_STEP: f64 = 120.0;
+
+/// A [`Config`] that passed [`Config::validate`], with its rules compiled.
+/// The only way to obtain one is through validation.
+#[derive(Debug)]
+pub struct ValidConfig {
+    config: Config,
+    rules: RuleSet,
+}
+
+/// Everything in a [`ValidConfig`] besides the window-management core's
+/// own [`WmConfig`] and [`RuleSet`].
+#[derive(Clone, Debug, PartialEq)]
+pub struct ShellConfig {
+    pub bindings: Vec<Binding>,
+    pub workspaces: Vec<WorkspaceDef>,
+    pub appearance: Appearance,
+    pub keyboard: KeyboardConfig,
+    pub autostart: Vec<Command>,
+    pub bar: BarConfig,
+    pub outputs: Vec<OutputConfig>,
+    pub input: InputConfig,
+    pub xwayland: XwaylandConfig,
+}
+
+impl ValidConfig {
+    #[must_use]
+    pub fn wm(&self) -> &WmConfig {
+        &self.config.wm
+    }
+
+    #[must_use]
+    pub fn rules(&self) -> &RuleSet {
+        &self.rules
+    }
+
+    #[must_use]
+    pub fn bindings(&self) -> &[Binding] {
+        &self.config.bindings
+    }
+
+    #[must_use]
+    pub fn workspaces(&self) -> &[WorkspaceDef] {
+        &self.config.workspaces
+    }
+
+    #[must_use]
+    pub fn appearance(&self) -> &Appearance {
+        &self.config.appearance
+    }
+
+    #[must_use]
+    pub fn keyboard(&self) -> &KeyboardConfig {
+        &self.config.keyboard
+    }
+
+    #[must_use]
+    pub fn autostart(&self) -> &[Command] {
+        &self.config.autostart
+    }
+
+    #[must_use]
+    pub fn bar(&self) -> &BarConfig {
+        &self.config.bar
+    }
+
+    #[must_use]
+    pub fn outputs(&self) -> &[OutputConfig] {
+        &self.config.outputs
+    }
+
+    #[must_use]
+    pub fn input(&self) -> &InputConfig {
+        &self.config.input
+    }
+
+    #[must_use]
+    pub fn xwayland(&self) -> &XwaylandConfig {
+        &self.config.xwayland
+    }
+
+    /// Splits into what `locus_wm::State::new` takes and the rest.
+    #[must_use]
+    pub fn into_parts(self) -> (WmConfig, RuleSet, ShellConfig) {
+        let c = self.config;
+        let shell = ShellConfig {
+            bindings: c.bindings,
+            workspaces: c.workspaces,
+            appearance: c.appearance,
+            keyboard: c.keyboard,
+            autostart: c.autostart,
+            bar: c.bar,
+            outputs: c.outputs,
+            input: c.input,
+            xwayland: c.xwayland,
+        };
+        (c.wm, self.rules, shell)
+    }
+}
+
+impl Config {
+    /// Checks everything the types cannot and compiles the rules.
+    ///
+    /// Checks run in this order, and every problem is reported:
+    ///
+    /// 1. builder inputs that could not become config data;
+    /// 2. `wm`: animation duration at most 1 s, scratchpad timeout in
+    ///    1 ms ..= 60 s;
+    /// 3. workspace definitions: numbers within `wm.workspaces`, each
+    ///    defined once;
+    /// 4. bindings: no two with the same [`chord`](Binding::chord),
+    ///    workspace numbers in range, scratchpads defined, non-empty spawn
+    ///    commands;
+    /// 5. autostart: non-empty commands;
+    /// 6. scratchpads: unique names, non-empty commands, each named by some
+    ///    rule's `scratchpad` effect;
+    /// 7. rules: everything [`RuleSet::compile`] checks, then workspace
+    ///    numbers in range and scratchpads defined;
+    /// 8. appearance: border width and corner radius finite and `>= 0`;
+    ///    the valid config's [`WmConfig::border_width`] is then the border
+    ///    width;
+    /// 9. bar: height at least 1, a non-empty font stack when enabled,
+    ///    non-empty script and click commands, style paddings, spacing,
+    ///    margin and decoration radii finite and `>= 0`, title and mpris
+    ///    `max_chars` at least 1; then widget options: formats parse and
+    ///    use only their widget's placeholders, clock formats format a
+    ///    date, a clock time zone is non-empty and a valid offset when it
+    ///    starts with `+`/`-` (names are checked by the bar), icon lists
+    ///    are non-empty, battery `warning >= critical`, volume `step >= 1`
+    ///    and `max >= step`, script `interval_ms >= 1`, `ipc_text` names
+    ///    are `[a-z0-9_-]{1,64}` and unique within the bar;
+    /// 10. outputs: names unique, scale finite, in `0.25..=8` and a
+    ///     multiple of 1/120, mode size non-zero, `refresh_mhz` non-zero,
+    ///     no two outputs at the same position;
+    /// 11. input: touchpad and mouse `accel_speed` finite and in `-1..=1`.
+    ///
+    /// Not checked: rule and output `name`s (machine-specific), whether a
+    /// configured mode is offered (known only when the monitor is plugged
+    /// in), xkb names (checked when the keymap is built), the presence of a
+    /// `Quit` binding.
+    ///
+    /// # Errors
+    ///
+    /// [`ConfigErrors`] with every problem found, in the order above.
+    pub fn validate(mut self) -> Result<ValidConfig, ConfigErrors> {
+        let mut v = Validator {
+            config: &self,
+            errors: Vec::new(),
+        };
+        v.builder();
+        v.wm();
+        v.workspaces();
+        v.bindings();
+        v.autostart();
+        v.scratchpads();
+        let rules = v.rules();
+        v.appearance();
+        v.bar();
+        v.outputs();
+        v.input();
+        let errors = v.errors;
+        match rules {
+            Some(rules) if errors.is_empty() => {
+                self.wm.border_width = self.appearance.border.width;
+                Ok(ValidConfig {
+                    config: self,
+                    rules,
+                })
+            }
+            _ => Err(ConfigErrors(errors)),
+        }
+    }
+}
+
+struct Validator<'a> {
+    config: &'a Config,
+    errors: Vec<ConfigError>,
+}
+
+impl Validator<'_> {
+    fn push(&mut self, kind: ConfigErrorKind, at: Option<Loc>) {
+        self.errors.push(ConfigError::new(kind, at));
+    }
+
+    fn builder(&mut self) {
+        for (e, at) in &self.config.pending {
+            self.push(e.clone().into(), Some(at));
+        }
+    }
+
+    fn wm(&mut self) {
+        let wm = &self.config.wm;
+        if wm.animation.duration > MAX_ANIMATION {
+            self.push(
+                ConfigErrorKind::AnimationDuration {
+                    ms: wm.animation.duration.as_millis(),
+                },
+                None,
+            );
+        }
+        if wm.scratchpad_timeout.is_zero() || wm.scratchpad_timeout > MAX_SCRATCHPAD_TIMEOUT {
+            self.push(
+                ConfigErrorKind::ScratchpadTimeout {
+                    ms: wm.scratchpad_timeout.as_millis(),
+                },
+                None,
+            );
+        }
+    }
+
+    fn check_workspace(
+        &mut self,
+        number: WorkspaceNumber,
+        context: impl FnOnce() -> String,
+        at: Option<Loc>,
+    ) {
+        let count = self.config.wm.workspaces;
+        if number.get() > count {
+            self.push(
+                ConfigErrorKind::WorkspaceOutOfRange {
+                    number,
+                    count,
+                    context: context(),
+                },
+                at,
+            );
+        }
+    }
+
+    fn check_pad(
+        &mut self,
+        name: &ScratchpadName,
+        context: impl FnOnce() -> String,
+        at: Option<Loc>,
+    ) {
+        if !self.config.wm.scratchpads.iter().any(|d| d.name == *name) {
+            self.push(
+                ConfigErrorKind::UndefinedScratchpad {
+                    name: name.clone(),
+                    context: context(),
+                },
+                at,
+            );
+        }
+    }
+
+    fn check_command(
+        &mut self,
+        command: &Command,
+        context: impl FnOnce() -> String,
+        at: Option<Loc>,
+    ) {
+        if command.program().is_empty() {
+            self.push(ConfigErrorKind::EmptyCommand { context: context() }, at);
+        }
+    }
+
+    fn workspaces(&mut self) {
+        let c = self.config;
+        let defs = &c.workspaces;
+        let mut seen = HashSet::new();
+        for (i, def) in defs.iter().enumerate() {
+            let at = origin(&c.origins.workspaces, defs.len(), i);
+            if !seen.insert(def.number) {
+                self.push(
+                    ConfigErrorKind::DuplicateWorkspaceDef { number: def.number },
+                    at,
+                );
+            }
+            self.check_workspace(def.number, || format!("workspace definition {i}"), at);
+        }
+    }
+
+    fn bindings(&mut self) {
+        let c = self.config;
+        let bindings = &c.bindings;
+        let at = |i| origin(&c.origins.bindings, bindings.len(), i);
+        let mut seen = HashMap::new();
+        for (i, b) in bindings.iter().enumerate() {
+            let context = || format!("binding {i} `{b}`");
+            if let Some(&first) = seen.get(&b.chord()) {
+                self.push(
+                    ConfigErrorKind::DuplicateBinding {
+                        binding: b.to_string(),
+                        index: i,
+                        first,
+                        first_location: at(first),
+                    },
+                    at(i),
+                );
+            } else {
+                seen.insert(b.chord(), i);
+            }
+            match &b.action {
+                Action::FocusWorkspace(WorkspaceRef::Number(n))
+                | Action::SendToWorkspace {
+                    target: WorkspaceRef::Number(n),
+                    ..
+                } => self.check_workspace(*n, context, at(i)),
+                Action::ToggleScratchpad(name) => self.check_pad(name, context, at(i)),
+                Action::Spawn(command) => self.check_command(command, context, at(i)),
+                _ => {}
+            }
+        }
+    }
+
+    fn autostart(&mut self) {
+        let c = self.config;
+        let commands = &c.autostart;
+        for (i, command) in commands.iter().enumerate() {
+            let at = origin(&c.origins.autostart, commands.len(), i);
+            self.check_command(command, || format!("autostart {i}"), at);
+        }
+    }
+
+    fn scratchpads(&mut self) {
+        let c = self.config;
+        let pads = &c.wm.scratchpads;
+        let mut seen = HashSet::new();
+        for (i, pad) in pads.iter().enumerate() {
+            let at = origin(&c.origins.scratchpads, pads.len(), i);
+            if !seen.insert(&pad.name) {
+                self.push(
+                    ConfigErrorKind::DuplicateScratchpad {
+                        name: pad.name.clone(),
+                    },
+                    at,
+                );
+                continue;
+            }
+            self.check_command(&pad.command, || format!("scratchpad `{}`", pad.name), at);
+            let claimed = c
+                .rules
+                .iter()
+                .any(|r| r.then.scratchpad.as_ref() == Some(&pad.name));
+            if !claimed {
+                self.push(
+                    ConfigErrorKind::UnclaimedScratchpad {
+                        name: pad.name.clone(),
+                    },
+                    at,
+                );
+            }
+        }
+    }
+
+    fn rules(&mut self) -> Option<RuleSet> {
+        let c = self.config;
+        let rules = &c.rules;
+        let at = |i| origin(&c.origins.rules, rules.len(), i);
+        let compiled = match RuleSet::compile(rules.clone()) {
+            Ok(set) => Some(set),
+            Err(errors) => {
+                let mut cursor = 0;
+                for e in errors.into_vec() {
+                    let repeat = matches!(e, RuleError::DuplicateName(_));
+                    let index = rule_of(&e).and_then(|name| {
+                        let i = (cursor..rules.len()).find(|&i| {
+                            rules[i].name == *name
+                                && (!repeat || rules[..i].iter().any(|r| r.name == *name))
+                        })?;
+                        cursor = i;
+                        Some(i)
+                    });
+                    self.push(ConfigErrorKind::Rule(e), index.and_then(at));
+                }
+                None
+            }
+        };
+        for (i, rule) in rules.iter().enumerate() {
+            let context = || format!("rule `{}`", rule.name);
+            if let Some(n) = rule.then.workspace {
+                self.check_workspace(n, context, at(i));
+            }
+            if let Some(pad) = &rule.then.scratchpad {
+                self.check_pad(pad, context, at(i));
+            }
+        }
+        compiled
+    }
+
+    fn appearance(&mut self) {
+        let a = &self.config.appearance;
+        for (field, value) in [
+            ("border.width", a.border.width),
+            ("corner_radius", a.corner_radius),
+        ] {
+            if !(value.is_finite() && value >= 0.0) {
+                self.push(ConfigErrorKind::InvalidAppearance { field, value }, None);
+            }
+        }
+    }
+
+    fn outputs(&mut self) {
+        let outputs = &self.config.outputs;
+        let at = |i: usize| origin(&self.config.origins.outputs, outputs.len(), i);
+        for (i, output) in outputs.iter().enumerate() {
+            let mut error = |field: &'static str, value: String, expected: String| {
+                self.errors.push(ConfigError::new(
+                    ConfigErrorKind::InvalidOutput {
+                        output: output.name.to_string(),
+                        field,
+                        value,
+                        expected,
+                    },
+                    at(i),
+                ));
+            };
+            if outputs[..i].iter().any(|o| o.name == output.name) {
+                error(
+                    "name",
+                    output.name.to_string(),
+                    "each output configured once".into(),
+                );
+            }
+            if let Some(scale) = output.scale {
+                if !(scale.is_finite() && SCALES.contains(&scale)) {
+                    error(
+                        "scale",
+                        scale.to_string(),
+                        format!("a number in {}..={}", SCALES.start(), SCALES.end()),
+                    );
+                } else if (scale * SCALE_STEP - (scale * SCALE_STEP).round()).abs() > 1e-6 {
+                    let near = (scale * SCALE_STEP).round() / SCALE_STEP;
+                    error(
+                        "scale",
+                        scale.to_string(),
+                        format!("a multiple of 1/120, such as {near}"),
+                    );
+                }
+            }
+            if let Some(mode) = output.mode {
+                if mode.width == 0 || mode.height == 0 {
+                    error(
+                        "mode",
+                        format!("{}x{}", mode.width, mode.height),
+                        "a non-zero width and height".into(),
+                    );
+                }
+                if mode.refresh_mhz == Some(0) {
+                    error(
+                        "mode.refresh_mhz",
+                        "0".into(),
+                        "millihertz above 0, such as 60000".into(),
+                    );
+                }
+            }
+            if let Some(position) = output.position
+                && let Some(other) = outputs[..i].iter().find(|o| o.position == Some(position))
+            {
+                error(
+                    "position",
+                    format!("{position:?}"),
+                    format!("a position {} does not have", other.name),
+                );
+            }
+        }
+    }
+
+    fn input(&mut self) {
+        let input = &self.config.input;
+        for (field, value) in [
+            ("touchpad.accel_speed", input.touchpad.accel_speed),
+            ("mouse.accel_speed", input.mouse.accel_speed),
+        ] {
+            if !(value.is_finite() && (-1.0..=1.0).contains(&value)) {
+                self.push(
+                    ConfigErrorKind::InvalidInput {
+                        field,
+                        value,
+                        expected: "a number in -1..=1",
+                    },
+                    None,
+                );
+            }
+        }
+    }
+
+    fn bar(&mut self) {
+        let bar = &self.config.bar;
+        if bar.height == 0 {
+            self.push(ConfigErrorKind::BarHeight, None);
+        }
+        if bar.enabled && bar.font.is_empty() {
+            self.push(ConfigErrorKind::EmptyFontStack, None);
+        }
+        for (group, widgets) in [
+            ("left", &bar.left),
+            ("center", &bar.center),
+            ("right", &bar.right),
+        ] {
+            for (i, w) in widgets.iter().enumerate() {
+                let context = || format!("bar widget {group}[{i}]");
+                match w {
+                    WidgetConfig::CustomScript {
+                        command, commands, ..
+                    } => {
+                        self.check_command(command, context, None);
+                        self.check_clicks(commands, &context());
+                    }
+                    WidgetConfig::IpcText { commands, .. } => {
+                        self.check_clicks(commands, &context());
+                    }
+                    _ => {}
+                }
+            }
+        }
+        self.bar_style();
+        self.bar_widgets();
+    }
+
+    fn check_clicks(&mut self, commands: &ClickCommands, context: &str) {
+        for (button, command) in commands.iter() {
+            self.check_command(command, || format!("{context} `{button}` command"), None);
+        }
+    }
+
+    fn widget_error(&mut self, widget: &str, field: &str, value: String, expected: String) {
+        self.push(
+            ConfigErrorKind::InvalidWidget {
+                widget: widget.to_owned(),
+                field: field.to_owned(),
+                value,
+                expected,
+            },
+            None,
+        );
+    }
+
+    fn check_format(&mut self, widget: &str, field: &str, template: &str, allowed: &[&str]) {
+        if let Err(err) = format::check(template, allowed) {
+            let expected = match err {
+                FormatError::Unknown { .. } => {
+                    let names: Vec<String> = allowed.iter().map(|n| format!("{{{n}}}")).collect();
+                    format!("{err}; placeholders are {}", names.join(" "))
+                }
+                _ => format!("{err}; write `{{{{` and `}}}}` for literal braces"),
+            };
+            self.widget_error(widget, field, format!("{template:?}"), expected);
+        }
+    }
+
+    fn check_icons(&mut self, widget: &str, icons: &[String]) {
+        if icons.is_empty() {
+            self.widget_error(
+                widget,
+                "icons",
+                "[]".to_owned(),
+                "at least one icon".to_owned(),
+            );
+        }
+    }
+
+    fn bar_widgets(&mut self) {
+        let bar = &self.config.bar;
+        let w = &bar.widgets;
+        for (field, commands) in [
+            ("clock", &w.clock.commands),
+            ("battery", &w.battery.commands),
+            ("volume", &w.volume.commands),
+            ("network", &w.network.commands),
+            ("tray", &w.tray.commands),
+            ("mpris", &w.mpris.commands),
+        ] {
+            self.check_clicks(commands, &format!("bar.widgets.{field}"));
+        }
+
+        self.clock_options();
+        self.text_options();
+        self.bar_widget_list();
+    }
+
+    fn clock_options(&mut self) {
+        let clock = &self.config.bar.widgets.clock;
+        for (field, value) in [
+            ("format", Some(&clock.format)),
+            ("alt_format", clock.alt_format.as_ref()),
+        ] {
+            if let Some(value) = value
+                && let Err(err) = check_strftime(value)
+            {
+                self.widget_error(
+                    "clock",
+                    field,
+                    format!("{value:?}"),
+                    format!("a strftime format ({err})"),
+                );
+            }
+        }
+        if let Some(zone) = &clock.timezone
+            && !time_zone_plausible(zone)
+        {
+            self.widget_error(
+                "clock",
+                "timezone",
+                format!("{zone:?}"),
+                "an IANA time zone name or an offset like +05:30".to_owned(),
+            );
+        }
+    }
+
+    fn text_options(&mut self) {
+        let w = &self.config.bar.widgets;
+        let battery = &w.battery;
+        for (field, template) in [
+            ("format", &battery.format),
+            ("format_charging", &battery.format_charging),
+            ("format_full", &battery.format_full),
+        ] {
+            self.check_format("battery", field, template, &BatteryOptions::PLACEHOLDERS);
+        }
+        self.check_icons("battery", &battery.icons);
+        if battery.warning < battery.critical {
+            self.widget_error(
+                "battery",
+                "warning",
+                battery.warning.to_string(),
+                format!("at least `critical` ({})", battery.critical),
+            );
+        }
+
+        let volume = &w.volume;
+        for (field, template) in [
+            ("format", &volume.format),
+            ("format_muted", &volume.format_muted),
+        ] {
+            self.check_format("volume", field, template, &VolumeOptions::PLACEHOLDERS);
+        }
+        self.check_icons("volume", &volume.icons);
+        if volume.step == 0 {
+            self.widget_error("volume", "step", "0".to_owned(), "at least 1".to_owned());
+        } else if volume.max < volume.step {
+            self.widget_error(
+                "volume",
+                "max",
+                volume.max.to_string(),
+                format!("at least `step` ({})", volume.step),
+            );
+        }
+
+        let network = &w.network;
+        for (field, template) in [
+            ("format_wifi", &network.format_wifi),
+            ("format_ethernet", &network.format_ethernet),
+            ("format_other", &network.format_other),
+            ("format_disconnected", &network.format_disconnected),
+        ] {
+            self.check_format("network", field, template, &NetworkOptions::PLACEHOLDERS);
+        }
+        self.check_icons("network", &network.icons);
+
+        let mpris = &w.mpris;
+        self.check_format(
+            "mpris",
+            "format",
+            &mpris.format,
+            &MprisOptions::PLACEHOLDERS,
+        );
+        if mpris.max_chars == 0 {
+            self.widget_error(
+                "mpris",
+                "max_chars",
+                "0".to_owned(),
+                "at least 1".to_owned(),
+            );
+        }
+    }
+
+    fn bar_widget_list(&mut self) {
+        let bar = &self.config.bar;
+        let mut names = HashSet::new();
+        for (group, widgets) in [
+            ("left", &bar.left),
+            ("center", &bar.center),
+            ("right", &bar.right),
+        ] {
+            for (i, widget) in widgets.iter().enumerate() {
+                let at = format!("{group}[{i}] ({})", widget.kind());
+                match widget {
+                    WidgetConfig::CustomScript {
+                        interval_ms: Some(0),
+                        ..
+                    } => self.widget_error(
+                        &at,
+                        "interval_ms",
+                        "0".to_owned(),
+                        "at least 1, or none to run the script once".to_owned(),
+                    ),
+                    WidgetConfig::IpcText { name, .. } => {
+                        if !is_bar_text_name(name) {
+                            self.widget_error(
+                                &at,
+                                "name",
+                                format!("{name:?}"),
+                                "1 to 64 of a-z, 0-9, `_` and `-`".to_owned(),
+                            );
+                        } else if !names.insert(name.as_str()) {
+                            self.widget_error(
+                                &at,
+                                "name",
+                                format!("{name:?}"),
+                                "a name no other ipc_text widget of the bar uses".to_owned(),
+                            );
+                        }
+                    }
+                    _ => {}
+                }
+            }
+        }
+    }
+
+    fn bar_style(&mut self) {
+        let bar = &self.config.bar;
+        let style = &bar.style;
+        let widgets = &bar.widgets;
+        let mut lengths = vec![
+            ("style.padding".to_owned(), style.padding),
+            ("style.spacing".to_owned(), style.spacing),
+            ("style.margin".to_owned(), style.margin),
+        ];
+        let mut decorations = vec![("style.decoration".to_owned(), Some(style.decoration))];
+        for (kind, style) in [
+            ("workspaces", &widgets.workspaces.style),
+            ("layout", &widgets.layout.style),
+            ("title", &widgets.title.style),
+            ("clock", &widgets.clock.style),
+            ("battery", &widgets.battery.style),
+            ("volume", &widgets.volume.style),
+            ("network", &widgets.network.style),
+            ("tray", &widgets.tray.style),
+            ("mpris", &widgets.mpris.style),
+        ] {
+            decorations.push((format!("widgets.{kind}.style.decoration"), style.decoration));
+        }
+        for (group, list) in [
+            ("left", &bar.left),
+            ("center", &bar.center),
+            ("right", &bar.right),
+        ] {
+            for (i, widget) in list.iter().enumerate() {
+                if let WidgetConfig::CustomScript { style, .. }
+                | WidgetConfig::IpcText { style, .. } = widget
+                {
+                    decorations.push((format!("{group}[{i}].style.decoration"), style.decoration));
+                }
+            }
+        }
+        for (field, decoration) in decorations {
+            if let Some(Decoration::Pill { radius } | Decoration::Box { radius }) = decoration {
+                lengths.push((format!("{field}.radius"), radius));
+            }
+        }
+        for (field, value) in lengths {
+            if !(value.is_finite() && value >= 0.0) {
+                self.push(
+                    ConfigErrorKind::InvalidBarStyle {
+                        field,
+                        value: f64::from(value),
+                        expected: "finite and >= 0",
+                    },
+                    None,
+                );
+            }
+        }
+        if widgets.title.max_chars == 0 {
+            self.push(
+                ConfigErrorKind::InvalidBarStyle {
+                    field: "widgets.title.max_chars".to_owned(),
+                    value: 0.0,
+                    expected: "at least 1",
+                },
+                None,
+            );
+        }
+    }
+}
+
+/// `[a-z0-9_-]{1,64}`, the rule `set_bar_text` also enforces.
+#[must_use]
+pub fn is_bar_text_name(name: &str) -> bool {
+    (1..=64).contains(&name.len())
+        && name
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_' || b == b'-')
+}
+
+/// Formats a fixed date with `format`.
+fn check_strftime(format: &str) -> Result<(), String> {
+    let date = jiff::civil::date(2024, 3, 9)
+        .at(13, 5, 7, 0)
+        .to_zoned(jiff::tz::TimeZone::UTC)
+        .map_err(|err| err.to_string())?;
+    jiff::fmt::strtime::format(format, &date)
+        .map(drop)
+        .map_err(|err| err.to_string())
+}
+
+/// Offsets are parsed; names wait for the bar, which has the database.
+fn time_zone_plausible(zone: &str) -> bool {
+    if zone.is_empty() {
+        return false;
+    }
+    if zone.starts_with(['+', '-']) {
+        return jiff::fmt::temporal::DateTimeParser::new()
+            .parse_time_zone(zone)
+            .is_ok();
+    }
+    !zone.chars().any(char::is_whitespace)
+}
+
+fn rule_of(e: &RuleError) -> Option<&RuleName> {
+    match e {
+        RuleError::DuplicateName(rule)
+        | RuleError::InvalidRegex { rule, .. }
+        | RuleError::InvalidGlob { rule, .. }
+        | RuleError::EmptyCombinator { rule }
+        | RuleError::NoEffects { rule }
+        | RuleError::ConflictingEffects { rule }
+        | RuleError::NoPositiveExample { rule }
+        | RuleError::ExampleMismatch { rule, .. } => Some(rule),
+        RuleError::InvalidName(_) | RuleError::TooManyRules { .. } => None,
+    }
+}

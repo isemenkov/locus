@@ -1,0 +1,309 @@
+use std::collections::HashMap;
+use std::rc::Rc;
+use std::time::Instant;
+
+use locus_core::WindowId;
+use locus_render::{Layer, LayerItem, Live, Plan, ShellLevel, ShellSurfaceId};
+use smithay::backend::renderer::utils::{
+    CommitCounter, RendererSurfaceStateUserData, with_renderer_surface_state,
+};
+use smithay::desktop::{LayerSurface, PopupManager, layer_map_for_output};
+use smithay::input::pointer::{CursorImageStatus, CursorImageSurfaceData};
+use smithay::reexports::wayland_server::Resource;
+use smithay::reexports::wayland_server::backend::ObjectId;
+use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
+use smithay::utils;
+use smithay::wayland::compositor::{TraversalAction, with_states, with_surface_tree_downward};
+
+use crate::convert;
+use crate::cursor::Icon;
+use crate::handlers::layer_shell;
+use crate::state::{LocusState, OutputEntry};
+
+/// One output's frame: the layers `locus-render` planned and the surfaces
+/// they name.
+pub(crate) struct Frame {
+    pub(crate) plan: Plan,
+    pub(crate) surfaces: HashMap<WindowId, Surface>,
+    pub(crate) shell: HashMap<ShellSurfaceId, LayerSurface>,
+    /// Popups of layer surfaces, bottom to top; each is drawn above every
+    /// layer surface of its level.
+    pub(crate) shell_popups: Vec<ShellPopup>,
+    /// The cursor, when it is on this output and not hidden; drawn on top.
+    pub(crate) cursor: Option<CursorDraw>,
+    /// A drag's icon with its top-left in output-local logical
+    /// coordinates, when the cursor is on this output; drawn below the
+    /// cursor, above everything else.
+    pub(crate) dnd_icon: Option<(WlSurface, utils::Point<f64, utils::Logical>)>,
+    /// The lock surface a locked output shows, as its `ShellLevel::Lock`
+    /// layer.
+    pub(crate) lock: Option<WlSurface>,
+}
+
+/// The plan id of an output's lock surface.
+pub(crate) const LOCK_SURFACE: ShellSurfaceId = ShellSurfaceId(0);
+
+pub(crate) struct ShellPopup {
+    pub(crate) level: ShellLevel,
+    pub(crate) surface: WlSurface,
+    /// The popup surface's top-left, in output-local logical coordinates.
+    pub(crate) at: utils::Point<f64, utils::Logical>,
+}
+
+pub(crate) struct CursorDraw {
+    /// The hotspot, in output-local logical coordinates.
+    pub(crate) at: utils::Point<f64, utils::Logical>,
+    pub(crate) image: CursorImage,
+}
+
+pub(crate) enum CursorImage {
+    Named {
+        name: &'static str,
+        icon: Rc<Icon>,
+        /// Time into an animated cursor's loop.
+        millis: u64,
+    },
+    /// A client's `wl_pointer.set_cursor` surface.
+    Surface {
+        surface: WlSurface,
+        hotspot: utils::Point<i32, utils::Logical>,
+    },
+}
+
+impl CursorDraw {
+    pub(crate) fn animated(&self) -> bool {
+        matches!(&self.image, CursorImage::Named { icon, .. } if icon.animated())
+    }
+}
+
+pub(crate) struct Surface {
+    pub(crate) surface: WlSurface,
+    /// Where the window geometry starts inside the surface (client-side
+    /// shadows); the geometry is what sits at the layer's content origin.
+    pub(crate) offset: utils::Point<i32, utils::Logical>,
+}
+
+impl Frame {
+    /// The root of every surface tree drawn: windows and their popups,
+    /// layer surfaces and theirs, the cursor and the drag icon.
+    pub(crate) fn roots(&self) -> Vec<WlSurface> {
+        let mut roots: Vec<WlSurface> = self
+            .plan
+            .windows
+            .iter()
+            .filter_map(|window| self.surfaces.get(window))
+            .map(|surface| surface.surface.clone())
+            .collect();
+        roots.extend(self.shell.values().map(|layer| layer.wl_surface().clone()));
+        let popups: Vec<WlSurface> = roots
+            .iter()
+            .flat_map(PopupManager::popups_for_surface)
+            .map(|(popup, _)| popup.wl_surface().clone())
+            .collect();
+        roots.extend(popups);
+        if let Some(CursorDraw {
+            image: CursorImage::Surface { surface, .. },
+            ..
+        }) = &self.cursor
+        {
+            roots.push(surface.clone());
+        }
+        roots.extend(self.dnd_icon.as_ref().map(|(icon, _)| icon.clone()));
+        roots.extend(self.lock.clone());
+        roots
+    }
+
+    /// Each drawn surface with the renderer commit it shows.
+    pub(crate) fn commits(&self) -> Vec<(ObjectId, CommitCounter)> {
+        let mut commits = Vec::new();
+        for root in self.roots() {
+            with_surface_tree_downward(
+                &root,
+                (),
+                |_, _, ()| TraversalAction::DoChildren(()),
+                |surface, states, ()| {
+                    let commit = states
+                        .data_map
+                        .get::<RendererSurfaceStateUserData>()
+                        .and_then(|state| state.lock().ok().map(|s| s.current_commit()));
+                    commits.push((surface.id(), commit.unwrap_or_default()));
+                },
+                |_, _, ()| true,
+            );
+        }
+        commits
+    }
+}
+
+/// Plans output `index` at `now`: the scene at its animated rects plus
+/// ghosts, through the output's planner. `None` for an output `wm` does not
+/// know.
+pub(crate) fn build(state: &mut LocusState, index: usize, now: Instant) -> Option<Frame> {
+    let id = state.outputs[index].id;
+    if state.locked() {
+        return Some(locked(state, index));
+    }
+    let scene = state.wm.scene(id)?;
+    let windows = &state.windows;
+    let buffered = |window: WindowId| windows.by_id(window).is_some_and(|e| e.has_buffer);
+    let (items, shell, shell_popups) = layer_items(&state.outputs[index]);
+    let plan = state.outputs[index].planner.build(
+        &scene,
+        &items,
+        &state.shell.appearance,
+        &Live {
+            now,
+            animations: &state.animations,
+            buffered: &buffered,
+        },
+    );
+    let surfaces = plan
+        .windows
+        .iter()
+        .filter_map(|&window| {
+            let entry = windows.by_id(window)?;
+            let toplevel = entry.toplevel().filter(|_| entry.has_buffer)?;
+            Some((
+                window,
+                Surface {
+                    surface: toplevel.wl_surface().clone(),
+                    offset: entry.window.geometry().loc,
+                },
+            ))
+        })
+        .collect();
+    let cursor = cursor(state, index);
+    let dnd_icon = dnd_icon(state, index);
+    Some(Frame {
+        plan,
+        surfaces,
+        shell,
+        shell_popups,
+        cursor,
+        dnd_icon,
+        lock: None,
+    })
+}
+
+/// A locked output: its lock surface over the background once it has a
+/// buffer, the background alone until then, and the cursor.
+fn locked(state: &mut LocusState, index: usize) -> Frame {
+    let entry = &state.outputs[index];
+    let lock = state.lock_surface(entry.id);
+    let layers = lock
+        .iter()
+        .map(|_| Layer::Shell {
+            surface: LOCK_SURFACE,
+            rect: entry.rect,
+            level: ShellLevel::Lock,
+        })
+        .collect();
+    Frame {
+        plan: Plan {
+            layers,
+            windows: Vec::new(),
+            animating: false,
+        },
+        surfaces: HashMap::new(),
+        shell: HashMap::new(),
+        shell_popups: Vec::new(),
+        cursor: cursor(state, index),
+        dnd_icon: None,
+        lock,
+    }
+}
+
+/// The drag icon if the cursor is on output `index`.
+fn dnd_icon(
+    state: &LocusState,
+    index: usize,
+) -> Option<(WlSurface, utils::Point<f64, utils::Logical>)> {
+    let icon = state
+        .dnd_icon
+        .as_ref()
+        .filter(|icon| icon.surface.is_alive())?;
+    let entry = &state.outputs[index];
+    let position = state.cursor.filter(|&c| entry.rect.contains(c))?;
+    let local = position - entry.rect.origin.to_vector();
+    let at = utils::Point::from((local.x, local.y)) + icon.offset.to_f64();
+    Some((icon.surface.clone(), at))
+}
+
+/// The cursor if it is on output `index`.
+fn cursor(state: &mut LocusState, index: usize) -> Option<CursorDraw> {
+    let entry = &state.outputs[index];
+    let position = state.cursor.filter(|&c| entry.rect.contains(c))?;
+    let local = position - entry.rect.origin.to_vector();
+    let at = utils::Point::from((local.x, local.y));
+    let scale = entry.output.current_scale().fractional_scale();
+    let image = match &state.cursor_status {
+        CursorImageStatus::Hidden => return None,
+        CursorImageStatus::Named(icon) => CursorImage::Named {
+            name: icon.name(),
+            icon: state.cursors.get(icon.name(), scale),
+            millis: u64::try_from(state.started.elapsed().as_millis()).unwrap_or(0),
+        },
+        CursorImageStatus::Surface(surface) => {
+            if !surface.is_alive() {
+                return None;
+            }
+            let hotspot = with_states(surface, |states| {
+                states
+                    .data_map
+                    .get::<CursorImageSurfaceData>()
+                    .and_then(|data| data.lock().ok().map(|attributes| attributes.hotspot))
+            })
+            .unwrap_or_default();
+            CursorImage::Surface {
+                surface: surface.clone(),
+                hotspot,
+            }
+        }
+    };
+    Some(CursorDraw { at, image })
+}
+
+/// The output's mapped layer surfaces that have a buffer, in global
+/// coordinates, each level bottom first, and their popups.
+fn layer_items(
+    entry: &OutputEntry,
+) -> (
+    Vec<LayerItem>,
+    HashMap<ShellSurfaceId, LayerSurface>,
+    Vec<ShellPopup>,
+) {
+    let map = layer_map_for_output(&entry.output);
+    let mut items = Vec::new();
+    let mut shell = HashMap::new();
+    let mut popups = Vec::new();
+    for layer in map.layers() {
+        let (Some(id), Some(geometry)) = (layer_shell::shell_id(layer), map.layer_geometry(layer))
+        else {
+            continue;
+        };
+        if !layer_shell::buffered(layer) {
+            continue;
+        }
+        let level = layer_shell::level(layer.layer());
+        items.push(LayerItem {
+            surface: id,
+            rect: convert::from_rect(geometry).translate(entry.rect.origin.to_vector()),
+            level,
+        });
+        shell.insert(id, layer.clone());
+        for (popup, offset) in PopupManager::popups_for_surface(layer.wl_surface()) {
+            let mapped = with_renderer_surface_state(popup.wl_surface(), |s| s.buffer().is_some())
+                .unwrap_or(false);
+            if !mapped {
+                continue;
+            }
+            popups.push(ShellPopup {
+                level,
+                surface: popup.wl_surface().clone(),
+                at: (geometry.loc + offset - popup.geometry().loc).to_f64(),
+            });
+        }
+    }
+    popups.sort_by_key(|popup| popup.level);
+    (items, shell, popups)
+}

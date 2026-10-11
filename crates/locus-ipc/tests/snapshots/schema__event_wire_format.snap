@@ -1,0 +1,13 @@
+---
+source: crates/locus-ipc/tests/schema.rs
+expression: "lines(None, events)"
+---
+{"v":1,"id":null,"type":"event","event":{"type":"workspace_focused","workspace":{"output":1,"number":2}}}
+{"v":1,"id":null,"type":"event","event":{"type":"layout_changed","workspace":{"output":1,"number":1},"layout":"stack"}}
+{"v":1,"id":null,"type":"event","event":{"type":"focus_changed","window":7}}
+{"v":1,"id":null,"type":"event","event":{"type":"title_changed","window":7,"title":"htop"}}
+{"v":1,"id":null,"type":"event","event":{"type":"track_changed","workspace":{"output":1,"number":1},"track":{"columns":[{"window":1,"width":960.0},{"window":2,"width":1920.0}],"scroll":480.0,"viewport_width":1920.0,"focused":2}}}
+{"v":1,"id":null,"type":"event","event":{"type":"scratchpad_changed","name":"term","status":"pending"}}
+{"v":1,"id":null,"type":"event","event":{"type":"urgent","window":3}}
+{"v":1,"id":null,"type":"event","event":{"type":"outputs_changed","outputs":[{"id":1,"name":"DP-1","focused":true,"area":{"origin":[0.0,32.0],"size":[1920.0,1048.0]}}]}}
+{"v":1,"id":null,"type":"event","event":{"type":"bar_text_changed","name":"mode","text":"resize"}}

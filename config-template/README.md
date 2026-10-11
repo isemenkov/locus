@@ -1,0 +1,160 @@
+# Locus user config
+
+Your Locus configuration is this small Rust crate: `src/main.rs` builds a
+`Config` and hands it to `locus::run`, and the binary it produces is your
+compositor.
+
+```sh
+cp -r config-template ~/.config/locus
+cd ~/.config/locus
+cargo test            # validates the config: bad rules, keys, names
+cargo build --release # target/release/my-locus is your compositor
+```
+
+`cargo test` runs `config_is_valid`, which reports every problem at once,
+each pointing at the builder call it is about:
+
+```
+error[unclaimed_scratchpad]: scratchpad `term` can never get a window: no rule assigns windows to it
+  --> src/main.rs:20:10
+```
+
+Start from `locus::default_config()` instead of `Config::builder()` if you
+only want to change a few things; its fields are plain data.
+
+The dependency names the `v0.1.0` tag, which exists from the first release.
+Until then point it at a branch or a local checkout:
+
+```toml
+locus = { git = "https://github.com/isemenkov/locus", branch = "master" }
+# or
+locus = { path = "/path/to/locus/crates/locus" }
+```
+
+The bar is a separate program, `locus-bar`, which the compositor starts
+and restarts. Install the one built from the same Locus version as your
+config crate: a bar speaking another IPC protocol refuses to start
+(`error[bar_incompatible]`).
+
+```sh
+cargo install --git https://github.com/isemenkov/locus --tag v0.1.0 locus-bar
+```
+
+Locus finds it through `LOCUS_BAR`, next to your compositor binary, or on
+`PATH`.
+
+The template's bar uses icons from a [Nerd Font](https://www.nerdfonts.com)
+("JetBrainsMono Nerd Font"); without one installed the bar falls back to
+"JetBrains Mono", then `monospace`, and the icons show as boxes. Every
+widget's defaults are plain ASCII (`BAT`, `VOL`, `WIFI`), so dropping the
+`icons` lines works with any font. Text formats use `{placeholder}`s,
+checked by `cargo test`; each widget's documentation lists its own.
+
+`ipc_text` widgets show what scripts set over IPC:
+`locusctl bar-text mode resize` sets the `mode` widget, `locusctl bar-text
+mode` clears it. `custom_script` widgets show the last line a command
+printed, either continuously or re-run every `interval_ms`.
+
+`locus-bar` is built with two default features: `pipewire` (the volume
+widget; needs `libpipewire-0.3` headers and `libclang` to build) and
+`dbus` (network, MPRIS and tray). Without one, its widgets stay hidden:
+
+```sh
+cargo install --git https://github.com/isemenkov/locus --tag v0.1.0 locus-bar \
+    --no-default-features --features dbus
+```
+
+Locus needs Rust 1.99 or newer.
+
+## Screen sharing, locking and idle
+
+Screenshots (`grim`) and recording (`wf-recorder`) work out of the box.
+Screen sharing in browsers and OBS goes through
+`xdg-desktop-portal-wlr`; Locus names itself `locus` in
+`XDG_CURRENT_DESKTOP`, so the portal reads `locus-portals.conf`. Until
+packages install it, copy the one from the Locus repository:
+
+```sh
+mkdir -p ~/.config/xdg-desktop-portal
+cp dist/locus-portals.conf ~/.config/xdg-desktop-portal/
+```
+
+On a real session Locus exports `WAYLAND_DISPLAY`, `XDG_CURRENT_DESKTOP`,
+`XDG_SESSION_TYPE`, `LOCUS_SOCKET` and, with X11 apps on, `DISPLAY` to the
+D-Bus and systemd activation environment when it starts, so the portal
+finds it.
+
+Locking and blanking are left to `swaylock` and `swayidle`, e.g. as an
+autostart command:
+
+```sh
+swayidle -w \
+    timeout 300 'swaylock -f' \
+    timeout 600 'locusctl action power-outputs off' \
+        resume 'locusctl action power-outputs on' \
+    before-sleep 'swaylock -f'
+```
+
+Any key or pointer motion turns the outputs back on by itself; a crashed
+`swaylock` leaves the session locked until you run it again.
+
+## X11 apps
+
+X11-only programs (Steam, Wine games, older Electron and JetBrains
+builds, `xterm`) run through
+[`xwayland-satellite`](https://github.com/Supreeeme/xwayland-satellite)
+0.7 or newer, with Xwayland installed. Locus reserves an X display
+(`:0` or the first free one) when it starts and gives every program it
+spawns `DISPLAY`; satellite itself starts only when the first X11 program
+connects, so sessions without X11 programs pay nothing.
+
+Locus looks for `LOCUS_XWAYLAND_SATELLITE`, then `xwayland-satellite` on
+`PATH`. Without it, or with a version that lacks `-listenfd`, the session
+runs without `DISPLAY`. `locusctl debug state` shows the display, whether
+satellite is running and how many windows are X11 windows.
+
+To not reserve an X display at all:
+
+```rust
+Config::builder()
+    .xwayland(false)
+```
+
+## Starting Locus from a display manager
+
+`cargo xtask install` in a Locus checkout builds `locus`, `locus-bar` and
+`locusctl` in release and installs them with the `locus-session`
+launcher, the session entry and the portals file (`--prefix`, default
+`/usr/local`; `--destdir` for packaging):
+
+```sh
+cargo xtask install --destdir "$PWD/pkg"   # builds as you, lays out pkg/usr/local
+sudo cp -a pkg/usr/local/. /usr/local/
+```
+
+GDM, SDDM and other display managers then list "Locus". The launcher
+starts `$LOCUS_BIN` if set, else your compiled config
+(`~/.config/locus/target/release/my-locus`), else the installed `locus`;
+it starts a D-Bus session bus when there is none and sends the output to
+the journal (`journalctl --user -t locus`), or to
+`$XDG_RUNTIME_DIR/locus.log` without systemd.
+
+## Reporting a bug
+
+A session can record every window-management event so the bug replays
+without your setup:
+
+```sh
+LOCUS_RECORD=/tmp/locus.jsonl locus-session   # or your my-locus binary
+```
+
+Reproduce the problem and quit (Super+Shift+E in the default config).
+The log holds window titles; strip them before attaching it:
+
+```sh
+cargo xtask replay /tmp/locus.jsonl --redact /tmp/locus-redacted.jsonl
+```
+
+`replay` also tells you whether the log reproduces the session
+(`replayed N events, M checkpoints equal`). `locusctl debug frames` shows
+frame times and damage per output when the problem is slowness.

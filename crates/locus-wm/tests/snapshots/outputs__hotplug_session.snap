@@ -1,0 +1,103 @@
+---
+source: crates/locus-wm/tests/outputs.rs
+expression: "format!(\"{}\\n{}\", s.log(), s.render())"
+---
+> map #1 foot
+  keyboard_focus #1
+  broadcast {"type":"focus_changed","window":1}
+> output_added 1 "test" 1920x1080 at 0,0
+  configure #1 1920x1080 visible
+  broadcast {"type":"outputs_changed","outputs":[{"id":1,"name":"test","focused":true,"area":{"origin":[0.0,0.0],"size":[1920.0,1080.0]}}]}
+  broadcast {"type":"workspace_focused","workspace":{"output":1,"number":1}}
+  redraw output 1
+> map #2 firefox
+  configure #1 1920x1080 hidden
+  configure #2 1920x1080 visible
+  keyboard_focus #2
+  animate #1 1920x1080@0,0 -> 1920x1080@-1920,0
+  broadcast {"type":"track_changed","workspace":{"output":1,"number":1},"track":{"columns":[{"window":1,"width":1920.0},{"window":2,"width":1920.0}],"scroll":1920.0,"viewport_width":1920.0,"focused":2}}
+  broadcast {"type":"focus_changed","window":2}
+  redraw output 1
+> action {"type":"set_column_width","args":{"proportion":0.5}}
+  configure #1 1920x1080 visible
+  configure #2 960x1080 visible
+  animate #1 1920x1080@-1920,0 -> 1920x1080@-960,0
+  animate #2 1920x1080@0,0 -> 960x1080@960,0
+  broadcast {"type":"track_changed","workspace":{"output":1,"number":1},"track":{"columns":[{"window":1,"width":1920.0},{"window":2,"width":960.0}],"scroll":960.0,"viewport_width":1920.0,"focused":2}}
+  redraw output 1
+> output_added 2 "test-2" 2560x1440 at 1920,0
+  broadcast {"type":"outputs_changed","outputs":[{"id":1,"name":"test","focused":true,"area":{"origin":[0.0,0.0],"size":[1920.0,1080.0]}},{"id":2,"name":"test-2","focused":false,"area":{"origin":[1920.0,0.0],"size":[2560.0,1440.0]}}]}
+  redraw output 2
+> action {"type":"focus_output","args":"next"}
+  keyboard_focus none
+  broadcast {"type":"outputs_changed","outputs":[{"id":1,"name":"test","focused":false,"area":{"origin":[0.0,0.0],"size":[1920.0,1080.0]}},{"id":2,"name":"test-2","focused":true,"area":{"origin":[1920.0,0.0],"size":[2560.0,1440.0]}}]}
+  broadcast {"type":"workspace_focused","workspace":{"output":2,"number":1}}
+  broadcast {"type":"focus_changed","window":null}
+  redraw output 1
+> map #3 mpv
+  configure #3 2560x1440 visible
+  keyboard_focus #3
+  broadcast {"type":"track_changed","workspace":{"output":2,"number":1},"track":{"columns":[{"window":3,"width":2560.0}],"scroll":0.0,"viewport_width":2560.0,"focused":3}}
+  broadcast {"type":"focus_changed","window":3}
+  redraw output 2
+> action {"type":"send_to_output","args":{"target":"prev","follow":false}}
+  configure #1 1920x1080 hidden
+  configure #2 960x1080 hidden
+  configure #3 1920x1080 visible
+  keyboard_focus none
+  animate #1 1920x1080@-960,0 -> 1920x1080@-2880,0
+  animate #2 960x1080@960,0 -> 960x1080@-960,0
+  broadcast {"type":"track_changed","workspace":{"output":1,"number":1},"track":{"columns":[{"window":1,"width":1920.0},{"window":2,"width":960.0},{"window":3,"width":1920.0}],"scroll":2880.0,"viewport_width":1920.0,"focused":3}}
+  broadcast {"type":"track_changed","workspace":{"output":2,"number":1},"track":{"columns":[],"scroll":0.0,"viewport_width":2560.0,"focused":null}}
+  broadcast {"type":"focus_changed","window":null}
+  redraw output 1
+  redraw output 2
+> map #4 mail
+  configure #4 2560x1440 visible
+  keyboard_focus #4
+  broadcast {"type":"track_changed","workspace":{"output":2,"number":1},"track":{"columns":[{"window":4,"width":2560.0}],"scroll":0.0,"viewport_width":2560.0,"focused":4}}
+  broadcast {"type":"focus_changed","window":4}
+  redraw output 2
+> output_removed 1
+  configure #1 2560x1440 hidden
+  configure #2 1280x1440 hidden
+  configure #3 2560x1440 hidden
+  broadcast {"type":"outputs_changed","outputs":[{"id":2,"name":"test-2","focused":true,"area":{"origin":[1920.0,0.0],"size":[2560.0,1440.0]}}]}
+  broadcast {"type":"track_changed","workspace":{"output":2,"number":1},"track":{"columns":[{"window":4,"width":2560.0},{"window":1,"width":2560.0},{"window":2,"width":1280.0},{"window":3,"width":2560.0}],"scroll":0.0,"viewport_width":2560.0,"focused":4}}
+> output_changed 2 1280x720
+  configure #4 1280x720 visible
+  configure #1 1280x720 hidden
+  configure #2 640x720 hidden
+  configure #3 1280x720 hidden
+  animate #4 2560x1440@1920,0 -> 1280x720@1920,0
+  animate #1 2560x1440@4480,0 -> 1280x720@3200,0
+  animate #2 1280x1440@7040,0 -> 640x720@4480,0
+  animate #3 2560x1440@8320,0 -> 1280x720@5120,0
+  broadcast {"type":"outputs_changed","outputs":[{"id":2,"name":"test-2","focused":true,"area":{"origin":[1920.0,0.0],"size":[1280.0,720.0]}}]}
+  broadcast {"type":"track_changed","workspace":{"output":2,"number":1},"track":{"columns":[{"window":4,"width":1280.0},{"window":1,"width":1280.0},{"window":2,"width":640.0},{"window":3,"width":1280.0}],"scroll":0.0,"viewport_width":1280.0,"focused":4}}
+  broadcast {"type":"track_changed","workspace":{"output":2,"number":2},"track":{"columns":[],"scroll":0.0,"viewport_width":1280.0,"focused":null}}
+  broadcast {"type":"track_changed","workspace":{"output":2,"number":3},"track":{"columns":[],"scroll":0.0,"viewport_width":1280.0,"focused":null}}
+  broadcast {"type":"track_changed","workspace":{"output":2,"number":4},"track":{"columns":[],"scroll":0.0,"viewport_width":1280.0,"focused":null}}
+  broadcast {"type":"track_changed","workspace":{"output":2,"number":5},"track":{"columns":[],"scroll":0.0,"viewport_width":1280.0,"focused":null}}
+  broadcast {"type":"track_changed","workspace":{"output":2,"number":6},"track":{"columns":[],"scroll":0.0,"viewport_width":1280.0,"focused":null}}
+  broadcast {"type":"track_changed","workspace":{"output":2,"number":7},"track":{"columns":[],"scroll":0.0,"viewport_width":1280.0,"focused":null}}
+  broadcast {"type":"track_changed","workspace":{"output":2,"number":8},"track":{"columns":[],"scroll":0.0,"viewport_width":1280.0,"focused":null}}
+  broadcast {"type":"track_changed","workspace":{"output":2,"number":9},"track":{"columns":[],"scroll":0.0,"viewport_width":1280.0,"focused":null}}
+  redraw output 2
+> output_removed 2
+  broadcast {"type":"outputs_changed","outputs":[]}
+> map #5 htop
+  keyboard_focus #5
+  broadcast {"type":"focus_changed","window":5}
+> output_added 3 "test-3" 1920x1080 at 0,0
+  configure #4 1920x1080 hidden
+  configure #1 1920x1080 hidden
+  configure #2 960x1080 hidden
+  configure #3 1920x1080 hidden
+  configure #5 1920x1080 visible
+  broadcast {"type":"outputs_changed","outputs":[{"id":3,"name":"test-3","focused":true,"area":{"origin":[0.0,0.0],"size":[1920.0,1080.0]}}]}
+  broadcast {"type":"workspace_focused","workspace":{"output":3,"number":1}}
+  redraw output 3
+
+output 3 "test-3" 1920x1080 at 0,0 *
+* ws1 scroll scroll=6720 [mail#4] [foot#1] [firefox#2](0.5) [mpv#3] [htop#5]*

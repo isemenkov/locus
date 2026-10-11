@@ -1,0 +1,20 @@
+---
+source: crates/locus-layout/tests/arrange.rs
+expression: "overlay_case(Size::new(400.0, 200.0), rect(800.0, 0.0, 200.0, 120.0))"
+---
+  [================================================]
+‖                               +dialog------------+
+‖                               |                  |
+‖                               |                  |
+‖                               |                  |
+‖                               +------------------+
+‖
+‖
+‖
+‖
+‖
+
+
+area: x=0 y=0 w=1000 h=400
+parent: x=800 y=0 w=200 h=120
+dialog: x=600 y=0 w=400 h=200

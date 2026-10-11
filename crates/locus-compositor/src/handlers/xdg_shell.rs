@@ -1,0 +1,246 @@
+use locus_wm::Event;
+use smithay::delegate_xdg_shell;
+use smithay::desktop::{
+    PopupKeyboardGrab, PopupKind, PopupPointerGrab, WindowSurfaceType, find_popup_root_surface,
+    get_popup_toplevel_coords, layer_map_for_output,
+};
+use smithay::input::Seat;
+use smithay::input::pointer::Focus;
+use smithay::reexports::wayland_protocols::xdg::shell::server::xdg_toplevel;
+use smithay::reexports::wayland_server::protocol::wl_seat::WlSeat;
+use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
+use smithay::utils::{Logical, Point, Rectangle, Serial};
+use smithay::wayland::shell::xdg::{
+    PopupSurface, PositionerState, ToplevelSurface, XdgShellHandler, XdgShellState,
+};
+use tracing::{debug, error, warn};
+
+use crate::convert;
+use crate::state::{ActiveGrab, LocusState};
+
+impl XdgShellHandler for LocusState {
+    fn xdg_shell_state(&mut self) -> &mut XdgShellState {
+        &mut self.xdg_shell_state
+    }
+
+    fn new_toplevel(&mut self, surface: ToplevelSurface) {
+        surface.with_pending_state(|state| {
+            for tiled in [
+                xdg_toplevel::State::TiledLeft,
+                xdg_toplevel::State::TiledRight,
+                xdg_toplevel::State::TiledTop,
+                xdg_toplevel::State::TiledBottom,
+            ] {
+                state.states.set(tiled);
+            }
+        });
+        self.windows.insert(surface);
+    }
+
+    fn new_popup(&mut self, surface: PopupSurface, positioner: PositionerState) {
+        let geometry = self.popup_geometry(&surface, positioner);
+        surface.with_pending_state(|state| state.geometry = geometry);
+        if let Err(err) = self.popups.track_popup(PopupKind::Xdg(surface)) {
+            warn!(?err, "popup not tracked");
+        }
+    }
+
+    fn reposition_request(
+        &mut self,
+        surface: PopupSurface,
+        positioner: PositionerState,
+        token: u32,
+    ) {
+        let geometry = self.popup_geometry(&surface, positioner);
+        surface.with_pending_state(|state| {
+            state.geometry = geometry;
+            state.positioner = positioner;
+        });
+        surface.send_repositioned(token);
+    }
+
+    /// A menu's grab: refused (the popup dismissed) unless `serial` is the
+    /// latest press or newer, while locked, or when its root is gone.
+    /// Otherwise the menu takes the keyboard and an outside click
+    /// dismisses it.
+    fn grab(&mut self, surface: PopupSurface, seat: WlSeat, serial: Serial) {
+        let kind = PopupKind::Xdg(surface.clone());
+        let fresh = self
+            .press
+            .as_ref()
+            .is_some_and(|press| serial >= press.serial);
+        let Some((root, root_kind)) = self.grab_root(&kind).filter(|_| fresh && !self.locked())
+        else {
+            debug!(fresh, "popup grab refused");
+            surface.send_popup_done();
+            return;
+        };
+        let Some(seat) = Seat::<Self>::from_resource(&seat) else {
+            surface.send_popup_done();
+            return;
+        };
+        let grab = match self.popups.grab_popup(root, kind, &seat, serial) {
+            Ok(grab) => grab,
+            Err(err) => {
+                debug!(?err, "popup grab refused");
+                return;
+            }
+        };
+        let keyboard = self.keyboard.clone();
+        keyboard.set_grab(self, PopupKeyboardGrab::new(&grab), serial);
+        let pointer = self.pointer.clone();
+        pointer.set_grab(self, PopupPointerGrab::new(&grab), serial, Focus::Keep);
+        self.popup_grab = Some(ActiveGrab {
+            grab,
+            root: root_kind,
+        });
+        self.refresh_focus();
+    }
+
+    fn toplevel_destroyed(&mut self, surface: ToplevelSurface) {
+        if let Some(entry) = self.windows.remove(surface.wl_surface()) {
+            if let Some(id) = entry.id {
+                self.handle(Event::WindowUnmapped(id));
+            }
+            self.schedule_all_frames();
+        }
+    }
+
+    fn popup_destroyed(&mut self, _surface: PopupSurface) {
+        self.schedule_all_frames();
+        self.refresh_focus();
+    }
+
+    fn app_id_changed(&mut self, surface: ToplevelSurface) {
+        self.props_changed(&surface);
+    }
+
+    fn title_changed(&mut self, surface: ToplevelSurface) {
+        self.props_changed(&surface);
+    }
+
+    fn parent_changed(&mut self, surface: ToplevelSurface) {
+        self.props_changed(&surface);
+    }
+}
+
+delegate_xdg_shell!(LocusState);
+
+impl LocusState {
+    /// Maps a toplevel on its initial commit (before any buffer), unmaps it
+    /// on a null-buffer commit, and reports property and size changes.
+    pub(crate) fn toplevel_commit(&mut self, surface: &WlSurface) {
+        let Some(entry) = self.windows.get_mut(surface) else {
+            return;
+        };
+        entry.window.on_commit();
+        let Some(toplevel) = entry.toplevel().cloned() else {
+            return;
+        };
+        let has_buffer =
+            smithay::backend::renderer::utils::with_renderer_surface_state(surface, |state| {
+                state.buffer().is_some()
+            })
+            .unwrap_or(false);
+        match entry.id {
+            None => {
+                if toplevel.is_initial_configure_sent() {
+                    return;
+                }
+                let props = self.windows.props(&toplevel);
+                if props.app_id.is_none() {
+                    debug!("toplevel mapped without app_id; rules see none");
+                }
+                match self.windows.map(surface, props.clone()) {
+                    Ok(id) => self.handle(Event::WindowMapped { id, props }),
+                    Err(err) => error!(%err, "toplevel not mapped"),
+                }
+                if !toplevel.is_initial_configure_sent() {
+                    toplevel.send_configure();
+                }
+            }
+            Some(id) => {
+                if entry.has_buffer && !has_buffer {
+                    self.windows.unmap(surface);
+                    self.handle(Event::WindowUnmapped(id));
+                    self.schedule_all_frames();
+                    return;
+                }
+                entry.has_buffer = has_buffer;
+                let size = has_buffer.then(|| entry.window.geometry().size);
+                let size_changed = size.is_some() && size != entry.size;
+                if size_changed {
+                    entry.size = size;
+                }
+                self.props_changed(&toplevel);
+                if let (true, Some(size)) = (size_changed, size) {
+                    self.handle(Event::WindowSizeChanged {
+                        id,
+                        size: locus_core::Size::new(f64::from(size.w), f64::from(size.h)),
+                    });
+                }
+                self.schedule_all_frames();
+            }
+        }
+    }
+
+    fn props_changed(&mut self, toplevel: &ToplevelSurface) {
+        let props = self.windows.props(toplevel);
+        let Some(entry) = self.windows.get_mut(toplevel.wl_surface()) else {
+            return;
+        };
+        let Some(id) = entry.id else {
+            return;
+        };
+        if entry.props.as_ref() == Some(&props) {
+            return;
+        }
+        entry.props = Some(props.clone());
+        self.handle(Event::WindowPropsChanged { id, props });
+    }
+
+    /// The client's positioner, constrained to the output its root (a
+    /// window or a layer surface) is drawn on.
+    pub(crate) fn popup_geometry(
+        &self,
+        surface: &PopupSurface,
+        positioner: PositionerState,
+    ) -> Rectangle<i32, Logical> {
+        let kind = PopupKind::Xdg(surface.clone());
+        let target = find_popup_root_surface(&kind)
+            .ok()
+            .and_then(|root| self.root_origin(&root))
+            .map(|(output, origin)| {
+                let mut target = convert::rect(output);
+                target.loc -= origin + get_popup_toplevel_coords(&kind);
+                target
+            });
+        match target {
+            Some(target) => positioner.get_unconstrained_geometry(target),
+            None => positioner.get_geometry(),
+        }
+    }
+
+    /// The output rect a popup root is on and the root's geometry origin,
+    /// both global.
+    fn root_origin(
+        &self,
+        root: &WlSurface,
+    ) -> Option<(locus_core::Rect<locus_core::Logical>, Point<i32, Logical>)> {
+        if let Some(entry) = self.windows.get(root) {
+            let id = entry.id?;
+            return self.outputs.iter().find_map(|output| {
+                let scene = self.wm.scene(output.id)?;
+                let rect = scene.item(id)?.content;
+                let origin = convert::point(rect.origin) - entry.window.geometry().loc;
+                Some((output.rect, origin))
+            });
+        }
+        let index = self.layer_output(root)?;
+        let entry = &self.outputs[index];
+        let map = layer_map_for_output(&entry.output);
+        let layer = map.layer_for_surface(root, WindowSurfaceType::TOPLEVEL)?;
+        let geometry = map.layer_geometry(layer)?;
+        Some((entry.rect, convert::point(entry.rect.origin) + geometry.loc))
+    }
+}

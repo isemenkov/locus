@@ -1,0 +1,20 @@
+---
+source: crates/locus-layout/tests/arrange.rs
+expression: "show(LayoutKind::Scroll, &[], None, 0.0)"
+---
+  [================================================]
+‖
+‖
+‖
+‖
+‖
+‖
+‖
+‖
+‖
+‖
+
+
+area: x=0 y=0 w=1000 h=400
+scroll: 0
+track_extent: 40

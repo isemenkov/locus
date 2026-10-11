@@ -1,0 +1,424 @@
+---
+source: crates/locus-wm/tests/replay.rs
+expression: "serde_json::json!({\n    \"events\": replay.events, \"checkpoints\": replay.checkpoints, \"effects\":\n    replay.effects, \"state\": replay.state.snapshot(),\n})"
+---
+{
+  "checkpoints": 2,
+  "effects": {
+    "broadcast": 182,
+    "configure": 132,
+    "redraw": 80,
+    "set_keyboard_focus": 52,
+    "start_animation": 733
+  },
+  "events": 173,
+  "state": {
+    "focused_output": 1,
+    "focused_window": 34,
+    "outputs": [
+      {
+        "active_workspace": 1,
+        "area": {
+          "origin": [
+            0.0,
+            0.0
+          ],
+          "size": [
+            1920.0,
+            1080.0
+          ]
+        },
+        "focused": true,
+        "id": 1,
+        "name": "HDMI-A-1"
+      }
+    ],
+    "overlays": [],
+    "scratchpads": [],
+    "workspaces": [
+      {
+        "active": true,
+        "columns": [
+          {
+            "app_id": "app-4-1",
+            "title": "title 4 1",
+            "width": {
+              "fixed": 1800
+            },
+            "window": 14
+          },
+          {
+            "app_id": "app-4-0",
+            "title": "title 4 0",
+            "width": {
+              "proportion": 1.0
+            },
+            "window": 13
+          },
+          {
+            "app_id": "app-4-2",
+            "title": "title 4 2",
+            "width": {
+              "proportion": 1.0
+            },
+            "window": 15
+          },
+          {
+            "app_id": "app-5-0",
+            "title": "title 5 0",
+            "width": {
+              "proportion": 1.0
+            },
+            "window": 16
+          },
+          {
+            "app_id": "app-5-2",
+            "title": "title 5 2",
+            "width": {
+              "proportion": 1.0
+            },
+            "window": 18
+          },
+          {
+            "app_id": "app-6-1",
+            "title": "title 6 1",
+            "width": {
+              "fixed": 1800
+            },
+            "window": 20
+          },
+          {
+            "app_id": "app-6-0",
+            "title": "title 6 0",
+            "width": {
+              "proportion": 1.0
+            },
+            "window": 19
+          },
+          {
+            "app_id": "app-6-2",
+            "title": "title 6 2",
+            "width": {
+              "proportion": 1.0
+            },
+            "window": 21
+          },
+          {
+            "app_id": "app-7-1",
+            "title": "title 7 1",
+            "width": {
+              "fixed": 1800
+            },
+            "window": 23
+          },
+          {
+            "app_id": "app-7-0",
+            "title": "title 7 0",
+            "width": {
+              "proportion": 1.0
+            },
+            "window": 22
+          },
+          {
+            "app_id": "app-7-2",
+            "title": "title 7 2",
+            "width": {
+              "proportion": 1.0
+            },
+            "window": 24
+          },
+          {
+            "app_id": "app-8-0",
+            "title": "title 8 0",
+            "width": {
+              "proportion": 1.0
+            },
+            "window": 25
+          },
+          {
+            "app_id": "app-8-2",
+            "title": "title 8 2",
+            "width": {
+              "proportion": 1.0
+            },
+            "window": 27
+          },
+          {
+            "app_id": "app-9-1",
+            "title": "title 9 1",
+            "width": {
+              "fixed": 1800
+            },
+            "window": 29
+          },
+          {
+            "app_id": "app-9-0",
+            "title": "title 9 0",
+            "width": {
+              "proportion": 1.0
+            },
+            "window": 28
+          },
+          {
+            "app_id": "app-9-2",
+            "title": "title 9 2",
+            "width": {
+              "proportion": 1.0
+            },
+            "window": 30
+          },
+          {
+            "app_id": "app-10-1",
+            "title": "title 10 1",
+            "width": {
+              "fixed": 1800
+            },
+            "window": 32
+          },
+          {
+            "app_id": "app-10-0",
+            "title": "title 10 0",
+            "width": {
+              "proportion": 1.0
+            },
+            "window": 31
+          },
+          {
+            "app_id": "app-10-2",
+            "title": "title 10 2",
+            "width": {
+              "proportion": 1.0
+            },
+            "window": 33
+          },
+          {
+            "app_id": "app-11-0",
+            "title": "title 11 0",
+            "width": {
+              "proportion": 1.0
+            },
+            "window": 34
+          },
+          {
+            "app_id": "app-11-2",
+            "title": "title 11 2",
+            "width": {
+              "proportion": 1.0
+            },
+            "window": 36
+          }
+        ],
+        "focus": 34,
+        "layout": "scroll",
+        "number": 1,
+        "output": 1,
+        "scroll": 35880.0,
+        "track": {
+          "columns": [
+            {
+              "width": 1800.0,
+              "window": 14
+            },
+            {
+              "width": 1920.0,
+              "window": 13
+            },
+            {
+              "width": 1920.0,
+              "window": 15
+            },
+            {
+              "width": 1920.0,
+              "window": 16
+            },
+            {
+              "width": 1920.0,
+              "window": 18
+            },
+            {
+              "width": 1800.0,
+              "window": 20
+            },
+            {
+              "width": 1920.0,
+              "window": 19
+            },
+            {
+              "width": 1920.0,
+              "window": 21
+            },
+            {
+              "width": 1800.0,
+              "window": 23
+            },
+            {
+              "width": 1920.0,
+              "window": 22
+            },
+            {
+              "width": 1920.0,
+              "window": 24
+            },
+            {
+              "width": 1920.0,
+              "window": 25
+            },
+            {
+              "width": 1920.0,
+              "window": 27
+            },
+            {
+              "width": 1800.0,
+              "window": 29
+            },
+            {
+              "width": 1920.0,
+              "window": 28
+            },
+            {
+              "width": 1920.0,
+              "window": 30
+            },
+            {
+              "width": 1800.0,
+              "window": 32
+            },
+            {
+              "width": 1920.0,
+              "window": 31
+            },
+            {
+              "width": 1920.0,
+              "window": 33
+            },
+            {
+              "width": 1920.0,
+              "window": 34
+            },
+            {
+              "width": 1920.0,
+              "window": 36
+            }
+          ],
+          "focused": 34,
+          "scroll": 35880.0,
+          "viewport_width": 1920.0
+        },
+        "urgent": false
+      },
+      {
+        "active": false,
+        "columns": [
+          {
+            "app_id": "app-5-1",
+            "title": "title 5 1",
+            "width": {
+              "fixed": 1800
+            },
+            "window": 17
+          },
+          {
+            "app_id": "app-8-1",
+            "title": "title 8 1",
+            "width": {
+              "fixed": 1800
+            },
+            "window": 26
+          },
+          {
+            "app_id": "app-11-1",
+            "title": "title 11 1",
+            "width": {
+              "fixed": 1800
+            },
+            "window": 35
+          }
+        ],
+        "focus": 35,
+        "layout": "scroll",
+        "number": 2,
+        "output": 1,
+        "scroll": 3480.0,
+        "track": null,
+        "urgent": false
+      },
+      {
+        "active": false,
+        "columns": [],
+        "focus": null,
+        "layout": "scroll",
+        "number": 3,
+        "output": 1,
+        "scroll": 0.0,
+        "track": null,
+        "urgent": false
+      },
+      {
+        "active": false,
+        "columns": [],
+        "focus": null,
+        "layout": "scroll",
+        "number": 4,
+        "output": 1,
+        "scroll": 0.0,
+        "track": null,
+        "urgent": false
+      },
+      {
+        "active": false,
+        "columns": [],
+        "focus": null,
+        "layout": "scroll",
+        "number": 5,
+        "output": 1,
+        "scroll": 0.0,
+        "track": null,
+        "urgent": false
+      },
+      {
+        "active": false,
+        "columns": [],
+        "focus": null,
+        "layout": "scroll",
+        "number": 6,
+        "output": 1,
+        "scroll": 0.0,
+        "track": null,
+        "urgent": false
+      },
+      {
+        "active": false,
+        "columns": [],
+        "focus": null,
+        "layout": "scroll",
+        "number": 7,
+        "output": 1,
+        "scroll": 0.0,
+        "track": null,
+        "urgent": false
+      },
+      {
+        "active": false,
+        "columns": [],
+        "focus": null,
+        "layout": "scroll",
+        "number": 8,
+        "output": 1,
+        "scroll": 0.0,
+        "track": null,
+        "urgent": false
+      },
+      {
+        "active": false,
+        "columns": [],
+        "focus": null,
+        "layout": "scroll",
+        "number": 9,
+        "output": 1,
+        "scroll": 0.0,
+        "track": null,
+        "urgent": false
+      }
+    ]
+  }
+}

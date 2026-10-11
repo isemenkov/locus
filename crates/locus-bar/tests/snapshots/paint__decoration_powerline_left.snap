@@ -1,0 +1,6 @@
+---
+source: crates/locus-bar/tests/paint.rs
+expression: "decorated(Decoration::Powerline { direction: PowerlineDirection::Left })"
+extension: png
+snapshot_kind: binary
+---

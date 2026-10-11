@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Locus
+Comment=A scrolling tiling Wayland compositor
+Exec=locus-session
+TryExec=locus-session
+DesktopNames=locus

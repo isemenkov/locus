@@ -1,0 +1,134 @@
+use std::panic::Location;
+
+use locus_core::{Command, WorkspaceNumber};
+use locus_wm::WmConfig;
+use serde::{Deserialize, Serialize};
+
+use crate::builder::BuildError;
+use crate::rules::Rule;
+use crate::{Appearance, BarConfig, Binding, InputConfig, OutputConfig};
+
+pub(crate) type Loc = &'static Location<'static>;
+
+/// The whole user-facing configuration. Plain data: build it with
+/// [`Config::builder`] or by hand, then [`validate`](Config::validate) it.
+///
+/// Scratchpads are defined in [`WmConfig::scratchpads`]; their keys are
+/// ordinary [`ToggleScratchpad`](locus_core::Action::ToggleScratchpad)
+/// bindings.
+///
+/// Equality compares the data only, not builder diagnostics.
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Config {
+    pub wm: WmConfig,
+    /// Applied in declaration order; a later rule's effect overrides an
+    /// earlier one.
+    pub rules: Vec<Rule>,
+    pub bindings: Vec<Binding>,
+    /// Labels and icons, the same on every output. A workspace without one
+    /// shows its number.
+    pub workspaces: Vec<WorkspaceDef>,
+    pub appearance: Appearance,
+    pub keyboard: KeyboardConfig,
+    /// Spawned once at startup, in order.
+    pub autostart: Vec<Command>,
+    pub bar: BarConfig,
+    /// Per-connector settings; connectors not listed use their defaults.
+    pub outputs: Vec<OutputConfig>,
+    pub input: InputConfig,
+    pub xwayland: XwaylandConfig,
+    #[serde(skip)]
+    pub(crate) pending: Vec<(BuildError, Loc)>,
+    #[serde(skip)]
+    pub(crate) origins: Origins,
+}
+
+impl PartialEq for Config {
+    fn eq(&self, other: &Self) -> bool {
+        self.wm == other.wm
+            && self.rules == other.rules
+            && self.bindings == other.bindings
+            && self.workspaces == other.workspaces
+            && self.appearance == other.appearance
+            && self.keyboard == other.keyboard
+            && self.autostart == other.autostart
+            && self.bar == other.bar
+            && self.outputs == other.outputs
+            && self.input == other.input
+            && self.xwayland == other.xwayland
+    }
+}
+
+/// Builder call sites, index-aligned with the config's vectors. Used only
+/// while a vector's length still matches, so a config edited by hand after
+/// `build` reports errors without locations rather than wrong ones.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct Origins {
+    pub(crate) bindings: Vec<Loc>,
+    pub(crate) rules: Vec<Loc>,
+    pub(crate) scratchpads: Vec<Loc>,
+    pub(crate) workspaces: Vec<Loc>,
+    pub(crate) autostart: Vec<Loc>,
+    pub(crate) outputs: Vec<Loc>,
+}
+
+pub(crate) fn origin(origins: &[Loc], len: usize, index: usize) -> Option<Loc> {
+    if origins.len() == len {
+        origins.get(index).copied()
+    } else {
+        None
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WorkspaceDef {
+    pub number: WorkspaceNumber,
+    #[serde(default)]
+    pub label: Option<String>,
+    #[serde(default)]
+    pub icon: Option<String>,
+}
+
+/// X11 apps through `xwayland-satellite`, started on the first X client.
+/// The binary is `LOCUS_XWAYLAND_SATELLITE`, else `xwayland-satellite` on
+/// `PATH`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct XwaylandConfig {
+    /// Off: no X display and no `DISPLAY` for children.
+    pub enabled: bool,
+}
+
+impl Default for XwaylandConfig {
+    fn default() -> Self {
+        Self { enabled: true }
+    }
+}
+
+/// xkb keymap names (RMLVO) and key repeat. Empty names take the xkb
+/// defaults; the names are checked when the compositor builds the keymap.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct KeyboardConfig {
+    pub layout: String,
+    pub variant: String,
+    pub options: String,
+    pub model: String,
+    /// Repeats per second; `0` disables repeat.
+    pub repeat_rate: u32,
+    pub repeat_delay_ms: u32,
+}
+
+impl Default for KeyboardConfig {
+    fn default() -> Self {
+        Self {
+            layout: String::new(),
+            variant: String::new(),
+            options: String::new(),
+            model: String::new(),
+            repeat_rate: 25,
+            repeat_delay_ms: 600,
+        }
+    }
+}

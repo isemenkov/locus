@@ -1,0 +1,77 @@
+# Changelog
+
+All notable changes to Locus are recorded here. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow
+[Semantic Versioning](https://semver.org/spec/v2.0.0.html). A config crate
+pins one release through its `tag`; `locus-bar` must come from the same one.
+
+## [Unreleased]
+
+## [0.1.0] - unreleased
+
+The first release: a scrolling tiling Wayland compositor configured by a
+Rust crate (`config-template/`). IPC protocol version 1; event log format
+version 1.
+
+### Added
+
+- Window management (`locus-wm`): a deterministic state machine over a
+  scrolling track per workspace with Stack and Grid layouts, per-workspace
+  layout, scroll, order and focus; dialogs as overlays centred on their
+  owner; named scratchpads, global or pinned to an output; one workspace
+  pool per output with hotplug that never closes a window; rules matching
+  app id, title and role, checked against their own examples at build time.
+- Animation of track pans, resizes, reorders and scratchpad slides with
+  linear, ease-out-cubic and cubic Bézier curves; disabled is duration zero.
+- Configuration as a Rust builder validated into `ValidConfig`, every
+  problem reported at once with the builder call it is about;
+  `locus::default_config()` and the `config-template` crate.
+- Compositor on Smithay with a nested `winit` backend, a `udev` backend
+  (DRM/KMS, libseat, libinput, multi-GPU, per-connector output and input
+  settings, hotplug) and a headless backend for tests.
+- Rendering: borders that take space, rounded clips, a scrim under dialogs,
+  damage tracking so only what changed is redrawn, cursor themes and client
+  cursors.
+- Protocols: xdg-shell with popups and grabs, layer-shell with keyboard
+  interactivity and popups, data device, primary selection, ext and wlr
+  data control, xdg-decoration and KDE server decoration, xdg-activation,
+  fractional scale, viewporter, presentation time, linux-dmabuf with
+  per-surface feedback, session lock, idle notify and inhibit, wlr output
+  power, relative pointer, pointer constraints, cursor shape and wlr
+  screencopy; `locus-portals.conf` for `xdg-desktop-portal-wlr`.
+- X11 apps through `xwayland-satellite`, started on the first X client, with
+  `DISPLAY` given to every spawned process.
+- IPC over `$XDG_RUNTIME_DIR/locus/$WAYLAND_DISPLAY.sock`: state, workspace
+  and window queries, actions, event subscriptions and bar texts as
+  newline-delimited JSON; `locusctl` to use it from scripts.
+- `locus-bar`, started and restarted by the compositor: workspaces with a
+  track minimap, layout, title, clock, battery, volume (PipeWire), network,
+  MPRIS, tray with context menus, `custom_script` and `ipc_text` widgets.
+- Event logs: `LOCUS_RECORD=<path>` writes every window-management event
+  of a session with checkpoints; `cargo xtask replay` replays one against
+  `locus-wm` alone and `--redact` strips window titles for bug reports.
+  Recorded logs in `crates/locus-wm/tests/logs/` are a regression suite.
+- `locusctl debug frames`: frame CPU time, damaged share and layer count
+  per output over the last 600 frames (IPC request `frame_stats`).
+- A Wayland session entry (`locus.desktop`), the `locus-session` launcher
+  and `cargo xtask install [--prefix] [--destdir]`.
+
+### Fixed
+
+- Rules matching window titles no longer run one regex per rule: a rule set
+  with 1000 rules resolves in under 1 µs instead of 42 µs.
+- A stopped bar can no longer freeze the session: its hand-off is written
+  without blocking.
+- Clicks during a slide reach the window where it is drawn, not where it
+  is going.
+
+### Known issues
+
+- Not yet run on hardware for this release: the manual checklists of steps
+  9 to 15 (nested clients, the bar's system widgets, udev on real GPUs,
+  screen sharing, X11 apps under fractional scale) and starting the session
+  from GDM or SDDM.
+- `locusctl debug frames` reports no damage share on the udev backend.
+
+[Unreleased]: https://github.com/isemenkov/locus/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/isemenkov/locus/releases/tag/v0.1.0

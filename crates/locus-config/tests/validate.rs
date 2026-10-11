@@ -1,0 +1,836 @@
+#![allow(clippy::unwrap_used, reason = "test fixtures")]
+
+use std::num::NonZeroU8;
+use std::time::Duration;
+
+use locus_config::rules::{Matcher, Rule, RuleEffects, RuleExample, RuleName};
+use locus_config::{
+    Binding, ClickCommands, Config, ConfigErrors, Decoration, Key, ModeConfig, Modifiers, Output,
+    RuleBuilder, Scratchpad, ScratchpadDef, WidgetConfig, WorkspaceDef, cmd,
+};
+use locus_core::{Action, ScratchpadName, WindowProps, WorkspaceNumber, WorkspaceRef};
+
+type Clear = fn(&mut Config);
+
+fn errors(config: Config) -> ConfigErrors {
+    config.validate().unwrap_err()
+}
+
+fn only(config: Config) -> String {
+    let errors = errors(config);
+    assert_eq!(errors.errors().len(), 1, "{errors}");
+    errors.to_string()
+}
+
+fn assert_only(config: Config, code: &str, needle: &str) {
+    let rendered = only(config);
+    assert!(
+        rendered.starts_with(&format!("error[{code}]: ")),
+        "{rendered}"
+    );
+    assert!(rendered.contains(needle), "{needle:?} not in {rendered}");
+}
+
+fn ws(n: u8) -> WorkspaceNumber {
+    WorkspaceNumber::new(n).unwrap()
+}
+
+fn pad_name(s: &str) -> ScratchpadName {
+    ScratchpadName::new(s).unwrap()
+}
+
+fn pad_rule(name: &str, pad: &str) -> Rule {
+    Rule::new(
+        RuleName::new(name).unwrap(),
+        Matcher::app_id(pad),
+        RuleEffects::default().with_scratchpad(pad_name(pad)),
+    )
+    .example(RuleExample::matches(WindowProps::toplevel(pad)))
+}
+
+fn pad_def(name: &str) -> ScratchpadDef {
+    ScratchpadDef {
+        name: pad_name(name),
+        command: cmd(["foot"]),
+        output: None,
+    }
+}
+
+#[test]
+fn defaults_are_valid() {
+    Config::default().validate().unwrap();
+    Config::builder().build().validate().unwrap();
+}
+
+#[test]
+fn valid_config_compiles_rules() {
+    let valid = Config::builder()
+        .rule(
+            RuleBuilder::app_id("firefox")
+                .workspace(2)
+                .example_match("firefox"),
+        )
+        .build()
+        .validate()
+        .unwrap();
+    let placement = valid.rules().resolve(&WindowProps::toplevel("firefox"));
+    assert_eq!(placement.effects.workspace, Some(ws(2)));
+    assert_eq!(placement.matched[0].as_str(), "app_id=firefox");
+    let (wm, rules, shell) = valid.into_parts();
+    let _state = locus_wm::State::new(&wm, rules);
+    assert_eq!(shell.bindings, []);
+}
+
+#[test]
+fn builder_errors_point_at_the_call() {
+    let line = line!() + 1;
+    let errors = errors(Config::builder().workspaces(0).label(0, "x").build());
+    assert_eq!(
+        errors.codes(),
+        ["no_workspaces", "invalid_workspace_number"]
+    );
+    for e in errors.errors() {
+        let at = e.location().unwrap();
+        assert_eq!((at.file(), at.line()), (file!(), line));
+    }
+}
+
+#[test]
+fn builder_error_codes() {
+    let cases: Vec<(Config, &str, &str)> = vec![
+        (
+            Config::builder().workspaces(0).build(),
+            "no_workspaces",
+            "at least one",
+        ),
+        (
+            Config::builder().icon(0, "x").build(),
+            "invalid_workspace_number",
+            "got 0",
+        ),
+        (
+            Config::builder()
+                .scratchpad(Scratchpad::new("my term", cmd(["foot"])))
+                .build(),
+            "invalid_scratchpad_name",
+            "\"my term\"",
+        ),
+        (
+            Config::builder()
+                .rule(
+                    RuleBuilder::app_id("a")
+                        .output("")
+                        .focus(true)
+                        .example_match("a"),
+                )
+                .build(),
+            "empty_output_name",
+            "output name",
+        ),
+        (
+            Config::builder().default_width(1.5).build(),
+            "invalid_proportion",
+            "1.5",
+        ),
+        (
+            Config::builder()
+                .default_width(locus_config::Width::Fixed(0))
+                .build(),
+            "invalid_width",
+            "1 px",
+        ),
+        (
+            Config::builder().gaps(-4.0, 0.0).build(),
+            "invalid_gap",
+            "-4",
+        ),
+        (
+            Config::builder()
+                .rule(
+                    RuleBuilder::app_id("a")
+                        .name("bad\nname")
+                        .focus(false)
+                        .example_match("a"),
+                )
+                .build(),
+            "invalid_name",
+            "bad\\nname",
+        ),
+        (
+            Config::builder().background("blue").build(),
+            "invalid_color",
+            "\"blue\"",
+        ),
+    ];
+    for (config, code, needle) in cases {
+        let rendered = only(config);
+        assert!(
+            rendered.starts_with(&format!("error[{code}]: ")),
+            "{rendered}"
+        );
+        assert!(rendered.contains(needle), "{needle:?} not in {rendered}");
+        assert!(
+            rendered.contains(&format!("--> {}:", file!())),
+            "{rendered}"
+        );
+    }
+}
+
+#[test]
+fn invalid_explicit_rule_name_keeps_the_rule() {
+    let config = Config::builder()
+        .scratchpad(Scratchpad::new("term", cmd(["foot"])))
+        .rule(
+            RuleBuilder::app_id("term")
+                .name("")
+                .scratchpad("term")
+                .example_match("term"),
+        )
+        .build();
+    assert_eq!(config.rules[0].name.as_str(), "app_id=term");
+    assert_eq!(errors(config).codes(), ["invalid_name"]);
+}
+
+#[test]
+fn empty_command() {
+    let mut config = Config::builder()
+        .bind(Modifiers::SUPER, Key::Return, Action::Spawn(cmd([""; 0])))
+        .build();
+    assert_only(config.clone(), "empty_command", "binding 0 `SUPER+Return`");
+    config.bindings.clear();
+    config.autostart.push(cmd([""]));
+    assert_only(config.clone(), "empty_command", "autostart 0");
+    config.autostart.clear();
+    config.wm.scratchpads.push(ScratchpadDef {
+        command: cmd([""]),
+        ..pad_def("term")
+    });
+    config.rules.push(pad_rule("r", "term"));
+    assert_only(config.clone(), "empty_command", "scratchpad `term`");
+    config.wm.scratchpads.clear();
+    config.rules.clear();
+    config.bar.right.push(WidgetConfig::script(cmd([""]), None));
+    assert_only(config.clone(), "empty_command", "bar widget right[3]");
+    config.bar.right.pop();
+    config.bar.right.push(WidgetConfig::IpcText {
+        name: "mode".into(),
+        style: locus_config::WidgetStyle::default(),
+        commands: ClickCommands {
+            right: Some(cmd([""])),
+            ..ClickCommands::default()
+        },
+    });
+    assert_only(
+        config.clone(),
+        "empty_command",
+        "bar widget right[3] `right` command",
+    );
+    config.bar.right.pop();
+    config.bar.widgets.volume.commands.scroll_up = Some(cmd([""]));
+    assert_only(
+        config,
+        "empty_command",
+        "bar.widgets.volume `scroll_up` command",
+    );
+}
+
+#[test]
+fn duplicate_binding_names_both() {
+    let first = line!() + 4;
+    let config = Config::builder()
+        .bind(Modifiers::SUPER, Key::q, Action::Close)
+        .bind(Modifiers::SUPER, Key::a, Action::Close)
+        .bind(Modifiers::SUPER | Modifiers::SHIFT, Key::a, Action::Close)
+        .bind(Modifiers::SUPER | Modifiers::SHIFT, Key::A, Action::Quit)
+        .build();
+    let rendered = only(config);
+    assert!(
+        rendered
+            .starts_with("error[duplicate_binding]: binding 3 `SUPER+SHIFT+A` repeats binding 2"),
+        "{rendered}"
+    );
+    assert!(
+        rendered.contains(&format!("first bound at {}:{first}:", file!())),
+        "{rendered}"
+    );
+    assert!(
+        rendered.contains(&format!("--> {}:{}:", file!(), first + 1)),
+        "{rendered}"
+    );
+}
+
+#[test]
+fn duplicate_scratchpad() {
+    let config = Config::builder()
+        .scratchpad(Scratchpad::new("term", cmd(["foot"])).app_id("t1"))
+        .scratchpad(Scratchpad::new("term", cmd(["alacritty"])).app_id("t2"))
+        .build();
+    assert_eq!(config.rules.len(), 1, "no auto rule for the duplicate");
+    assert_only(config, "duplicate_scratchpad", "`term`");
+}
+
+#[test]
+fn undefined_scratchpad() {
+    let config = Config::builder()
+        .rule(
+            RuleBuilder::app_id("x")
+                .scratchpad("ghost")
+                .example_match("x"),
+        )
+        .build();
+    assert_only(
+        config,
+        "undefined_scratchpad",
+        "rule `app_id=x` names scratchpad `ghost`",
+    );
+
+    let mut config = Config::default();
+    config.bindings.push(Binding::new(
+        Modifiers::SUPER,
+        Key::grave,
+        Action::ToggleScratchpad(pad_name("ghost")),
+    ));
+    assert_only(config, "undefined_scratchpad", "binding 0 `SUPER+grave`");
+}
+
+#[test]
+fn unclaimed_scratchpad() {
+    let config = Config::builder()
+        .scratchpad(Scratchpad::new("term", cmd(["foot"])).key(Modifiers::SUPER, Key::grave))
+        .build();
+    assert_only(
+        config,
+        "unclaimed_scratchpad",
+        "scratchpad `term` can never get a window",
+    );
+
+    let claimed_by_user_rule = Config::builder()
+        .scratchpad(Scratchpad::new("term", cmd(["foot"])))
+        .rule(
+            RuleBuilder::app_id("foot")
+                .scratchpad("term")
+                .example_match("foot"),
+        )
+        .build();
+    claimed_by_user_rule.validate().unwrap();
+}
+
+#[test]
+fn workspace_out_of_range() {
+    let cases: Vec<(Config, &str)> = vec![
+        (
+            Config::builder().workspaces(3).label(4, "four").build(),
+            "workspace definition 0 names workspace 4, but only 3",
+        ),
+        (
+            Config::builder()
+                .rule(RuleBuilder::app_id("a").workspace(10).example_match("a"))
+                .build(),
+            "rule `app_id=a` names workspace 10, but only 9",
+        ),
+        (
+            Config::builder()
+                .bind(
+                    Modifiers::SUPER,
+                    Key::_0,
+                    Action::FocusWorkspace(WorkspaceRef::Number(ws(10))),
+                )
+                .build(),
+            "binding 0 `SUPER+0` names workspace 10",
+        ),
+        (
+            Config::builder()
+                .workspaces(2)
+                .bind(
+                    Modifiers::SUPER,
+                    Key::_3,
+                    Action::SendToWorkspace {
+                        target: WorkspaceRef::Number(ws(3)),
+                        follow: false,
+                    },
+                )
+                .build(),
+            "binding 0 `SUPER+3` names workspace 3, but only 2",
+        ),
+    ];
+    for (config, needle) in cases {
+        assert_only(config, "workspace_out_of_range", needle);
+    }
+}
+
+#[test]
+fn duplicate_workspace_def() {
+    let mut config = Config::builder().label(2, "a").icon(2, "b").build();
+    assert_eq!(
+        config.workspaces,
+        [WorkspaceDef {
+            number: ws(2),
+            label: Some("a".into()),
+            icon: Some("b".into()),
+        }]
+    );
+    config.validate().unwrap();
+    config = Config::default();
+    let def = WorkspaceDef {
+        number: ws(2),
+        label: None,
+        icon: None,
+    };
+    config.workspaces = vec![def.clone(), def];
+    assert_only(config, "duplicate_workspace_def", "workspace 2");
+}
+
+#[test]
+fn wm_ranges() {
+    let mut config = Config::default();
+    config.wm.animation.duration = Duration::from_millis(1000);
+    config.wm.scratchpad_timeout = Duration::from_secs(60);
+    config.clone().validate().unwrap();
+
+    config.wm.animation.duration = Duration::from_millis(1001);
+    assert_only(config.clone(), "animation_duration", "1001 ms");
+    config.wm.animation.duration = Duration::from_millis(150);
+
+    for bad in [Duration::ZERO, Duration::from_millis(60_001)] {
+        config.wm.scratchpad_timeout = bad;
+        assert_only(
+            config.clone(),
+            "scratchpad_timeout",
+            "between 1 and 60000 ms",
+        );
+    }
+}
+
+#[test]
+fn invalid_appearance() {
+    let mut config = Config::builder()
+        .border(-1.0, "#000000", "#000000", "#ff0000")
+        .build();
+    assert_only(config.clone(), "invalid_appearance", "`border.width`");
+    config.appearance.border.width = 0.0;
+    config.appearance.corner_radius = f64::NAN;
+    assert_only(
+        config,
+        "invalid_appearance",
+        "`corner_radius` must be finite",
+    );
+}
+
+#[test]
+fn valid_config_carries_the_border_width_into_wm() {
+    let valid = Config::builder()
+        .border(3.0, "#000000", "#000000", "#ff0000")
+        .build()
+        .validate()
+        .unwrap();
+    assert_eq!(valid.wm().border_width, 3.0);
+    let (wm, _, shell) = valid.into_parts();
+    assert_eq!(wm.border_width, shell.appearance.border.width);
+}
+
+#[test]
+fn bar_checks() {
+    let mut config = Config::default();
+    config.bar.height = 0;
+    assert_only(config.clone(), "bar_height", "at least 1 px");
+    config.bar.height = 20;
+    config.bar.font.clear();
+    assert_only(config.clone(), "empty_font_stack", "font stack");
+    config.bar.enabled = false;
+    config.validate().unwrap();
+}
+
+#[test]
+fn bar_style_checks() {
+    let mut config = Config::default();
+    config.bar.style.padding = f32::NAN;
+    assert_only(config, "bar_style", "`bar.style.padding` must be finite");
+
+    let mut config = Config::default();
+    config.bar.widgets.layout.style.decoration = Some(Decoration::Pill { radius: -2.0 });
+    assert_only(
+        config,
+        "bar_style",
+        "`bar.widgets.layout.style.decoration.radius` must be finite and >= 0, got -2",
+    );
+
+    let mut config = Config::default();
+    config.bar.widgets.title.max_chars = 0;
+    assert_only(
+        config,
+        "bar_style",
+        "`bar.widgets.title.max_chars` must be at least 1",
+    );
+
+    let mut config = Config::default();
+    config.bar.style.margin = f32::INFINITY;
+    config.bar.style.decoration = Decoration::Box { radius: -1.0 };
+    assert_eq!(errors(config).codes(), ["bar_style", "bar_style"]);
+}
+
+#[test]
+fn bar_widget_format_checks() {
+    let mut config = Config::default();
+    config.bar.widgets.battery.format = "{icon} {percent}% {watts}".into();
+    assert_only(
+        config,
+        "bar_widget",
+        "bar widget battery: `format` is \"{icon} {percent}% {watts}\"; expected unknown placeholder {watts}; placeholders are {icon} {percent} {time} {status}",
+    );
+
+    let mut config = Config::default();
+    config.bar.widgets.volume.format_muted = "{icon".into();
+    assert_only(
+        config,
+        "bar_widget",
+        "`format_muted` is \"{icon\"; expected unbalanced brace at byte 0",
+    );
+
+    let mut config = Config::default();
+    config.bar.widgets.network.format_wifi = "{{ssid}} }".into();
+    assert_only(config, "bar_widget", "unbalanced brace at byte 9");
+
+    let mut config = Config::default();
+    config.bar.widgets.mpris.format = "{Title}".into();
+    assert_only(config, "bar_widget", "malformed placeholder");
+
+    let mut config = Config::default();
+    config.bar.widgets.network.format_other = "{{name}} {name}".into();
+    config.bar.widgets.mpris.format = "{status} {player}: {artist} - {title}".into();
+    config.validate().unwrap();
+}
+
+#[test]
+fn bar_widget_clock_checks() {
+    let mut config = Config::default();
+    config.bar.widgets.clock.format = "%H:%M %K".into();
+    assert_only(config, "bar_widget", "bar widget clock: `format`");
+
+    let mut config = Config::default();
+    config.bar.widgets.clock.alt_format = Some("%".into());
+    assert_only(config, "bar_widget", "`alt_format`");
+
+    let mut config = Config::default();
+    config.bar.widgets.clock.timezone = Some("+99:00".into());
+    assert_only(config, "bar_widget", "`timezone`");
+
+    let mut config = Config::default();
+    config.bar.widgets.clock.timezone = Some(String::new());
+    assert_only(config, "bar_widget", "`timezone`");
+
+    let mut config = Config::default();
+    config.bar.widgets.clock.format = "%Y-%m-%d %T %Z".into();
+    config.bar.widgets.clock.alt_format = Some("%s".into());
+    config.bar.widgets.clock.timezone = Some("+05:30".into());
+    config.clone().validate().unwrap();
+    config.bar.widgets.clock.timezone = Some("Europe/Kyiv".into());
+    config.validate().unwrap();
+}
+
+#[test]
+fn bar_widget_number_checks() {
+    let mut config = Config::default();
+    config.bar.widgets.battery.warning = 5;
+    assert_only(
+        config,
+        "bar_widget",
+        "bar widget battery: `warning` is 5; expected at least `critical` (10)",
+    );
+
+    let mut config = Config::default();
+    config.bar.widgets.volume.step = 0;
+    assert_only(config, "bar_widget", "`step` is 0; expected at least 1");
+
+    let mut config = Config::default();
+    config.bar.widgets.volume.step = 10;
+    config.bar.widgets.volume.max = 5;
+    assert_only(
+        config,
+        "bar_widget",
+        "`max` is 5; expected at least `step` (10)",
+    );
+
+    let mut config = Config::default();
+    config.bar.widgets.mpris.max_chars = 0;
+    assert_only(config, "bar_widget", "bar widget mpris: `max_chars` is 0");
+
+    let clears: [(&str, Clear); 3] = [
+        ("battery", |c| c.bar.widgets.battery.icons.clear()),
+        ("volume", |c| c.bar.widgets.volume.icons.clear()),
+        ("network", |c| c.bar.widgets.network.icons.clear()),
+    ];
+    for (kind, clear) in clears {
+        let mut config = Config::default();
+        clear(&mut config);
+        assert_only(
+            config,
+            "bar_widget",
+            &format!("bar widget {kind}: `icons` is []; expected at least one icon"),
+        );
+    }
+
+    let mut config = Config::default();
+    config
+        .bar
+        .left
+        .push(WidgetConfig::script(cmd(["date"]), Some(0)));
+    assert_only(
+        config,
+        "bar_widget",
+        "bar widget left[2] (custom_script): `interval_ms` is 0",
+    );
+}
+
+#[test]
+fn bar_widget_ipc_text_names() {
+    let mut config = Config::default();
+    config.bar.left.push(WidgetConfig::ipc_text("Mode"));
+    assert_only(
+        config,
+        "bar_widget",
+        "bar widget left[2] (ipc_text): `name` is \"Mode\"; expected 1 to 64 of a-z, 0-9, `_` and `-`",
+    );
+
+    let mut config = Config::default();
+    config.bar.left.push(WidgetConfig::ipc_text(""));
+    assert_only(config, "bar_widget", "`name` is \"\"");
+
+    let mut config = Config::default();
+    config.bar.left.push(WidgetConfig::ipc_text("x".repeat(65)));
+    assert_only(config, "bar_widget", "expected 1 to 64");
+
+    let mut config = Config::default();
+    config.bar.left.push(WidgetConfig::ipc_text("mode"));
+    config.bar.right.push(WidgetConfig::ipc_text("mode"));
+    assert_only(
+        config,
+        "bar_widget",
+        "bar widget right[3] (ipc_text): `name` is \"mode\"; expected a name no other ipc_text widget of the bar uses",
+    );
+
+    let mut config = Config::default();
+    config.bar.left.push(WidgetConfig::ipc_text("mode"));
+    config.bar.right.push(WidgetConfig::ipc_text("vpn_2-a"));
+    config.validate().unwrap();
+}
+
+#[test]
+fn bar_widget_style_radii_are_checked() {
+    let mut config = Config::default();
+    config.bar.widgets.tray.style.decoration = Some(Decoration::Box { radius: -1.0 });
+    assert_only(
+        config,
+        "bar_style",
+        "`bar.widgets.tray.style.decoration.radius`",
+    );
+    let mut config = Config::default();
+    config.bar.center.push(WidgetConfig::IpcText {
+        name: "m".into(),
+        style: locus_config::WidgetStyle {
+            decoration: Some(Decoration::Pill { radius: f32::NAN }),
+            ..locus_config::WidgetStyle::default()
+        },
+        commands: ClickCommands::default(),
+    });
+    assert_only(
+        config,
+        "bar_style",
+        "`bar.center[1].style.decoration.radius`",
+    );
+}
+
+#[test]
+fn rule_errors_are_located_per_rule() {
+    let first = line!() + 3;
+    let config = Config::builder()
+        .scratchpad(Scratchpad::new("term", cmd(["foot"])).app_id("t"))
+        .rule(RuleBuilder::app_id("a").focus(true).example_match("a"))
+        .rule(RuleBuilder::app_id("a").focus(false))
+        .build();
+    let errors = errors(config);
+    assert_eq!(errors.codes(), ["duplicate_name", "no_positive_example"]);
+    for e in errors.errors() {
+        assert_eq!(e.location().unwrap().line(), first + 1, "{e}");
+    }
+}
+
+#[test]
+fn not_errors() {
+    Config::builder()
+        .rule(
+            RuleBuilder::app_id("a")
+                .output("HDMI-A-9")
+                .example_match("a"),
+        )
+        .keyboard(locus_config::KeyboardConfig {
+            layout: "no-such-layout".into(),
+            ..Default::default()
+        })
+        .build()
+        .validate()
+        .unwrap();
+}
+
+#[test]
+fn every_check_runs_in_order() {
+    let mut config = Config::builder()
+        .label(0, "zero")
+        .bind(Modifiers::SUPER, Key::a, Action::Close)
+        .bind(Modifiers::SUPER, Key::a, Action::Quit)
+        .rule(RuleBuilder::app_id("a").focus(true))
+        .corner_radius(-2.0)
+        .build();
+    config.wm.animation.duration = Duration::from_secs(2);
+    config.wm.workspaces = NonZeroU8::new(2).unwrap();
+    config.workspaces.push(WorkspaceDef {
+        number: ws(5),
+        label: None,
+        icon: None,
+    });
+    config.wm.scratchpads.push(pad_def("lost"));
+    config.bar.height = 0;
+    config.outputs.push(locus_config::OutputConfig::new(
+        locus_core::OutputName::new("DP-1").unwrap(),
+    ));
+    config.outputs[0].scale = Some(0.0);
+    config.input.mouse.accel_speed = 2.0;
+    assert_eq!(
+        errors(config).codes(),
+        [
+            "invalid_workspace_number",
+            "animation_duration",
+            "workspace_out_of_range",
+            "duplicate_binding",
+            "unclaimed_scratchpad",
+            "no_positive_example",
+            "invalid_appearance",
+            "bar_height",
+            "output",
+            "input",
+        ]
+    );
+}
+
+#[test]
+fn hand_edited_vectors_lose_locations_not_correctness() {
+    let mut config = Config::builder()
+        .bind(Modifiers::SUPER, Key::a, Action::Close)
+        .build();
+    config
+        .bindings
+        .push(Binding::new(Modifiers::SUPER, Key::a, Action::Quit));
+    let errors = errors(config);
+    assert_eq!(errors.codes(), ["duplicate_binding"]);
+    assert!(errors.errors()[0].location().is_none());
+}
+
+#[test]
+fn output_checks() {
+    let cases: Vec<(Output, &str)> = vec![
+        (
+            Output::new("eDP-1").scale(0.0),
+            "`scale` is 0; expected a number in 0.25..=8",
+        ),
+        (Output::new("eDP-1").scale(f64::NAN), "`scale` is NaN"),
+        (Output::new("eDP-1").scale(9.0), "`scale` is 9"),
+        (
+            Output::new("eDP-1").scale(1.31),
+            "`scale` is 1.31; expected a multiple of 1/120, such as 1.3083333333333333",
+        ),
+        (Output::new("eDP-1").mode(0, 1080), "`mode` is 0x1080"),
+        (
+            Output::new("eDP-1").mode_at(1920, 1080, 0),
+            "`mode.refresh_mhz` is 0",
+        ),
+    ];
+    for (output, needle) in cases {
+        assert_only(
+            Config::builder().output(output).build(),
+            "output",
+            &format!("output eDP-1: {needle}"),
+        );
+    }
+    Config::builder()
+        .output(Output::new("eDP-1").scale(1.5).mode_at(2880, 1800, 120_000))
+        .output(
+            Output::new("DP-1")
+                .scale(1.0 + 1.0 / 120.0)
+                .position(1920, 0),
+        )
+        .output(Output::new("HDMI-A-1").off())
+        .build()
+        .validate()
+        .unwrap();
+}
+
+#[test]
+fn output_names_and_positions_are_unique() {
+    let line = line!() + 4;
+    let errors = errors(
+        Config::builder()
+            .output(Output::new("DP-1").position(0, 0))
+            .output(Output::new("DP-1"))
+            .output(Output::new("DP-2").position(0, 0))
+            .build(),
+    );
+    assert_eq!(errors.codes(), ["output", "output"]);
+    let rendered = errors.to_string();
+    assert!(
+        rendered.contains("output DP-1: `name` is DP-1; expected each output configured once"),
+        "{rendered}"
+    );
+    assert!(
+        rendered
+            .contains("output DP-2: `position` is (0, 0); expected a position DP-1 does not have"),
+        "{rendered}"
+    );
+    assert_eq!(errors.errors()[0].location().unwrap().line(), line);
+    assert_eq!(errors.errors()[1].location().unwrap().line(), line + 1);
+}
+
+#[test]
+fn output_with_an_empty_name_points_at_the_call() {
+    let line = line!() + 1;
+    let errors = errors(Config::builder().output(Output::new("").scale(2.0)).build());
+    assert_eq!(errors.codes(), ["empty_output_name"]);
+    assert_eq!(errors.errors()[0].location().unwrap().line(), line);
+}
+
+#[test]
+fn hand_written_output_modes_are_checked() {
+    let mut config = Config::default();
+    let mut output = locus_config::OutputConfig::new(locus_core::OutputName::new("DP-3").unwrap());
+    output.mode = Some(ModeConfig {
+        width: 1920,
+        height: 0,
+        refresh_mhz: Some(0),
+    });
+    config.outputs.push(output);
+    let errors = errors(config);
+    assert_eq!(errors.codes(), ["output", "output"]);
+    assert!(errors.errors().iter().all(|e| e.location().is_none()));
+}
+
+#[test]
+fn input_accel_speed_is_checked() {
+    let mut config = Config::default();
+    config.input.touchpad.accel_speed = 1.5;
+    config.input.mouse.accel_speed = f64::INFINITY;
+    let errors = errors(config);
+    assert_eq!(errors.codes(), ["input", "input"]);
+    let rendered = errors.to_string();
+    assert!(
+        rendered.contains(
+            "error[input]: input: `touchpad.accel_speed` is 1.5; expected a number in -1..=1"
+        ),
+        "{rendered}"
+    );
+    assert!(
+        rendered.contains("`mouse.accel_speed` is inf"),
+        "{rendered}"
+    );
+    let mut config = Config::default();
+    config.input.touchpad.accel_speed = -1.0;
+    config.input.mouse.accel_speed = 1.0;
+    config.validate().unwrap();
+}

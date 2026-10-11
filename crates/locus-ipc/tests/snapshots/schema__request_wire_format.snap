@@ -1,0 +1,14 @@
+---
+source: crates/locus-ipc/tests/schema.rs
+expression: "lines(Some(7), all_requests())"
+---
+{"v":1,"id":7,"type":"version"}
+{"v":1,"id":7,"type":"state"}
+{"v":1,"id":7,"type":"workspaces"}
+{"v":1,"id":7,"type":"windows"}
+{"v":1,"id":7,"type":"action","action":{"type":"focus_next"}}
+{"v":1,"id":7,"type":"subscribe","topics":["track","focus"]}
+{"v":1,"id":7,"type":"unsubscribe","topics":["all"]}
+{"v":1,"id":7,"type":"set_bar_text","name":"mode","text":"resize"}
+{"v":1,"id":7,"type":"bar_texts"}
+{"v":1,"id":7,"type":"frame_stats","reset":true}

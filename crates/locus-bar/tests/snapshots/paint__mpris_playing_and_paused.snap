@@ -1,0 +1,6 @@
+---
+source: crates/locus-bar/tests/paint.rs
+expression: "rows(alone(WidgetConfig::Mpris), &[system(), paused], 1)"
+extension: png
+snapshot_kind: binary
+---

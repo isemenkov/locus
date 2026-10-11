@@ -1,0 +1,46 @@
+[graph]
+all-features = true
+# Locus runs on Linux only; other targets pull tokio through winit's wasm deps.
+targets = ["x86_64-unknown-linux-gnu", "aarch64-unknown-linux-gnu"]
+
+[advisories]
+version = 2
+yanked = "deny"
+ignore = [
+  { id = "RUSTSEC-2026-0196", reason = "cgmath is unmaintained; only reachable through smithay 0.7.0, which has no release without it" },
+  { id = "RUSTSEC-2026-0192", reason = "ttf-parser is unmaintained; only reachable through fontdb 0.23 (cosmic-text 0.19, locus-bar), which has no release without it" },
+]
+
+[licenses]
+version = 2
+allow = [
+  "MIT",
+  "Apache-2.0",
+  "Apache-2.0 WITH LLVM-exception",
+  "BSD-2-Clause",
+  "BSD-3-Clause",
+  "ISC",
+  "Zlib",
+  "Unicode-3.0",
+]
+confidence-threshold = 0.93
+unused-allowed-license = "allow"
+
+[[licenses.exceptions]]
+crate = "option-ext"
+allow = ["MPL-2.0"]
+# Unmodified file-level copyleft, reached only through freedesktop-icons → dirs (locus-bar tray icons).
+
+[licenses.private]
+ignore = true
+
+[bans]
+multiple-versions = "warn"
+wildcards = "deny"
+allow-wildcard-paths = true
+highlight = "all"
+deny = [{ crate = "tokio", reason = "calloop only; see ARCHITECTURE.md §9, §12" }]
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"

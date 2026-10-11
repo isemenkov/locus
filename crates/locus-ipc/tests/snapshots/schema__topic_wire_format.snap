@@ -1,0 +1,16 @@
+---
+source: crates/locus-ipc/tests/schema.rs
+expression: "Topic::ALL"
+---
+[
+  "workspace",
+  "layout",
+  "focus",
+  "title",
+  "track",
+  "scratchpad",
+  "urgent",
+  "outputs",
+  "bar_text",
+  "all"
+]

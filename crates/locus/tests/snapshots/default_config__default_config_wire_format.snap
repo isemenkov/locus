@@ -1,0 +1,699 @@
+---
+source: crates/locus/tests/default_config.rs
+expression: config
+---
+{
+  "wm": {
+    "workspaces": 9,
+    "default_layout": "scroll",
+    "default_width": {
+      "proportion": 1.0
+    },
+    "focus_new": true,
+    "style": {
+      "inner_gap": 8.0,
+      "outer_gap": 8.0
+    },
+    "animation": {
+      "enabled": true,
+      "duration_ms": 150,
+      "curve": "ease_out_cubic"
+    },
+    "scratchpads": [
+      {
+        "name": "term",
+        "command": [
+          "ghostty",
+          "--gtk-single-instance=false",
+          "--class=locus.scratch-term"
+        ],
+        "output": null
+      }
+    ],
+    "scratchpad_timeout_ms": 10000
+  },
+  "rules": [
+    {
+      "name": "scratchpad:term",
+      "when": {
+        "app_id": {
+          "exact": "locus.scratch-term"
+        }
+      },
+      "then": {
+        "workspace": null,
+        "output": null,
+        "layout": null,
+        "width": null,
+        "scratchpad": "term",
+        "as_dialog": null,
+        "focus": null
+      },
+      "examples": [
+        {
+          "props": {
+            "app_id": "locus.scratch-term",
+            "title": null,
+            "role": "toplevel",
+            "parent": null,
+            "min_size": null,
+            "max_size": null
+          },
+          "should_match": true
+        }
+      ]
+    }
+  ],
+  "bindings": [
+    {
+      "mods": "SUPER",
+      "key": 65293,
+      "action": {
+        "type": "spawn",
+        "args": [
+          "ghostty",
+          "--gtk-single-instance=false"
+        ]
+      }
+    },
+    {
+      "mods": "SUPER",
+      "key": 113,
+      "action": {
+        "type": "close"
+      }
+    },
+    {
+      "mods": "SUPER | SHIFT",
+      "key": 101,
+      "action": {
+        "type": "quit"
+      }
+    },
+    {
+      "mods": "SUPER",
+      "key": 104,
+      "action": {
+        "type": "focus_prev"
+      }
+    },
+    {
+      "mods": "SUPER",
+      "key": 108,
+      "action": {
+        "type": "focus_next"
+      }
+    },
+    {
+      "mods": "SUPER | SHIFT",
+      "key": 104,
+      "action": {
+        "type": "move_column",
+        "args": "left"
+      }
+    },
+    {
+      "mods": "SUPER | SHIFT",
+      "key": 108,
+      "action": {
+        "type": "move_column",
+        "args": "right"
+      }
+    },
+    {
+      "mods": "SUPER",
+      "key": 45,
+      "action": {
+        "type": "resize_column",
+        "args": {
+          "proportion": -0.1
+        }
+      }
+    },
+    {
+      "mods": "SUPER",
+      "key": 61,
+      "action": {
+        "type": "resize_column",
+        "args": {
+          "proportion": 0.1
+        }
+      }
+    },
+    {
+      "mods": "SUPER",
+      "key": 102,
+      "action": {
+        "type": "set_column_width",
+        "args": {
+          "proportion": 1.0
+        }
+      }
+    },
+    {
+      "mods": "SUPER",
+      "key": 32,
+      "action": {
+        "type": "cycle_layout"
+      }
+    },
+    {
+      "mods": "SUPER",
+      "key": 119,
+      "action": {
+        "type": "set_layout",
+        "args": "scroll"
+      }
+    },
+    {
+      "mods": "SUPER",
+      "key": 115,
+      "action": {
+        "type": "set_layout",
+        "args": "stack"
+      }
+    },
+    {
+      "mods": "SUPER",
+      "key": 103,
+      "action": {
+        "type": "set_layout",
+        "args": "grid"
+      }
+    },
+    {
+      "mods": "SUPER",
+      "key": 106,
+      "action": {
+        "type": "focus_workspace",
+        "args": "next"
+      }
+    },
+    {
+      "mods": "SUPER",
+      "key": 107,
+      "action": {
+        "type": "focus_workspace",
+        "args": "prev"
+      }
+    },
+    {
+      "mods": "SUPER | SHIFT",
+      "key": 106,
+      "action": {
+        "type": "send_to_workspace",
+        "args": {
+          "target": "next",
+          "follow": true
+        }
+      }
+    },
+    {
+      "mods": "SUPER | SHIFT",
+      "key": 107,
+      "action": {
+        "type": "send_to_workspace",
+        "args": {
+          "target": "prev",
+          "follow": true
+        }
+      }
+    },
+    {
+      "mods": "SUPER",
+      "key": 46,
+      "action": {
+        "type": "focus_output",
+        "args": "next"
+      }
+    },
+    {
+      "mods": "SUPER",
+      "key": 44,
+      "action": {
+        "type": "focus_output",
+        "args": "prev"
+      }
+    },
+    {
+      "mods": "SUPER | SHIFT",
+      "key": 46,
+      "action": {
+        "type": "send_to_output",
+        "args": {
+          "target": "next",
+          "follow": true
+        }
+      }
+    },
+    {
+      "mods": "SUPER | SHIFT",
+      "key": 44,
+      "action": {
+        "type": "send_to_output",
+        "args": {
+          "target": "prev",
+          "follow": true
+        }
+      }
+    },
+    {
+      "mods": "SUPER",
+      "key": 49,
+      "action": {
+        "type": "focus_workspace",
+        "args": {
+          "number": 1
+        }
+      }
+    },
+    {
+      "mods": "SUPER | SHIFT",
+      "key": 49,
+      "action": {
+        "type": "send_to_workspace",
+        "args": {
+          "target": {
+            "number": 1
+          },
+          "follow": false
+        }
+      }
+    },
+    {
+      "mods": "SUPER",
+      "key": 50,
+      "action": {
+        "type": "focus_workspace",
+        "args": {
+          "number": 2
+        }
+      }
+    },
+    {
+      "mods": "SUPER | SHIFT",
+      "key": 50,
+      "action": {
+        "type": "send_to_workspace",
+        "args": {
+          "target": {
+            "number": 2
+          },
+          "follow": false
+        }
+      }
+    },
+    {
+      "mods": "SUPER",
+      "key": 51,
+      "action": {
+        "type": "focus_workspace",
+        "args": {
+          "number": 3
+        }
+      }
+    },
+    {
+      "mods": "SUPER | SHIFT",
+      "key": 51,
+      "action": {
+        "type": "send_to_workspace",
+        "args": {
+          "target": {
+            "number": 3
+          },
+          "follow": false
+        }
+      }
+    },
+    {
+      "mods": "SUPER",
+      "key": 52,
+      "action": {
+        "type": "focus_workspace",
+        "args": {
+          "number": 4
+        }
+      }
+    },
+    {
+      "mods": "SUPER | SHIFT",
+      "key": 52,
+      "action": {
+        "type": "send_to_workspace",
+        "args": {
+          "target": {
+            "number": 4
+          },
+          "follow": false
+        }
+      }
+    },
+    {
+      "mods": "SUPER",
+      "key": 53,
+      "action": {
+        "type": "focus_workspace",
+        "args": {
+          "number": 5
+        }
+      }
+    },
+    {
+      "mods": "SUPER | SHIFT",
+      "key": 53,
+      "action": {
+        "type": "send_to_workspace",
+        "args": {
+          "target": {
+            "number": 5
+          },
+          "follow": false
+        }
+      }
+    },
+    {
+      "mods": "SUPER",
+      "key": 54,
+      "action": {
+        "type": "focus_workspace",
+        "args": {
+          "number": 6
+        }
+      }
+    },
+    {
+      "mods": "SUPER | SHIFT",
+      "key": 54,
+      "action": {
+        "type": "send_to_workspace",
+        "args": {
+          "target": {
+            "number": 6
+          },
+          "follow": false
+        }
+      }
+    },
+    {
+      "mods": "SUPER",
+      "key": 55,
+      "action": {
+        "type": "focus_workspace",
+        "args": {
+          "number": 7
+        }
+      }
+    },
+    {
+      "mods": "SUPER | SHIFT",
+      "key": 55,
+      "action": {
+        "type": "send_to_workspace",
+        "args": {
+          "target": {
+            "number": 7
+          },
+          "follow": false
+        }
+      }
+    },
+    {
+      "mods": "SUPER",
+      "key": 56,
+      "action": {
+        "type": "focus_workspace",
+        "args": {
+          "number": 8
+        }
+      }
+    },
+    {
+      "mods": "SUPER | SHIFT",
+      "key": 56,
+      "action": {
+        "type": "send_to_workspace",
+        "args": {
+          "target": {
+            "number": 8
+          },
+          "follow": false
+        }
+      }
+    },
+    {
+      "mods": "SUPER",
+      "key": 57,
+      "action": {
+        "type": "focus_workspace",
+        "args": {
+          "number": 9
+        }
+      }
+    },
+    {
+      "mods": "SUPER | SHIFT",
+      "key": 57,
+      "action": {
+        "type": "send_to_workspace",
+        "args": {
+          "target": {
+            "number": 9
+          },
+          "follow": false
+        }
+      }
+    },
+    {
+      "mods": "SUPER",
+      "key": 96,
+      "action": {
+        "type": "toggle_scratchpad",
+        "args": "term"
+      }
+    }
+  ],
+  "workspaces": [],
+  "appearance": {
+    "border": {
+      "width": 2.0,
+      "active": "#7aa2f7",
+      "inactive": "#3b4261",
+      "urgent": "#f7768e"
+    },
+    "corner_radius": 8.0,
+    "background": "#1a1b26",
+    "scrim": "#00000066"
+  },
+  "keyboard": {
+    "layout": "",
+    "variant": "",
+    "options": "",
+    "model": "",
+    "repeat_rate": 25,
+    "repeat_delay_ms": 600
+  },
+  "autostart": [],
+  "bar": {
+    "enabled": true,
+    "position": "top",
+    "height": 28,
+    "font": [
+      "monospace"
+    ],
+    "left": [
+      "workspaces",
+      "title"
+    ],
+    "center": [
+      "clock"
+    ],
+    "right": [
+      "tray",
+      "volume",
+      "battery"
+    ],
+    "style": {
+      "background": "#1a1b26",
+      "foreground": "#c0caf5",
+      "dim": "#565f89",
+      "accent": null,
+      "urgent": null,
+      "padding": 6.0,
+      "spacing": 4.0,
+      "margin": 4.0,
+      "decoration": "none"
+    },
+    "widgets": {
+      "workspaces": {
+        "minimap": true,
+        "scratchpads": true,
+        "show_empty": true,
+        "style": {
+          "font": null,
+          "foreground": null,
+          "background": null,
+          "decoration": null
+        }
+      },
+      "layout": {
+        "style": {
+          "font": null,
+          "foreground": null,
+          "background": null,
+          "decoration": null
+        }
+      },
+      "title": {
+        "max_chars": 80,
+        "style": {
+          "font": null,
+          "foreground": null,
+          "background": null,
+          "decoration": null
+        }
+      },
+      "clock": {
+        "format": "%a %d %b  %H:%M",
+        "alt_format": null,
+        "timezone": null,
+        "commands": {
+          "left": null,
+          "middle": null,
+          "right": null,
+          "scroll_up": null,
+          "scroll_down": null
+        },
+        "style": {
+          "font": null,
+          "foreground": null,
+          "background": null,
+          "decoration": null
+        }
+      },
+      "battery": {
+        "device": null,
+        "format": "{icon} {percent}%",
+        "format_charging": "{icon} {percent}% +",
+        "format_full": "{icon} full",
+        "icons": [
+          "BAT"
+        ],
+        "warning": 20,
+        "critical": 10,
+        "commands": {
+          "left": null,
+          "middle": null,
+          "right": null,
+          "scroll_up": null,
+          "scroll_down": null
+        },
+        "style": {
+          "font": null,
+          "foreground": null,
+          "background": null,
+          "decoration": null
+        }
+      },
+      "volume": {
+        "format": "{icon} {percent}%",
+        "format_muted": "MUTE",
+        "icons": [
+          "VOL"
+        ],
+        "step": 5,
+        "max": 100,
+        "commands": {
+          "left": null,
+          "middle": null,
+          "right": null,
+          "scroll_up": null,
+          "scroll_down": null
+        },
+        "style": {
+          "font": null,
+          "foreground": null,
+          "background": null,
+          "decoration": null
+        }
+      },
+      "network": {
+        "format_wifi": "{icon} {ssid}",
+        "format_ethernet": "ETH",
+        "format_other": "{name}",
+        "format_disconnected": "OFF",
+        "icons": [
+          "WIFI"
+        ],
+        "commands": {
+          "left": null,
+          "middle": null,
+          "right": null,
+          "scroll_up": null,
+          "scroll_down": null
+        },
+        "style": {
+          "font": null,
+          "foreground": null,
+          "background": null,
+          "decoration": null
+        }
+      },
+      "tray": {
+        "icon_theme": "hicolor",
+        "show_passive": false,
+        "commands": {
+          "left": null,
+          "middle": null,
+          "right": null,
+          "scroll_up": null,
+          "scroll_down": null
+        },
+        "style": {
+          "font": null,
+          "foreground": null,
+          "background": null,
+          "decoration": null
+        }
+      },
+      "mpris": {
+        "format": "{status} {artist} - {title}",
+        "max_chars": 60,
+        "ignore": [],
+        "commands": {
+          "left": null,
+          "middle": null,
+          "right": null,
+          "scroll_up": null,
+          "scroll_down": null
+        },
+        "style": {
+          "font": null,
+          "foreground": null,
+          "background": null,
+          "decoration": null
+        }
+      }
+    }
+  },
+  "outputs": [],
+  "input": {
+    "touchpad": {
+      "tap": true,
+      "natural_scroll": true,
+      "disable_while_typing": true,
+      "accel_speed": 0.0,
+      "accel_profile": "adaptive",
+      "middle_emulation": false,
+      "click_method": "click_finger"
+    },
+    "mouse": {
+      "natural_scroll": false,
+      "accel_speed": 0.0,
+      "accel_profile": "adaptive"
+    }
+  },
+  "xwayland": {
+    "enabled": true
+  }
+}

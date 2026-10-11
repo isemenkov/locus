@@ -1,0 +1,11 @@
+[package]
+name = "my-locus"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+locus = { git = "https://github.com/isemenkov/locus", tag = "v0.1.0" }
+
+# Keeps this crate out of any workspace it is copied into.
+[workspace]

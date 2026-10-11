@@ -1,0 +1,6 @@
+---
+source: crates/locus-bar/tests/paint.rs
+expression: "decorated(Decoration::Box { radius: 4.0 })"
+extension: png
+snapshot_kind: binary
+---

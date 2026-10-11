@@ -1,0 +1,81 @@
+---
+source: crates/locus-core/tests/action_wire.rs
+expression: changes
+---
+[
+  {
+    "type": "workspace_focused",
+    "workspace": {
+      "output": 1,
+      "number": 2
+    }
+  },
+  {
+    "type": "layout_changed",
+    "workspace": {
+      "output": 1,
+      "number": 1
+    },
+    "layout": "stack"
+  },
+  {
+    "type": "focus_changed",
+    "window": 7
+  },
+  {
+    "type": "title_changed",
+    "window": 7,
+    "title": "htop"
+  },
+  {
+    "type": "track_changed",
+    "workspace": {
+      "output": 1,
+      "number": 1
+    },
+    "track": {
+      "columns": [
+        {
+          "window": 1,
+          "width": 960.0
+        },
+        {
+          "window": 2,
+          "width": 1920.0
+        }
+      ],
+      "scroll": 480.0,
+      "viewport_width": 1920.0,
+      "focused": 2
+    }
+  },
+  {
+    "type": "scratchpad_changed",
+    "name": "term",
+    "status": "pending"
+  },
+  {
+    "type": "urgent",
+    "window": 3
+  },
+  {
+    "type": "outputs_changed",
+    "outputs": [
+      {
+        "id": 1,
+        "name": "DP-1",
+        "focused": true,
+        "area": {
+          "origin": [
+            0.0,
+            32.0
+          ],
+          "size": [
+            1920.0,
+            1048.0
+          ]
+        }
+      }
+    ]
+  }
+]

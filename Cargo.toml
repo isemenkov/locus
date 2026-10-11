@@ -1,0 +1,70 @@
+[workspace]
+resolver = "3"
+members = ["crates/*", "xtask"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.99"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/isemenkov/locus"
+publish = false
+
+[workspace.dependencies]
+locus-core = { path = "crates/locus-core" }
+locus-layout = { path = "crates/locus-layout" }
+locus-rules = { path = "crates/locus-rules" }
+locus-anim = { path = "crates/locus-anim" }
+locus-wm = { path = "crates/locus-wm" }
+locus-config = { path = "crates/locus-config" }
+locus-ipc = { path = "crates/locus-ipc" }
+locus-render = { path = "crates/locus-render" }
+locus-compositor = { path = "crates/locus-compositor", default-features = false }
+anyhow = "1.0.104"
+cargo_metadata = "0.23.1"
+euclid = { version = "0.22.14", default-features = false, features = ["std", "serde"] }
+serde = { version = "1.0.229", features = ["derive"] }
+thiserror = "2.0.21"
+serde_json = "1.0.151"
+insta = { version = "1.49.0", features = ["json"] }
+proptest = { version = "1.11.0", default-features = false, features = ["std"] }
+regex = { version = "1.13.1", default-features = false, features = ["std", "perf", "unicode"] }
+globset = { version = "0.4.20", default-features = false }
+xkeysym = { version = "0.2.1", features = ["serde"] }
+bitflags = { version = "2.13.2", features = ["serde"] }
+smithay = { version = "=0.7.0", default-features = false }
+tracing = "0.1.44"
+tracing-subscriber = { version = "0.3.23", default-features = false, features = ["std", "fmt", "ansi", "env-filter"] }
+wayland-client = "0.31.15"
+wayland-protocols = { version = "0.32.13", default-features = false, features = ["client"] }
+wayland-protocols-wlr = { version = "0.3.12", default-features = false, features = ["client"] }
+wayland-protocols-misc = { version = "0.3.12", default-features = false, features = ["client"] }
+tempfile = "3.27.0"
+tiny-skia = { version = "=0.12.0", default-features = false, features = ["std", "simd", "png-format"] }
+cosmic-text = { version = "=0.19.0", default-features = false, features = ["std", "swash", "fontconfig"] }
+smithay-client-toolkit = { version = "0.21.1", default-features = false, features = ["calloop"] }
+calloop = "0.14.5"
+jiff = { version = "0.2.38", default-features = false, features = ["std"] }
+pipewire = "0.10.1"
+zbus = { version = "5.19.0", default-features = false, features = ["async-io"] }
+async-channel = "2.5.0"
+async-executor = "1.14.0"
+async-io = "2.6.0"
+futures-lite = "2.6.1"
+freedesktop-icons = "0.4.0"
+resvg = { version = "0.48.1", default-features = false }
+xcursor = "0.3.11"
+libdisplay-info = "0.3.0"
+rustix = { version = "1.1.5", default-features = false, features = ["std", "net"] }
+divan = { version = "0.1.21", default-features = false }
+clap = { version = "4.5.58", default-features = false, features = ["derive", "std", "help", "usage", "error-context"] }
+
+[workspace.lints.rust]
+unsafe_code = "deny"
+missing_debug_implementations = "warn"
+unreachable_pub = "warn"
+
+[workspace.lints.clippy]
+pedantic = { level = "warn", priority = -1 }
+unwrap_used = "deny"
+expect_used = "warn"

@@ -1,0 +1,8 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc d65412a73da1e2b7cc0944cb52a2a929fddfd8b5707408f9e6bb34fd05c1f6ba # shrinks to case = Case { columns: [Column { window: WindowId(1), width: Proportion(Proportion(1.0)) }, Column { window: WindowId(2), width: Proportion(Proportion(1.0)) }, Column { window: WindowId(3), width: Proportion(Proportion(1.0)) }], focus: Some(WindowId(1)), scroll: ScrollOffset(0.0), style: LayoutStyle { inner_gap: 0.0, outer_gap: 40.52957971655812 }, area: Rect(2487.820771424511x1.0 at (0.0, 0.0)) }
+cc c3c8a952783a037a4e0de52befa07f3e78e7fab5dc3c5e5238fa6e28cad3d59d # shrinks to case = Case { columns: [Column { window: WindowId(1), width: Proportion(Proportion(1.0)) }], focus: Some(WindowId(1)), scroll: ScrollOffset(0.0), style: LayoutStyle { inner_gap: 0.0, outer_gap: 12.039590644606488 }, area: Rect(2860.055319623133x1.0 at (0.0, 0.0)) }

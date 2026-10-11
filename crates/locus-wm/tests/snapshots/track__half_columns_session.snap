@@ -1,0 +1,79 @@
+---
+source: crates/locus-wm/tests/track.rs
+expression: "format!(\"{}\\n{}\", s.log(), s.render())"
+---
+> output_added 1 "test" 1920x1080 at 0,0
+  broadcast {"type":"outputs_changed","outputs":[{"id":1,"name":"test","focused":true,"area":{"origin":[0.0,0.0],"size":[1920.0,1080.0]}}]}
+  broadcast {"type":"workspace_focused","workspace":{"output":1,"number":1}}
+  redraw output 1
+> map #1 foot
+  configure #1 1920x1080 visible
+  keyboard_focus #1
+  broadcast {"type":"track_changed","workspace":{"output":1,"number":1},"track":{"columns":[{"window":1,"width":1920.0}],"scroll":0.0,"viewport_width":1920.0,"focused":1}}
+  broadcast {"type":"focus_changed","window":1}
+  redraw output 1
+> action {"type":"set_column_width","args":{"proportion":0.5}}
+  configure #1 960x1080 visible
+  animate #1 1920x1080@0,0 -> 960x1080@0,0
+  broadcast {"type":"track_changed","workspace":{"output":1,"number":1},"track":{"columns":[{"window":1,"width":960.0}],"scroll":0.0,"viewport_width":1920.0,"focused":1}}
+  redraw output 1
+> map #2 firefox
+  configure #1 960x1080 hidden
+  configure #2 1920x1080 visible
+  keyboard_focus #2
+  animate #1 960x1080@0,0 -> 960x1080@-960,0
+  broadcast {"type":"track_changed","workspace":{"output":1,"number":1},"track":{"columns":[{"window":1,"width":960.0},{"window":2,"width":1920.0}],"scroll":960.0,"viewport_width":1920.0,"focused":2}}
+  broadcast {"type":"focus_changed","window":2}
+  redraw output 1
+> map #3 mpv
+  configure #2 1920x1080 hidden
+  configure #3 1920x1080 visible
+  keyboard_focus #3
+  animate #1 960x1080@-960,0 -> 960x1080@-2880,0
+  animate #2 1920x1080@0,0 -> 1920x1080@-1920,0
+  broadcast {"type":"track_changed","workspace":{"output":1,"number":1},"track":{"columns":[{"window":1,"width":960.0},{"window":2,"width":1920.0},{"window":3,"width":1920.0}],"scroll":2880.0,"viewport_width":1920.0,"focused":3}}
+  broadcast {"type":"focus_changed","window":3}
+  redraw output 1
+> action {"type":"focus_prev"}
+  configure #2 1920x1080 visible
+  configure #3 1920x1080 hidden
+  keyboard_focus #2
+  animate #1 960x1080@-2880,0 -> 960x1080@-960,0
+  animate #2 1920x1080@-1920,0 -> 1920x1080@0,0
+  animate #3 1920x1080@0,0 -> 1920x1080@1920,0
+  broadcast {"type":"track_changed","workspace":{"output":1,"number":1},"track":{"columns":[{"window":1,"width":960.0},{"window":2,"width":1920.0},{"window":3,"width":1920.0}],"scroll":960.0,"viewport_width":1920.0,"focused":2}}
+  broadcast {"type":"focus_changed","window":2}
+  redraw output 1
+> action {"type":"focus_prev"}
+  configure #1 960x1080 visible
+  keyboard_focus #1
+  animate #1 960x1080@-960,0 -> 960x1080@0,0
+  animate #2 1920x1080@0,0 -> 1920x1080@960,0
+  animate #3 1920x1080@1920,0 -> 1920x1080@2880,0
+  broadcast {"type":"track_changed","workspace":{"output":1,"number":1},"track":{"columns":[{"window":1,"width":960.0},{"window":2,"width":1920.0},{"window":3,"width":1920.0}],"scroll":0.0,"viewport_width":1920.0,"focused":1}}
+  broadcast {"type":"focus_changed","window":1}
+  redraw output 1
+> action {"type":"move_column","args":"right"}
+  animate #2 1920x1080@960,0 -> 1920x1080@-960,0
+  animate #1 960x1080@0,0 -> 960x1080@960,0
+  animate #3 1920x1080@2880,0 -> 1920x1080@1920,0
+  broadcast {"type":"track_changed","workspace":{"output":1,"number":1},"track":{"columns":[{"window":2,"width":1920.0},{"window":1,"width":960.0},{"window":3,"width":1920.0}],"scroll":960.0,"viewport_width":1920.0,"focused":1}}
+  redraw output 1
+> action {"type":"resize_column","args":{"pixels":-200}}
+  configure #1 760x1080 visible
+  configure #3 1920x1080 visible
+  animate #1 960x1080@960,0 -> 760x1080@960,0
+  animate #3 1920x1080@1920,0 -> 1920x1080@1720,0
+  broadcast {"type":"track_changed","workspace":{"output":1,"number":1},"track":{"columns":[{"window":2,"width":1920.0},{"window":1,"width":760.0},{"window":3,"width":1920.0}],"scroll":960.0,"viewport_width":1920.0,"focused":1}}
+  redraw output 1
+> unmap #1
+  configure #2 1920x1080 hidden
+  keyboard_focus #3
+  animate #2 1920x1080@-960,0 -> 1920x1080@-1920,0
+  animate #3 1920x1080@1720,0 -> 1920x1080@0,0
+  broadcast {"type":"track_changed","workspace":{"output":1,"number":1},"track":{"columns":[{"window":2,"width":1920.0},{"window":3,"width":1920.0}],"scroll":1920.0,"viewport_width":1920.0,"focused":3}}
+  broadcast {"type":"focus_changed","window":3}
+  redraw output 1
+
+output 1 "test" 1920x1080 at 0,0 *
+* ws1 scroll scroll=1920 [firefox#2] [mpv#3]*

@@ -1,0 +1,181 @@
+---
+source: crates/locus-wm/tests/replay.rs
+expression: "serde_json::json!({\n    \"events\": replay.events, \"checkpoints\": replay.checkpoints, \"effects\":\n    replay.effects, \"state\": replay.state.snapshot(),\n})"
+---
+{
+  "checkpoints": 2,
+  "effects": {
+    "broadcast": 38,
+    "configure": 80,
+    "redraw": 26,
+    "set_keyboard_focus": 5,
+    "start_animation": 103
+  },
+  "events": 151,
+  "state": {
+    "focused_output": 1,
+    "focused_window": 5,
+    "outputs": [
+      {
+        "active_workspace": 1,
+        "area": {
+          "origin": [
+            0.0,
+            0.0
+          ],
+          "size": [
+            1920.0,
+            1080.0
+          ]
+        },
+        "focused": true,
+        "id": 1,
+        "name": "HDMI-A-1"
+      }
+    ],
+    "overlays": [],
+    "scratchpads": [],
+    "workspaces": [
+      {
+        "active": true,
+        "columns": [
+          {
+            "app_id": "w0",
+            "title": null,
+            "width": {
+              "proportion": 1.0
+            },
+            "window": 1
+          },
+          {
+            "app_id": "w1",
+            "title": null,
+            "width": {
+              "proportion": 1.0
+            },
+            "window": 2
+          },
+          {
+            "app_id": "w2",
+            "title": null,
+            "width": {
+              "proportion": 1.0
+            },
+            "window": 3
+          },
+          {
+            "app_id": "w3",
+            "title": null,
+            "width": {
+              "proportion": 1.0
+            },
+            "window": 4
+          },
+          {
+            "app_id": "w4",
+            "title": null,
+            "width": {
+              "proportion": 1.0
+            },
+            "window": 5
+          }
+        ],
+        "focus": 5,
+        "layout": "grid",
+        "number": 1,
+        "output": 1,
+        "scroll": 7632.0,
+        "track": null,
+        "urgent": false
+      },
+      {
+        "active": false,
+        "columns": [],
+        "focus": null,
+        "layout": "scroll",
+        "number": 2,
+        "output": 1,
+        "scroll": 0.0,
+        "track": null,
+        "urgent": false
+      },
+      {
+        "active": false,
+        "columns": [],
+        "focus": null,
+        "layout": "scroll",
+        "number": 3,
+        "output": 1,
+        "scroll": 0.0,
+        "track": null,
+        "urgent": false
+      },
+      {
+        "active": false,
+        "columns": [],
+        "focus": null,
+        "layout": "scroll",
+        "number": 4,
+        "output": 1,
+        "scroll": 0.0,
+        "track": null,
+        "urgent": false
+      },
+      {
+        "active": false,
+        "columns": [],
+        "focus": null,
+        "layout": "scroll",
+        "number": 5,
+        "output": 1,
+        "scroll": 0.0,
+        "track": null,
+        "urgent": false
+      },
+      {
+        "active": false,
+        "columns": [],
+        "focus": null,
+        "layout": "scroll",
+        "number": 6,
+        "output": 1,
+        "scroll": 0.0,
+        "track": null,
+        "urgent": false
+      },
+      {
+        "active": false,
+        "columns": [],
+        "focus": null,
+        "layout": "scroll",
+        "number": 7,
+        "output": 1,
+        "scroll": 0.0,
+        "track": null,
+        "urgent": false
+      },
+      {
+        "active": false,
+        "columns": [],
+        "focus": null,
+        "layout": "scroll",
+        "number": 8,
+        "output": 1,
+        "scroll": 0.0,
+        "track": null,
+        "urgent": false
+      },
+      {
+        "active": false,
+        "columns": [],
+        "focus": null,
+        "layout": "scroll",
+        "number": 9,
+        "output": 1,
+        "scroll": 0.0,
+        "track": null,
+        "urgent": false
+      }
+    ]
+  }
+}

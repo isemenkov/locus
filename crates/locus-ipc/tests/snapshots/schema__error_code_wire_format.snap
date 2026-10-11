@@ -1,0 +1,14 @@
+---
+source: crates/locus-ipc/tests/schema.rs
+expression: "ErrorCode::ALL"
+---
+[
+  "invalid_json",
+  "invalid_request",
+  "unknown_request",
+  "unsupported_version",
+  "request_too_large",
+  "no_output",
+  "locked",
+  "internal"
+]
