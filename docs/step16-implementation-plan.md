@@ -299,5 +299,7 @@ Reference machine: Intel Xeon E5-2630 v4 @ 2.20 GHz, 20 threads,
 
 ## Status
 
-Phases A–E implemented; phase F (the combined manual checklists of steps
-9–15, a display manager starting the session, tagging) not run.
+Phases A–E implemented. `v0.1.0` tagged and pushed 2026-10-11, ahead of
+phase F: the combined manual checklists of steps 9–15 and a display
+manager starting the session are still not run. A failure they find is
+fixed in `v0.1.1`, never by moving the tag.

@@ -8,6 +8,11 @@ come from the same one.
 
 ## [Unreleased]
 
+### Changed
+
+- Docs record the `v0.1.0` tag: release status in the implementation
+  plans, and the template README no longer says the tag does not exist.
+
 ## [0.1.0] - 2026-10-11
 
 The first release: a scrolling tiling Wayland compositor configured by a

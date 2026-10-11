@@ -22,8 +22,8 @@ error[unclaimed_scratchpad]: scratchpad `term` can never get a window: no rule a
 Start from `locus::default_config()` instead of `Config::builder()` if you
 only want to change a few things; its fields are plain data.
 
-The dependency names the `v0.1.0` tag, which exists from the first release.
-Until then point it at a branch or a local checkout:
+The dependency names the `v0.1.0` tag. To follow unreleased changes,
+point it at a branch or a local checkout instead:
 
 ```toml
 locus = { git = "https://github.com/isemenkov/locus", branch = "master" }

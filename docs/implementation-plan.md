@@ -154,9 +154,9 @@ with `cargo xtask replay` and a replay suite of recorded seed logs,
 (`locusctl debug frames`) and damage tests, the crash-isolation suite
 with a non-blocking bar hand-off, the session entry, `locus-session` and
 `cargo xtask install`, `CHANGELOG.md`, `cargo xtask release-check` and the
-tag workflow. Pending: the combined manual run of steps 9–15's
-checklists, a display manager starting the session, and tagging `v0.1.0`
-by hand. See [step16-implementation-plan.md](step16-implementation-plan.md).
+tag workflow. `v0.1.0` tagged 2026-10-11 (with change 001). Pending:
+the combined manual run of steps 9–15's checklists and a display manager
+starting the session, which step 16 meant to run before the tag. See [step16-implementation-plan.md](step16-implementation-plan.md).
 
 ## Change requests
 Work after step 16 follows the same discipline. Every change request gets
@@ -182,7 +182,7 @@ at that point, before the code.
 
 | # | Change | Plan | Status |
 | --- | --- | --- | --- |
-| 001 | First-party wallpaper tool: `locus-wallpaper` client with per-workspace images | [001-wallpaper](changes/001-wallpaper-implementation-plan.md) | implemented, CI green; manual checks pending |
+| 001 | First-party wallpaper tool: `locus-wallpaper` client with per-workspace images | [001-wallpaper](changes/001-wallpaper-implementation-plan.md) | released in `v0.1.0`; manual checks pending |
 
 ## Dependency notes
 Steps 1-7 are pure crates: build and test without GPU, seat or Wayland
