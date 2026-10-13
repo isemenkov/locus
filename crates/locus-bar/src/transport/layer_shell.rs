@@ -41,7 +41,7 @@ use crate::engine::text::Text;
 use crate::engine::{Button, Click, Engine, ScrollAccumulator};
 use crate::model::{SystemUpdate, View};
 use crate::providers::locus_ipc::{IpcProvider, SocketConnector, Update};
-use crate::providers::{clock, script, sysfs};
+use crate::providers::{clock, script, stats, sysfs};
 use crate::widgets;
 use crate::{BarError, BarHandoff, BarModel, OutputView};
 
@@ -209,9 +209,16 @@ fn apply_system(bar: &mut Bar, update: SystemUpdate) {
 #[expect(clippy::struct_excessive_bools, reason = "one flag per widget kind")]
 struct Kinds {
     clock: bool,
+    date: bool,
     battery: bool,
     volume: bool,
+    microphone: bool,
     network: bool,
+    net_speed: bool,
+    bluetooth: bool,
+    temperature: bool,
+    cpu: bool,
+    memory: bool,
     tray: bool,
     mpris: bool,
 }
@@ -223,9 +230,16 @@ impl Kinds {
         for widget in bar.left.iter().chain(&bar.center).chain(&bar.right) {
             match widget {
                 WidgetConfig::Clock => kinds.clock = true,
+                WidgetConfig::Date => kinds.date = true,
                 WidgetConfig::Battery => kinds.battery = true,
                 WidgetConfig::Volume => kinds.volume = true,
+                WidgetConfig::Microphone => kinds.microphone = true,
                 WidgetConfig::Network => kinds.network = true,
+                WidgetConfig::NetSpeed => kinds.net_speed = true,
+                WidgetConfig::Bluetooth => kinds.bluetooth = true,
+                WidgetConfig::Temperature => kinds.temperature = true,
+                WidgetConfig::Cpu => kinds.cpu = true,
+                WidgetConfig::Memory => kinds.memory = true,
                 WidgetConfig::Tray => kinds.tray = true,
                 WidgetConfig::Mpris => kinds.mpris = true,
                 _ => {}
@@ -241,15 +255,24 @@ impl Bar {
         let handoff = self.model.handoff.clone();
         let kinds = Kinds::of(&handoff);
         let options = &handoff.bar.widgets;
-        if kinds.clock {
-            let zone = clock::time_zone(options.clock.timezone.as_deref())?;
-            self.model
-                .system
-                .apply(SystemUpdate::Clock(clock::now(&zone)));
+        for (shown, clock_options, update) in [
+            (
+                kinds.clock,
+                &options.clock,
+                SystemUpdate::Clock as fn(jiff::Zoned) -> SystemUpdate,
+            ),
+            (kinds.date, &options.date, SystemUpdate::Date),
+        ] {
+            if !shown {
+                continue;
+            }
+            let zone = clock::time_zone(clock_options.timezone.as_deref())?;
+            self.model.system.apply(update(clock::now(&zone)));
             clock::start(
                 &self.handle,
                 zone,
-                clock::options_unit(&options.clock),
+                clock::options_unit(clock_options),
+                update,
                 apply_system,
             )?;
         }
@@ -259,28 +282,97 @@ impl Bar {
             let first = sysfs::start(&self.handle, reader, apply_system)?;
             self.model.system.apply(SystemUpdate::Battery(first));
         }
+        self.start_stats(kinds)?;
         for spec in widgets::scripts(&handoff) {
             script::start(&self.handle, spec, apply_system);
         }
-        if kinds.volume {
-            self.start_volume();
+        if kinds.volume || kinds.microphone {
+            self.start_volume(kinds);
         }
         self.start_dbus(kinds);
         Ok(())
     }
 
+    /// The polled `/proc` and `/sys` widgets.
+    fn start_stats(&mut self, kinds: Kinds) -> Result<(), BarError> {
+        let options = self.model.handoff.bar.widgets.clone();
+        let every = |ms: u32| Duration::from_millis(u64::from(ms));
+        let mut firsts = Vec::new();
+        if kinds.cpu {
+            let mut reader = stats::CpuReader::new(stats::PROC.as_ref());
+            firsts.push(stats::start(
+                &self.handle,
+                "cpu",
+                every(options.cpu.interval_ms),
+                move || reader.sample().map(SystemUpdate::Cpu),
+                apply_system,
+            )?);
+        }
+        if kinds.memory {
+            firsts.push(stats::start(
+                &self.handle,
+                "memory",
+                every(options.memory.interval_ms),
+                || stats::read_memory(stats::PROC.as_ref()).map(|m| SystemUpdate::Memory(Some(m))),
+                apply_system,
+            )?);
+        }
+        if kinds.temperature {
+            let sensors = options.temperature.sensors.clone();
+            firsts.push(stats::start(
+                &self.handle,
+                "temperature",
+                every(options.temperature.interval_ms),
+                move || {
+                    stats::read_temperatures(stats::HWMON.as_ref(), &sensors)
+                        .map(SystemUpdate::Temperature)
+                },
+                apply_system,
+            )?);
+        }
+        if kinds.net_speed {
+            let mut reader = stats::NetSpeedReader::new(
+                stats::PROC.into(),
+                stats::NET.into(),
+                options.net_speed.interface.clone(),
+            );
+            firsts.push(stats::start(
+                &self.handle,
+                "net_speed",
+                every(options.net_speed.interval_ms),
+                move || {
+                    reader
+                        .sample(std::time::Instant::now())
+                        .map(SystemUpdate::NetSpeed)
+                },
+                apply_system,
+            )?);
+        }
+        for update in firsts.into_iter().flatten() {
+            self.model.system.apply(update);
+        }
+        Ok(())
+    }
+
     #[cfg(feature = "pipewire")]
-    fn start_volume(&mut self) {
+    fn start_volume(&mut self, kinds: Kinds) {
+        let endpoints = crate::providers::pipewire::Endpoints {
+            sink: kinds.volume,
+            source: kinds.microphone,
+        };
         self.pipewire = Some(crate::providers::pipewire::start(
             &self.handle,
+            endpoints,
             apply_system,
         ));
     }
 
     #[cfg(not(feature = "pipewire"))]
     #[expect(clippy::unused_self, reason = "the same call as with the feature")]
-    fn start_volume(&mut self) {
-        info!("volume needs locus-bar built with the `pipewire` feature; it is hidden");
+    fn start_volume(&mut self, _: Kinds) {
+        info!(
+            "volume and microphone need locus-bar built with the `pipewire` feature; they are hidden"
+        );
     }
 
     #[cfg(feature = "dbus")]
@@ -290,6 +382,7 @@ impl Bar {
         self.tray_icon_size = self.engine.tray_icon_size(1);
         let config = DbusConfig {
             network: kinds.network,
+            bluetooth: kinds.bluetooth,
             mpris: kinds.mpris.then(|| options.mpris.ignore.clone()),
             tray: kinds.tray.then(|| TrayConfig {
                 icon_theme: options.tray.icon_theme.clone(),
@@ -312,16 +405,19 @@ impl Bar {
         let addresses = DbusAddresses::from_env(|name| std::env::var_os(name));
         match DbusThread::spawn(addresses, config, sender) {
             Ok(thread) => self.dbus = Some(thread),
-            Err(err) => warn!(%err, "D-Bus thread not started; network, MPRIS and tray are hidden"),
+            Err(err) => warn!(
+                %err,
+                "D-Bus thread not started; network, Bluetooth, MPRIS and tray are hidden"
+            ),
         }
     }
 
     #[cfg(not(feature = "dbus"))]
     #[expect(clippy::unused_self, reason = "the same call as with the feature")]
     fn start_dbus(&mut self, kinds: Kinds) {
-        if kinds.network || kinds.mpris || kinds.tray {
+        if kinds.network || kinds.bluetooth || kinds.mpris || kinds.tray {
             info!(
-                "network, MPRIS and tray need locus-bar built with the `dbus` feature; they are hidden"
+                "network, Bluetooth, MPRIS and tray need locus-bar built with the `dbus` feature; they are hidden"
             );
         }
     }
@@ -345,6 +441,24 @@ impl Bar {
         }
     }
 
+    /// `command` for the default source if `source`, else the sink.
+    #[cfg(feature = "pipewire")]
+    fn volume(&self, source: bool, command: crate::engine::VolumeCommand) {
+        use crate::providers::pipewire::{self, Endpoint};
+        if let Some(handle) = &self.pipewire {
+            let endpoint = if source {
+                Endpoint::Source
+            } else {
+                Endpoint::Sink
+            };
+            pipewire::command(handle, endpoint, command);
+        }
+    }
+
+    #[cfg(not(feature = "pipewire"))]
+    #[expect(clippy::unused_self, reason = "the same call as with the feature")]
+    fn volume(&self, _: bool, _: crate::engine::VolumeCommand) {}
+
     /// Sends each click where it belongs, compositor actions in order.
     fn dispatch(&mut self, clicks: Vec<Click>) {
         let mut actions = Vec::new();
@@ -354,14 +468,8 @@ impl Bar {
                 Click::ToggleClock(index) => {
                     self.model.system.apply(SystemUpdate::ToggleClock(index));
                 }
-                Click::Volume(command) => {
-                    #[cfg(feature = "pipewire")]
-                    if let Some(pipewire) = &self.pipewire {
-                        crate::providers::pipewire::command(pipewire, command);
-                    }
-                    #[cfg(not(feature = "pipewire"))]
-                    let _ = command;
-                }
+                Click::Volume(command) => self.volume(false, command),
+                Click::Microphone(command) => self.volume(true, command),
                 Click::Mpris(command) => {
                     #[cfg(feature = "dbus")]
                     if let Some(dbus) = &self.dbus {

@@ -9,5 +9,6 @@ pub mod locus_ipc;
 #[cfg(feature = "pipewire")]
 pub mod pipewire;
 pub mod script;
+pub mod stats;
 pub mod sysfs;
 pub mod volume;

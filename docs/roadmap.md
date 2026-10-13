@@ -176,6 +176,7 @@ is added with status `planned` and updated when the change lands.
 | 004 | Keyboard LEDs follow Num/Caps/Scroll Lock on udev; `keyboard.numlock` turns Num Lock on at start | [004-keyboard-leds](plans/changes/004-keyboard-leds.md) | done; manual checks pending |
 | 005 | New windows join the layout on their first buffer: configured at their future size on the initial commit, no border-colour placeholder | [005-map-on-first-buffer](plans/changes/005-map-on-first-buffer.md) | done; manual checks pending |
 | 006 | Every change bumps the version and gets a changelog section; features and breaking changes are tagged automatically by CI | [006-version-per-change](plans/changes/006-version-per-change.md) | done; first auto-tag pending |
+| 007 | Native bar widgets replacing the template's scripts: `net_speed`, `bluetooth`, `microphone`, `temperature`, `cpu`, `memory`, `date` | [007-native-bar-widgets](plans/changes/007-native-bar-widgets.md) | done; manual checks pending |
 
 ## Dependency notes
 Steps 1-7 are pure crates: build and test without GPU, seat or Wayland

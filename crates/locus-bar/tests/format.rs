@@ -1,6 +1,6 @@
 #![allow(clippy::unwrap_used, reason = "test fixtures")]
 
-use locus_bar::engine::format::{clip, duration, icon, render};
+use locus_bar::engine::format::{clip, duration, icon, rate, render};
 use proptest::prelude::*;
 
 fn icons(names: &[&str]) -> Vec<String> {
@@ -52,6 +52,16 @@ fn durations_and_clipping() {
     assert_eq!(clip("abcdef", 4), "abc…");
     assert_eq!(clip("abcd", 4), "abcd");
     assert_eq!(clip("ééé", 2), "é…");
+}
+
+#[test]
+fn rates_switch_units_at_each_mebi() {
+    assert_eq!(rate(0.0), "0.00 kB/s");
+    assert_eq!(rate(1536.0), "1.50 kB/s");
+    assert_eq!(rate(1_048_575.0), "1024.00 kB/s");
+    assert_eq!(rate(1_048_576.0), "1.00 MB/s");
+    assert_eq!(rate(1_572_864.0), "1.50 MB/s");
+    assert_eq!(rate(1_073_741_824.0), "1.00 GB/s");
 }
 
 fn template() -> impl Strategy<Value = String> {

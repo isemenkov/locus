@@ -85,7 +85,7 @@ pub fn time_zone(name: Option<&str>) -> Result<TimeZone, BarError> {
 /// Lands a little after the boundary, so the formatted time has moved.
 const SLACK: Duration = Duration::from_millis(2);
 
-/// Applies the time now and at every following boundary.
+/// Applies the time, wrapped by `update`, at every boundary from now on.
 ///
 /// # Errors
 ///
@@ -94,6 +94,7 @@ pub fn start<D: 'static>(
     handle: &LoopHandle<'static, D>,
     zone: TimeZone,
     unit: Unit,
+    update: fn(Zoned) -> SystemUpdate,
     apply: fn(&mut D, SystemUpdate),
 ) -> Result<(), BarError> {
     let now = Zoned::now().with_time_zone(zone.clone());
@@ -103,7 +104,7 @@ pub fn start<D: 'static>(
         .insert_source(timer, move |_, (), data| {
             let now = Zoned::now().with_time_zone(zone.clone());
             let next = until_next(&now, unit) + SLACK;
-            apply(data, SystemUpdate::Clock(now));
+            apply(data, update(now));
             TimeoutAction::ToDuration(next)
         })
         .map_err(|err| BarError::io("clock timer", std::io::Error::other(err.to_string())))?;

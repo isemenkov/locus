@@ -19,9 +19,10 @@ use calloop::EventLoop;
 use calloop::channel::{Event, channel};
 use locus_bar::engine::{MprisAction, MprisCommand, TrayAction, TrayCommand};
 use locus_bar::model::{
-    MprisState, NetworkKind, NetworkState, OpenMenu, PlaybackStatus, SystemUpdate, Toggle,
-    TrayItem, TrayStatus,
+    BluetoothState, MprisState, NetworkKind, NetworkState, OpenMenu, PlaybackStatus, SystemUpdate,
+    Toggle, TrayItem, TrayStatus,
 };
+use locus_bar::providers::dbus::bluetooth::{Objects, state};
 use locus_bar::providers::dbus::icons::{argb_to_rgba, find, from_pixmaps, pick};
 use locus_bar::providers::dbus::mpris::Players;
 use locus_bar::providers::dbus::{DbusAddresses, DbusCommand, DbusConfig, DbusThread, TrayConfig};
@@ -319,6 +320,188 @@ fn no_network_manager_hides_the_widget() {
         },
     );
     bar.wait("hidden", |u| network(u).filter(Option::is_none));
+}
+
+struct FakeAdapter {
+    powered: bool,
+}
+
+#[interface(name = "org.bluez.Adapter1")]
+impl FakeAdapter {
+    #[zbus(property)]
+    fn powered(&self) -> bool {
+        self.powered
+    }
+}
+
+struct FakeDevice {
+    alias: String,
+    connected: bool,
+}
+
+#[interface(name = "org.bluez.Device1")]
+impl FakeDevice {
+    #[zbus(property)]
+    fn alias(&self) -> String {
+        self.alias.clone()
+    }
+
+    #[zbus(property)]
+    fn connected(&self) -> bool {
+        self.connected
+    }
+}
+
+const HEADSET: &str = "/org/bluez/hci0/dev_00_11_22_33_44_55";
+
+fn fake_bluez(daemon: &Daemon) -> Connection {
+    zbus::block_on(async {
+        zbus::connection::Builder::address(daemon.address.as_str())?
+            .name("org.bluez")?
+            .serve_at("/", zbus::fdo::ObjectManager)?
+            .serve_at("/org/bluez/hci0", FakeAdapter { powered: true })?
+            .serve_at(
+                HEADSET,
+                FakeDevice {
+                    alias: "Headset".into(),
+                    connected: true,
+                },
+            )?
+            .serve_at(
+                "/org/bluez/hci0/dev_66_77_88_99_AA_BB",
+                FakeDevice {
+                    alias: "Phone".into(),
+                    connected: false,
+                },
+            )?
+            .build()
+            .await
+    })
+    .unwrap()
+}
+
+fn bluetooth(update: &SystemUpdate) -> Option<Option<BluetoothState>> {
+    match update {
+        SystemUpdate::Bluetooth(state) => Some(state.clone()),
+        _ => None,
+    }
+}
+
+#[test]
+fn bluetooth_follows_bluez() {
+    let daemon = Daemon::start();
+    let bluez = fake_bluez(&daemon);
+    let mut bar = Bar::start(
+        &daemon,
+        DbusConfig {
+            bluetooth: true,
+            ..DbusConfig::default()
+        },
+    );
+    assert_eq!(
+        bar.wait("headset", |u| bluetooth(u).flatten()),
+        BluetoothState {
+            powered: true,
+            devices: vec!["Headset".into()],
+        }
+    );
+
+    zbus::block_on(async {
+        let iface = bluez
+            .object_server()
+            .interface::<_, FakeDevice>(HEADSET)
+            .await
+            .unwrap();
+        let mut device = iface.get_mut().await;
+        device.connected = false;
+        device
+            .connected_changed(iface.signal_emitter())
+            .await
+            .unwrap();
+    });
+    bar.wait("nothing connected", |u| {
+        bluetooth(u).flatten().filter(|s| s.devices.is_empty())
+    });
+
+    zbus::block_on(async {
+        bluez
+            .object_server()
+            .remove::<FakeAdapter, _>("/org/bluez/hci0")
+            .await
+            .unwrap();
+    });
+    bar.wait("no adapter", |u| bluetooth(u).filter(Option::is_none));
+}
+
+#[test]
+fn no_bluez_hides_the_widget() {
+    let daemon = Daemon::start();
+    let mut bar = Bar::start(
+        &daemon,
+        DbusConfig {
+            bluetooth: true,
+            ..DbusConfig::default()
+        },
+    );
+    bar.wait("hidden", |u| bluetooth(u).filter(Option::is_none));
+}
+
+fn props(pairs: &[(&str, Value<'static>)]) -> HashMap<String, OwnedValue> {
+    pairs
+        .iter()
+        .map(|(k, v)| {
+            (
+                (*k).to_owned(),
+                OwnedValue::try_from(v.try_clone().unwrap()).unwrap(),
+            )
+        })
+        .collect()
+}
+
+#[test]
+fn bluez_objects_parse_into_state() {
+    let adapter = |powered: bool| {
+        HashMap::from([(
+            "org.bluez.Adapter1".to_owned(),
+            props(&[("Powered", Value::from(powered))]),
+        )])
+    };
+    let device = |props_: HashMap<String, OwnedValue>| {
+        HashMap::from([("org.bluez.Device1".to_owned(), props_)])
+    };
+    let mut objects: Objects = HashMap::new();
+    assert_eq!(state(&objects), None);
+    objects.insert(path("/org/bluez/hci0"), adapter(false));
+    objects.insert(path("/org/bluez/hci1"), adapter(true));
+    objects.insert(
+        path("/org/bluez/hci0/dev_1"),
+        device(props(&[
+            ("Connected", Value::from(true)),
+            ("Name", Value::from("Zed")),
+        ])),
+    );
+    objects.insert(
+        path("/org/bluez/hci0/dev_2"),
+        device(props(&[
+            ("Connected", Value::from(true)),
+            ("Alias", Value::from("")),
+            ("Address", Value::from("00:11")),
+        ])),
+    );
+    objects.insert(
+        path("/org/bluez/hci0/dev_3"),
+        device(props(&[
+            ("Connected", Value::from(false)),
+            ("Alias", Value::from("Off")),
+        ])),
+    );
+    assert_eq!(
+        state(&objects),
+        Some(BluetoothState {
+            powered: true,
+            devices: vec!["00:11".into(), "Zed".into()],
+        })
+    );
 }
 
 struct FakePlayer {

@@ -8,10 +8,11 @@ use crate::config::{Loc, origin};
 use crate::format::{self, FormatError};
 use crate::rules::{RuleError, RuleName, RuleSet};
 use crate::{
-    Appearance, BarConfig, BatteryOptions, Binding, ClickCommands, Config, ConfigError,
-    ConfigErrorKind, ConfigErrors, Decoration, InputConfig, KeyboardConfig, MprisOptions,
-    NetworkOptions, OutputConfig, VolumeOptions, WallpaperConfig, WallpaperImage, WidgetConfig,
-    WorkspaceDef, XwaylandConfig,
+    Appearance, BarConfig, BatteryOptions, Binding, BluetoothOptions, ClickCommands, ClockOptions,
+    Config, ConfigError, ConfigErrorKind, ConfigErrors, CpuOptions, Decoration, InputConfig,
+    KeyboardConfig, MemoryOptions, MprisOptions, NetSpeedOptions, NetworkOptions, OutputConfig,
+    TemperatureOptions, VolumeOptions, WallpaperConfig, WallpaperImage, WidgetConfig, WorkspaceDef,
+    XwaylandConfig,
 };
 
 pub(crate) const MAX_ANIMATION: Duration = Duration::from_millis(1000);
@@ -153,8 +154,10 @@ impl Config {
     ///    use only their widget's placeholders, clock formats format a
     ///    date, a clock time zone is non-empty and a valid offset when it
     ///    starts with `+`/`-` (names are checked by the bar), icon lists
-    ///    are non-empty, battery `warning >= critical`, volume `step >= 1`
-    ///    and `max >= step`, script `interval_ms >= 1`, `ipc_text` names
+    ///    are non-empty, battery `warning >= critical`, temperature
+    ///    `warning <= critical`, volume and microphone `step >= 1` and
+    ///    `max >= step`, a `net_speed` interface is a name, script and
+    ///    polled widget `interval_ms >= 1`, `ipc_text` names
     ///    are `[a-z0-9_-]{1,64}` and unique within the bar;
     /// 10. outputs: names unique, scale finite, in `0.25..=8` and a
     ///     multiple of 1/120, mode size non-zero, `refresh_mhz` non-zero,
@@ -617,22 +620,30 @@ impl Validator<'_> {
         let w = &bar.widgets;
         for (field, commands) in [
             ("clock", &w.clock.commands),
+            ("date", &w.date.commands),
             ("battery", &w.battery.commands),
             ("volume", &w.volume.commands),
+            ("microphone", &w.microphone.commands),
             ("network", &w.network.commands),
+            ("net_speed", &w.net_speed.commands),
+            ("bluetooth", &w.bluetooth.commands),
+            ("temperature", &w.temperature.commands),
+            ("cpu", &w.cpu.commands),
+            ("memory", &w.memory.commands),
             ("tray", &w.tray.commands),
             ("mpris", &w.mpris.commands),
         ] {
             self.check_clicks(commands, &format!("bar.widgets.{field}"));
         }
 
-        self.clock_options();
+        self.clock_options("clock", &w.clock);
+        self.clock_options("date", &w.date);
         self.text_options();
+        self.stats_options();
         self.bar_widget_list();
     }
 
-    fn clock_options(&mut self) {
-        let clock = &self.config.bar.widgets.clock;
+    fn clock_options(&mut self, widget: &str, clock: &ClockOptions) {
         for (field, value) in [
             ("format", Some(&clock.format)),
             ("alt_format", clock.alt_format.as_ref()),
@@ -641,7 +652,7 @@ impl Validator<'_> {
                 && let Err(err) = check_strftime(value)
             {
                 self.widget_error(
-                    "clock",
+                    widget,
                     field,
                     format!("{value:?}"),
                     format!("a strftime format ({err})"),
@@ -652,7 +663,7 @@ impl Validator<'_> {
             && !time_zone_plausible(zone)
         {
             self.widget_error(
-                "clock",
+                widget,
                 "timezone",
                 format!("{zone:?}"),
                 "an IANA time zone name or an offset like +05:30".to_owned(),
@@ -680,24 +691,8 @@ impl Validator<'_> {
             );
         }
 
-        let volume = &w.volume;
-        for (field, template) in [
-            ("format", &volume.format),
-            ("format_muted", &volume.format_muted),
-        ] {
-            self.check_format("volume", field, template, &VolumeOptions::PLACEHOLDERS);
-        }
-        self.check_icons("volume", &volume.icons);
-        if volume.step == 0 {
-            self.widget_error("volume", "step", "0".to_owned(), "at least 1".to_owned());
-        } else if volume.max < volume.step {
-            self.widget_error(
-                "volume",
-                "max",
-                volume.max.to_string(),
-                format!("at least `step` ({})", volume.step),
-            );
-        }
+        self.volume_options("volume", &w.volume);
+        self.volume_options("microphone", &w.microphone);
 
         let network = &w.network;
         for (field, template) in [
@@ -724,6 +719,104 @@ impl Validator<'_> {
                 "0".to_owned(),
                 "at least 1".to_owned(),
             );
+        }
+    }
+
+    fn volume_options(&mut self, widget: &str, volume: &VolumeOptions) {
+        for (field, template) in [
+            ("format", &volume.format),
+            ("format_muted", &volume.format_muted),
+        ] {
+            self.check_format(widget, field, template, &VolumeOptions::PLACEHOLDERS);
+        }
+        self.check_icons(widget, &volume.icons);
+        if volume.step == 0 {
+            self.widget_error(widget, "step", "0".to_owned(), "at least 1".to_owned());
+        } else if volume.max < volume.step {
+            self.widget_error(
+                widget,
+                "max",
+                volume.max.to_string(),
+                format!("at least `step` ({})", volume.step),
+            );
+        }
+    }
+
+    fn stats_options(&mut self) {
+        let w = &self.config.bar.widgets;
+        self.check_format(
+            "net_speed",
+            "format",
+            &w.net_speed.format,
+            &NetSpeedOptions::PLACEHOLDERS,
+        );
+        if let Some(interface) = &w.net_speed.interface
+            && (interface.is_empty() || interface.contains('/'))
+        {
+            self.widget_error(
+                "net_speed",
+                "interface",
+                format!("{interface:?}"),
+                "a network interface name".to_owned(),
+            );
+        }
+
+        let bluetooth = &w.bluetooth;
+        for (field, template) in [
+            ("format", &bluetooth.format),
+            ("format_none", &bluetooth.format_none),
+            ("format_off", &bluetooth.format_off),
+        ] {
+            self.check_format(
+                "bluetooth",
+                field,
+                template,
+                &BluetoothOptions::PLACEHOLDERS,
+            );
+        }
+        self.check_icons("bluetooth", &bluetooth.icons);
+
+        let temperature = &w.temperature;
+        self.check_format(
+            "temperature",
+            "format",
+            &temperature.format,
+            &TemperatureOptions::PLACEHOLDERS,
+        );
+        self.check_icons("temperature", &temperature.icons);
+        if temperature.warning > temperature.critical {
+            self.widget_error(
+                "temperature",
+                "warning",
+                temperature.warning.to_string(),
+                format!("at most `critical` ({})", temperature.critical),
+            );
+        }
+
+        self.check_format("cpu", "format", &w.cpu.format, &CpuOptions::PLACEHOLDERS);
+        self.check_icons("cpu", &w.cpu.icons);
+        self.check_format(
+            "memory",
+            "format",
+            &w.memory.format,
+            &MemoryOptions::PLACEHOLDERS,
+        );
+        self.check_icons("memory", &w.memory.icons);
+
+        for (widget, interval) in [
+            ("net_speed", w.net_speed.interval_ms),
+            ("temperature", w.temperature.interval_ms),
+            ("cpu", w.cpu.interval_ms),
+            ("memory", w.memory.interval_ms),
+        ] {
+            if interval == 0 {
+                self.widget_error(
+                    widget,
+                    "interval_ms",
+                    "0".to_owned(),
+                    "at least 1".to_owned(),
+                );
+            }
         }
     }
 
@@ -785,9 +878,16 @@ impl Validator<'_> {
             ("layout", &widgets.layout.style),
             ("title", &widgets.title.style),
             ("clock", &widgets.clock.style),
+            ("date", &widgets.date.style),
             ("battery", &widgets.battery.style),
             ("volume", &widgets.volume.style),
+            ("microphone", &widgets.microphone.style),
             ("network", &widgets.network.style),
+            ("net_speed", &widgets.net_speed.style),
+            ("bluetooth", &widgets.bluetooth.style),
+            ("temperature", &widgets.temperature.style),
+            ("cpu", &widgets.cpu.style),
+            ("memory", &widgets.memory.style),
             ("tray", &widgets.tray.style),
             ("mpris", &widgets.mpris.style),
         ] {

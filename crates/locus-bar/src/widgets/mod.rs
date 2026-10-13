@@ -23,7 +23,10 @@ use crate::model::View;
 
 pub use clock::{Clock, clock_text};
 pub use layout::LayoutWidget;
-pub use system::{Battery, IpcText, Mpris, Network, Script, Volume};
+pub use system::{
+    Battery, Bluetooth, Cpu, IpcText, Memory, Microphone, Mpris, NetSpeedWidget, Network, Script,
+    Temperature, Volume,
+};
 pub use title::Title;
 pub use tray::{Tray, tray_icon_size};
 pub use workspaces::Workspaces;
@@ -256,6 +259,7 @@ impl<T: Label> Widget for T {
 /// order the bar lists them (left, center, right).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Instances {
+    /// Clocks and dates together.
     pub clocks: usize,
     pub scripts: usize,
 }
@@ -302,7 +306,13 @@ pub enum AnyWidget {
     Clock(Clock),
     Battery(Battery),
     Volume(Volume),
+    Microphone(Microphone),
     Network(Network),
+    NetSpeed(NetSpeedWidget),
+    Bluetooth(Bluetooth),
+    Temperature(Temperature),
+    Cpu(Cpu),
+    Memory(Memory),
     Tray(Tray),
     Mpris(Mpris),
     Script(Script),
@@ -316,15 +326,22 @@ impl AnyWidget {
             WidgetConfig::Workspaces => Self::Workspaces(Workspaces),
             WidgetConfig::Layout => Self::Layout(LayoutWidget),
             WidgetConfig::Title => Self::Title(Title),
-            WidgetConfig::Clock => {
+            WidgetConfig::Clock | WidgetConfig::Date => {
                 instances.clocks += 1;
                 Self::Clock(Clock {
                     index: instances.clocks - 1,
+                    date: matches!(config, WidgetConfig::Date),
                 })
             }
             WidgetConfig::Battery => Self::Battery(Battery),
             WidgetConfig::Volume => Self::Volume(Volume),
+            WidgetConfig::Microphone => Self::Microphone(Microphone),
             WidgetConfig::Network => Self::Network(Network),
+            WidgetConfig::NetSpeed => Self::NetSpeed(NetSpeedWidget),
+            WidgetConfig::Bluetooth => Self::Bluetooth(Bluetooth),
+            WidgetConfig::Temperature => Self::Temperature(Temperature),
+            WidgetConfig::Cpu => Self::Cpu(Cpu),
+            WidgetConfig::Memory => Self::Memory(Memory),
             WidgetConfig::Tray => Self::Tray(Tray),
             WidgetConfig::Mpris => Self::Mpris(Mpris),
             WidgetConfig::CustomScript {
@@ -365,7 +382,13 @@ impl AnyWidget {
             Self::Clock(w) => w,
             Self::Battery(w) => w,
             Self::Volume(w) => w,
+            Self::Microphone(w) => w,
             Self::Network(w) => w,
+            Self::NetSpeed(w) => w,
+            Self::Bluetooth(w) => w,
+            Self::Temperature(w) => w,
+            Self::Cpu(w) => w,
+            Self::Memory(w) => w,
             Self::Tray(w) => w,
             Self::Mpris(w) => w,
             Self::Script(w) => w,

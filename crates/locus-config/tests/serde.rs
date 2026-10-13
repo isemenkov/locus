@@ -1,9 +1,9 @@
 #![allow(clippy::unwrap_used, reason = "test fixtures")]
 
 use locus_config::{
-    BarConfig, BarHandoff, BarPosition, BarStyle, Binding, ClickCommands, Color, Config,
-    Decoration, Key, Modifiers, Wallpaper, WallpaperHandoff, WallpaperMode, WidgetConfig,
-    WidgetOptions, WidgetStyle, WorkspaceDef, cmd,
+    BarConfig, BarHandoff, BarPosition, BarStyle, Binding, ClickCommands, ClockOptions, Color,
+    Config, Decoration, Key, Modifiers, VolumeOptions, Wallpaper, WallpaperHandoff, WallpaperMode,
+    WidgetConfig, WidgetOptions, WidgetStyle, WorkspaceDef, cmd,
 };
 use locus_core::{Action, LayoutKind, WorkspaceNumber};
 use proptest::prelude::*;
@@ -71,9 +71,16 @@ fn widget() -> impl Strategy<Value = WidgetConfig> {
         Just(WidgetConfig::Layout),
         Just(WidgetConfig::Title),
         Just(WidgetConfig::Clock),
+        Just(WidgetConfig::Date),
         Just(WidgetConfig::Battery),
         Just(WidgetConfig::Volume),
+        Just(WidgetConfig::Microphone),
         Just(WidgetConfig::Network),
+        Just(WidgetConfig::NetSpeed),
+        Just(WidgetConfig::Bluetooth),
+        Just(WidgetConfig::Temperature),
+        Just(WidgetConfig::Cpu),
+        Just(WidgetConfig::Memory),
         Just(WidgetConfig::Tray),
         Just(WidgetConfig::Mpris),
         (
@@ -186,6 +193,8 @@ fn system_widget_options_take_defaults() {
     assert_eq!(bar.widgets.volume.commands.left, None);
     assert_eq!(bar.widgets.clock.format, "%H:%M:%S");
     assert_eq!(bar.widgets.battery, defaults.battery);
+    assert_eq!(bar.widgets.microphone, VolumeOptions::microphone());
+    assert_eq!(bar.widgets.date, ClockOptions::date());
 }
 
 #[test]

@@ -3,12 +3,13 @@
 pub use locus_config::anim::{AnimationConfig, CubicBezier, Easing};
 pub use locus_config::rules::{Matcher, Pattern};
 pub use locus_config::{
-    AccelProfile, Appearance, BarConfig, BarPosition, BarStyle, BatteryOptions, Border,
-    ClickCommands, ClickMethod, ClockOptions, Color, Config, ConfigBuilder, Decoration, Example,
-    InputConfig, Key, KeyboardConfig, ModeConfig, Modifiers, MouseConfig, MprisOptions,
-    NetworkOptions, Output, OutputConfig, PowerlineDirection, RuleBuilder as Rule, Scratchpad,
-    TouchpadConfig, TrayOptions, ValidConfig, VolumeOptions, Wallpaper, WallpaperMode,
-    WidgetConfig, WidgetOptions, WidgetStyle, Width, cmd,
+    AccelProfile, Appearance, BarConfig, BarPosition, BarStyle, BatteryOptions, BluetoothOptions,
+    Border, ClickCommands, ClickMethod, ClockOptions, Color, Config, ConfigBuilder, CpuOptions,
+    Decoration, Example, InputConfig, Key, KeyboardConfig, MemoryOptions, ModeConfig, Modifiers,
+    MouseConfig, MprisOptions, NetSpeedOptions, NetworkOptions, Output, OutputConfig,
+    PowerlineDirection, RuleBuilder as Rule, Scratchpad, TemperatureOptions, TouchpadConfig,
+    TrayOptions, ValidConfig, VolumeOptions, Wallpaper, WallpaperMode, WidgetConfig, WidgetOptions,
+    WidgetStyle, Width, cmd,
 };
 pub use locus_core::{
     Action, ColumnWidth, Command, Direction, LayoutKind, OutputName, OutputRef, ScratchpadName,

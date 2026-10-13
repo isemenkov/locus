@@ -1,11 +1,12 @@
-//! The default sink's volume from `PipeWire`, on the bar's own loop: the
-//! `PipeWire` loop's fd is a calloop source and each wakeup runs one
-//! non-blocking iteration.
+//! The default sink's and source's volumes from `PipeWire`, on the bar's
+//! own loop: the `PipeWire` loop's fd is a calloop source and each wakeup
+//! runs one non-blocking iteration.
 //!
-//! Tracks the `default` metadata's `default.audio.sink`, binds that node
-//! and follows its `Props` (`channelVolumes`, `mute`). Commands write
-//! `Props` back. When the daemon goes away the widget hides and the
-//! connection is retried after 1 s, doubling to 30 s.
+//! Tracks the `default` metadata's `default.audio.sink` and
+//! `default.audio.source`, binds those nodes and follows their `Props`
+//! (`channelVolumes`, `mute`). Commands write `Props` back. When the
+//! daemon goes away the widgets hide and the connection is retried after
+//! 1 s, doubling to 30 s.
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -29,19 +30,83 @@ use super::volume;
 use crate::engine::VolumeCommand;
 use crate::model::{SystemUpdate, VolumeState};
 
-const DEFAULT_SINK_KEY: &str = "default.audio.sink";
+/// The default sink (`volume`) or the default source (`microphone`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Endpoint {
+    Sink,
+    Source,
+}
+
+impl Endpoint {
+    const ALL: [Self; 2] = [Self::Sink, Self::Source];
+
+    fn default_key(self) -> &'static str {
+        match self {
+            Self::Sink => "default.audio.sink",
+            Self::Source => "default.audio.source",
+        }
+    }
+
+    /// Virtual sources (echo cancellation, noise filters) can be the
+    /// default too.
+    fn has_class(self, class: &str) -> bool {
+        match self {
+            Self::Sink => class == "Audio/Sink",
+            Self::Source => class == "Audio/Source" || class == "Audio/Source/Virtual",
+        }
+    }
+
+    fn update(self, state: Option<VolumeState>) -> SystemUpdate {
+        match self {
+            Self::Sink => SystemUpdate::Volume(state),
+            Self::Source => SystemUpdate::Microphone(state),
+        }
+    }
+}
+
+/// Which endpoints the bar shows.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Endpoints {
+    pub sink: bool,
+    pub source: bool,
+}
+
+impl Endpoints {
+    fn wants(self, endpoint: Endpoint) -> bool {
+        match endpoint {
+            Endpoint::Sink => self.sink,
+            Endpoint::Source => self.source,
+        }
+    }
+}
+
+/// One endpoint's nodes, default and bound node.
+#[derive(Default)]
+struct Track {
+    /// `node.name` of every node of the endpoint's class, by global id.
+    nodes: HashMap<u32, String>,
+    default: Option<String>,
+    bound: Option<Bound>,
+    /// The bound node's `Props`, once received.
+    props: Option<(Vec<f32>, bool)>,
+}
 
 /// What the `PipeWire` callbacks learned; read after each iteration.
 #[derive(Default)]
 struct Shared {
-    /// `node.name` of every `Audio/Sink` node, by global id.
-    sinks: HashMap<u32, String>,
-    default_sink: Option<String>,
-    bound: Option<Bound>,
-    /// The bound sink's `Props`, once received.
-    props: Option<(Vec<f32>, bool)>,
+    sink: Track,
+    source: Track,
     /// The daemon closed the connection.
     dead: bool,
+}
+
+impl Shared {
+    fn track(&mut self, endpoint: Endpoint) -> &mut Track {
+        match endpoint {
+            Endpoint::Sink => &mut self.sink,
+            Endpoint::Source => &mut self.source,
+        }
+    }
 }
 
 struct Bound {
@@ -67,13 +132,16 @@ struct Session {
 pub struct Pipewire {
     session: Option<Session>,
     backoff: Backoff,
-    shown: Option<VolumeState>,
+    endpoints: Endpoints,
+    /// Sink, then source.
+    shown: [Option<VolumeState>; 2],
 }
 
 impl std::fmt::Debug for Pipewire {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Pipewire")
             .field("connected", &self.session.is_some())
+            .field("endpoints", &self.endpoints)
             .field("shown", &self.shown)
             .finish_non_exhaustive()
     }
@@ -81,25 +149,30 @@ impl std::fmt::Debug for Pipewire {
 
 pub type PipewireHandle = Rc<RefCell<Pipewire>>;
 
-/// Connects and keeps the volume applied with `apply`.
+/// Connects and keeps the `endpoints`' volumes applied with `apply`.
 pub fn start<D: 'static>(
     handle: &LoopHandle<'static, D>,
+    endpoints: Endpoints,
     apply: fn(&mut D, SystemUpdate),
 ) -> PipewireHandle {
     pw::init();
-    let pipewire = Rc::new(RefCell::new(Pipewire::default()));
+    let pipewire = Rc::new(RefCell::new(Pipewire {
+        endpoints,
+        ..Pipewire::default()
+    }));
     connect(handle, &pipewire, apply);
     pipewire
 }
 
-/// Runs `command` on the default sink; nothing without one.
-pub fn command(pipewire: &PipewireHandle, command: VolumeCommand) {
+/// Runs `command` on the default sink or source; nothing without one.
+pub fn command(pipewire: &PipewireHandle, endpoint: Endpoint, command: VolumeCommand) {
     let p = pipewire.borrow();
     let Some(session) = &p.session else {
         return;
     };
-    let shared = session.shared.borrow();
-    let (Some(bound), Some((channels, muted))) = (&shared.bound, &shared.props) else {
+    let mut shared = session.shared.borrow_mut();
+    let track = shared.track(endpoint);
+    let (Some(bound), Some((channels, muted))) = (&track.bound, &track.props) else {
         return;
     };
     let (channels, muted) = volume::apply(channels, *muted, command);
@@ -116,7 +189,8 @@ fn connect<D: 'static>(
     pipewire: &PipewireHandle,
     apply: fn(&mut D, SystemUpdate),
 ) {
-    let session = match Session::new() {
+    let endpoints = pipewire.borrow().endpoints;
+    let session = match Session::new(endpoints) {
         Ok(session) => session,
         Err(err) => {
             debug!(%err, "PipeWire not reachable");
@@ -140,14 +214,19 @@ fn connect<D: 'static>(
             let Some(pipewire) = weak.upgrade() else {
                 return Ok(PostAction::Remove);
             };
-            let (update, dead) = pipewire.borrow_mut().iterate();
-            if let Some(update) = update {
+            let (updates, dead) = pipewire.borrow_mut().iterate();
+            for update in updates {
                 apply(data, update);
             }
             if dead {
-                info!("PipeWire went away; volume hidden");
-                pipewire.borrow_mut().session = None;
-                apply(data, SystemUpdate::Volume(None));
+                info!("PipeWire went away; volume and microphone hidden");
+                let mut p = pipewire.borrow_mut();
+                p.session = None;
+                p.shown = [None, None];
+                drop(p);
+                for endpoint in Endpoint::ALL {
+                    apply(data, endpoint.update(None));
+                }
                 retry(&source_handle, &pipewire, apply);
                 return Ok(PostAction::Remove);
             }
@@ -189,41 +268,47 @@ fn retry<D: 'static>(
 }
 
 impl Pipewire {
-    /// One non-blocking iteration; the volume when it changed, and
-    /// whether the daemon is gone.
-    fn iterate(&mut self) -> (Option<SystemUpdate>, bool) {
+    /// One non-blocking iteration; the volumes that changed, and whether
+    /// the daemon is gone.
+    fn iterate(&mut self) -> (Vec<SystemUpdate>, bool) {
         let Some(session) = &self.session else {
-            return (None, false);
+            return (Vec::new(), false);
         };
         session
             .mainloop
             .loop_()
             .iterate(pw::loop_::Timeout::Finite(Duration::ZERO));
-        let shared = session.shared.borrow();
+        let mut shared = session.shared.borrow_mut();
         if shared.dead {
-            return (None, true);
+            return (Vec::new(), true);
         }
-        let shown = shared.props.as_ref().map(|(c, m)| volume::state(c, *m));
-        drop(shared);
-        if shown == self.shown {
-            return (None, false);
+        let mut updates = Vec::new();
+        for (slot, endpoint) in Endpoint::ALL.into_iter().enumerate() {
+            let track = shared.track(endpoint);
+            let shown = track.props.as_ref().map(|(c, m)| volume::state(c, *m));
+            if shown == self.shown[slot] {
+                continue;
+            }
+            if shown.is_some() {
+                self.backoff.reset();
+            }
+            self.shown[slot] = shown;
+            updates.push(endpoint.update(shown));
         }
-        if shown.is_some() {
-            self.backoff.reset();
-        }
-        self.shown = shown;
-        (Some(SystemUpdate::Volume(shown)), false)
+        (updates, false)
     }
 }
 
 impl Drop for Session {
     fn drop(&mut self) {
-        self.shared.borrow_mut().bound = None;
+        let mut shared = self.shared.borrow_mut();
+        shared.sink.bound = None;
+        shared.source.bound = None;
     }
 }
 
 impl Session {
-    fn new() -> Result<Self, pw::Error> {
+    fn new(endpoints: Endpoints) -> Result<Self, pw::Error> {
         let mainloop = pw::main_loop::MainLoopRc::new(None)?;
         let context = pw::context::ContextRc::new(&mainloop, None)?;
         let core = context.connect_rc(None)?;
@@ -258,10 +343,10 @@ impl Session {
                 let props = global.props;
                 let prop = |key: &str| props.and_then(|p| p.get(key));
                 match global.type_ {
-                    ObjectType::Node if prop("media.class") == Some("Audio/Sink") => {
-                        if let Some(name) = prop("node.name") {
-                            shared.borrow_mut().sinks.insert(global.id, name.to_owned());
-                            rebind(&shared, &registry);
+                    ObjectType::Node => {
+                        if let (Some(class), Some(name)) = (prop("media.class"), prop("node.name"))
+                        {
+                            add_node(&shared, &registry, endpoints, global.id, class, name);
                         }
                     }
                     ObjectType::Metadata if prop("metadata.name") == Some("default") => {
@@ -274,12 +359,16 @@ impl Session {
                         let listener = meta
                             .add_listener_local()
                             .property(move |_, key, _, value| {
-                                if key == Some(DEFAULT_SINK_KEY)
+                                let endpoint = Endpoint::ALL
+                                    .into_iter()
+                                    .find(|e| endpoints.wants(*e) && key == Some(e.default_key()));
+                                if let Some(endpoint) = endpoint
                                     && let (Some(shared), Some(registry)) =
                                         (defaults.upgrade(), rebinder.upgrade())
                                 {
-                                    shared.borrow_mut().default_sink = value.and_then(sink_name);
-                                    rebind(&shared, &registry);
+                                    shared.borrow_mut().track(endpoint).default =
+                                        value.and_then(node_name);
+                                    rebind(&shared, &registry, endpoint);
                                 }
                                 0
                             })
@@ -296,8 +385,16 @@ impl Session {
                 else {
                     return;
                 };
-                if shared.borrow_mut().sinks.remove(&id).is_some() {
-                    rebind(&shared, &registry);
+                for endpoint in Endpoint::ALL {
+                    if shared
+                        .borrow_mut()
+                        .track(endpoint)
+                        .nodes
+                        .remove(&id)
+                        .is_some()
+                    {
+                        rebind(&shared, &registry, endpoint);
+                    }
                 }
             })
             .register();
@@ -316,19 +413,43 @@ impl Session {
     }
 }
 
-/// `{"name": "…"}`, the metadata's value for the default sink.
-fn sink_name(value: &str) -> Option<String> {
+/// `{"name": "…"}`, the metadata's value for a default node.
+fn node_name(value: &str) -> Option<String> {
     let json: serde_json::Value = serde_json::from_str(value).ok()?;
     json.get("name")?.as_str().map(str::to_owned)
 }
 
-/// Binds the default sink's node unless it is bound already.
-fn rebind(shared: &Rc<RefCell<Shared>>, registry: &pw::registry::RegistryRc) {
+/// Records a node of a shown endpoint's class.
+fn add_node(
+    shared: &Rc<RefCell<Shared>>,
+    registry: &pw::registry::RegistryRc,
+    endpoints: Endpoints,
+    id: u32,
+    class: &str,
+    name: &str,
+) {
+    let Some(endpoint) = Endpoint::ALL
+        .into_iter()
+        .find(|e| endpoints.wants(*e) && e.has_class(class))
+    else {
+        return;
+    };
+    shared
+        .borrow_mut()
+        .track(endpoint)
+        .nodes
+        .insert(id, name.to_owned());
+    rebind(shared, registry, endpoint);
+}
+
+/// Binds `endpoint`'s default node unless it is bound already.
+fn rebind(shared: &Rc<RefCell<Shared>>, registry: &pw::registry::RegistryRc, endpoint: Endpoint) {
     let mut s = shared.borrow_mut();
-    let wanted = s.default_sink.as_ref().and_then(|name| {
-        s.sinks
+    let s = s.track(endpoint);
+    let wanted = s.default.as_ref().and_then(|name| {
+        s.nodes
             .iter()
-            .find(|(_, sink)| *sink == name)
+            .find(|(_, node)| *node == name)
             .map(|(&id, _)| id)
     });
     if s.bound.as_ref().map(|b| b.id) == wanted {
@@ -349,7 +470,7 @@ fn rebind(shared: &Rc<RefCell<Shared>>, registry: &pw::registry::RegistryRc) {
     let node: pw::node::Node = match registry.bind(&global) {
         Ok(node) => node,
         Err(err) => {
-            warn!(%err, "default sink not bound");
+            warn!(%err, ?endpoint, "default node not bound");
             return;
         }
     };
@@ -364,9 +485,10 @@ fn rebind(shared: &Rc<RefCell<Shared>>, registry: &pw::registry::RegistryRc) {
                 return;
             };
             let mut s = shared.borrow_mut();
-            let (channels, muted) = parse_props(pod, s.props.clone());
+            let track = s.track(endpoint);
+            let (channels, muted) = parse_props(pod, track.props.clone());
             if let Some(channels) = channels {
-                s.props = Some((channels, muted));
+                track.props = Some((channels, muted));
             }
         })
         .register();
@@ -423,13 +545,28 @@ mod tests {
     use super::*;
 
     #[test]
-    fn default_sink_value() {
+    fn default_node_value() {
         assert_eq!(
-            sink_name(r#"{"name":"alsa_output.pci-0000_00_1f.3.analog-stereo"}"#).as_deref(),
+            node_name(r#"{"name":"alsa_output.pci-0000_00_1f.3.analog-stereo"}"#).as_deref(),
             Some("alsa_output.pci-0000_00_1f.3.analog-stereo")
         );
-        assert_eq!(sink_name("{}"), None);
-        assert_eq!(sink_name("nonsense"), None);
+        assert_eq!(node_name("{}"), None);
+        assert_eq!(node_name("nonsense"), None);
+    }
+
+    #[test]
+    fn endpoints_pick_their_nodes() {
+        assert!(Endpoint::Sink.has_class("Audio/Sink"));
+        assert!(!Endpoint::Sink.has_class("Audio/Source"));
+        assert!(Endpoint::Source.has_class("Audio/Source"));
+        assert!(Endpoint::Source.has_class("Audio/Source/Virtual"));
+        assert!(!Endpoint::Source.has_class("Stream/Input/Audio"));
+        let only_source = Endpoints {
+            sink: false,
+            source: true,
+        };
+        assert!(!only_source.wants(Endpoint::Sink));
+        assert!(only_source.wants(Endpoint::Source));
     }
 
     #[test]

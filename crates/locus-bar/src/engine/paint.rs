@@ -26,6 +26,8 @@ pub enum Click {
     /// output.
     Wm(Action),
     Volume(VolumeCommand),
+    /// For the default source.
+    Microphone(VolumeCommand),
     Mpris(MprisCommand),
     Tray(TrayCommand),
     /// Opens a tray item's `dbusmenu` under it.
@@ -34,7 +36,7 @@ pub enum Click {
     ToggleClock(usize),
 }
 
-/// For the default sink.
+/// For the default sink or source.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum VolumeCommand {
     ToggleMute,

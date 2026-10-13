@@ -1,4 +1,5 @@
-//! Network, MPRIS and the tray over D-Bus, on one thread of their own.
+//! Network, Bluetooth, MPRIS and the tray over D-Bus, on one thread of
+//! their own.
 //!
 //! zbus runs on `async-io` there: connections are built without zbus's
 //! internal executor thread and ticked by this thread's executor. State
@@ -6,6 +7,7 @@
 //! clicks come back as [`DbusCommand`]s. A bus that cannot be reached
 //! hides its widgets (warned about once) and is retried every 30 s.
 
+pub mod bluetooth;
 pub mod icons;
 pub mod menu;
 pub mod mpris;
@@ -58,6 +60,7 @@ impl DbusAddresses {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct DbusConfig {
     pub network: bool,
+    pub bluetooth: bool,
     /// MPRIS, with the players to ignore.
     pub mpris: Option<Vec<String>>,
     pub tray: Option<TrayConfig>,
@@ -66,7 +69,7 @@ pub struct DbusConfig {
 impl DbusConfig {
     #[must_use]
     pub fn is_empty(&self) -> bool {
-        !self.network && self.mpris.is_none() && self.tray.is_none()
+        !self.network && !self.bluetooth && self.mpris.is_none() && self.tray.is_none()
     }
 }
 
@@ -233,8 +236,13 @@ fn run(
         menu: RefCell::new(None),
     });
     let mut tasks = Vec::new();
-    if config.network {
-        tasks.push(executor.spawn(network::run(ctx.clone(), addresses.system.clone())));
+    if config.network || config.bluetooth {
+        tasks.push(executor.spawn(system(
+            ctx.clone(),
+            addresses.system.clone(),
+            config.network,
+            config.bluetooth,
+        )));
     }
     if config.mpris.is_some() || config.tray.is_some() {
         tasks.push(executor.spawn(session(
@@ -313,6 +321,51 @@ fn handle(ctx: &Rc<Ctx>, command: DbusCommand) {
                 })
                 .detach();
         }
+    }
+}
+
+/// The system bus: `NetworkManager` and `BlueZ` share one connection.
+async fn system(ctx: Rc<Ctx>, address: Option<String>, network: bool, bluetooth: bool) {
+    let mut warned = false;
+    loop {
+        let bus = match &address {
+            Some(address) => connect(&ctx, address).await,
+            None => Err(zbus::Error::Address("no system bus address".into())),
+        };
+        match bus {
+            Ok(bus) => {
+                warned = false;
+                let networks = async {
+                    if network {
+                        network::watch(&ctx, &bus.conn).await
+                    } else {
+                        future::pending().await
+                    }
+                };
+                let devices = async {
+                    if bluetooth {
+                        bluetooth::watch(&ctx, &bus.conn).await
+                    } else {
+                        future::pending().await
+                    }
+                };
+                let err = future::or(networks, devices)
+                    .await
+                    .err()
+                    .unwrap_or_else(|| {
+                        zbus::Error::Failure("the system bus connection closed".into())
+                    });
+                report(&mut warned, "system bus", &err);
+            }
+            Err(err) => report(&mut warned, "system bus not reachable", &err),
+        }
+        if network {
+            ctx.send(SystemUpdate::Network(None));
+        }
+        if bluetooth {
+            ctx.send(SystemUpdate::Bluetooth(None));
+        }
+        async_io::Timer::after(RETRY).await;
     }
 }
 

@@ -113,18 +113,50 @@ pub enum PowerlineDirection {
 }
 
 /// Per-kind widget options; every field has a default.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct WidgetOptions {
     pub workspaces: WorkspacesOptions,
     pub layout: LayoutOptions,
     pub title: TitleOptions,
     pub clock: ClockOptions,
+    /// A second clock, for a date in its own segment.
+    pub date: ClockOptions,
     pub battery: BatteryOptions,
     pub volume: VolumeOptions,
+    /// The default source, with the options of `volume`.
+    pub microphone: VolumeOptions,
     pub network: NetworkOptions,
+    pub net_speed: NetSpeedOptions,
+    pub bluetooth: BluetoothOptions,
+    pub temperature: TemperatureOptions,
+    pub cpu: CpuOptions,
+    pub memory: MemoryOptions,
     pub tray: TrayOptions,
     pub mpris: MprisOptions,
+}
+
+impl Default for WidgetOptions {
+    fn default() -> Self {
+        Self {
+            workspaces: WorkspacesOptions::default(),
+            layout: LayoutOptions::default(),
+            title: TitleOptions::default(),
+            clock: ClockOptions::default(),
+            date: ClockOptions::date(),
+            battery: BatteryOptions::default(),
+            volume: VolumeOptions::default(),
+            microphone: VolumeOptions::microphone(),
+            network: NetworkOptions::default(),
+            net_speed: NetSpeedOptions::default(),
+            bluetooth: BluetoothOptions::default(),
+            temperature: TemperatureOptions::default(),
+            cpu: CpuOptions::default(),
+            memory: MemoryOptions::default(),
+            tray: TrayOptions::default(),
+            mpris: MprisOptions::default(),
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -224,6 +256,17 @@ impl Default for ClockOptions {
     }
 }
 
+impl ClockOptions {
+    /// The defaults of the `date` widget.
+    #[must_use]
+    pub fn date() -> Self {
+        Self {
+            format: "%a, %d %b %y".to_owned(),
+            ..Self::default()
+        }
+    }
+}
+
 /// Placeholders `{icon}`, `{percent}`, `{time}` (`H:MM` left to empty or
 /// full, empty when unknown) and `{status}`.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -284,6 +327,16 @@ pub struct VolumeOptions {
 
 impl VolumeOptions {
     pub const PLACEHOLDERS: [&'static str; 2] = ["icon", "percent"];
+
+    /// The defaults of the `microphone` widget.
+    #[must_use]
+    pub fn microphone() -> Self {
+        Self {
+            format_muted: "MIC OFF".to_owned(),
+            icons: vec!["MIC".to_owned()],
+            ..Self::default()
+        }
+    }
 }
 
 impl Default for VolumeOptions {
@@ -327,6 +380,172 @@ impl Default for NetworkOptions {
             format_other: "{name}".to_owned(),
             format_disconnected: "OFF".to_owned(),
             icons: vec!["WIFI".to_owned()],
+            commands: ClickCommands::default(),
+            style: WidgetStyle::default(),
+        }
+    }
+}
+
+/// Bytes per second through one interface. Placeholders `{down}` and
+/// `{up}`, in `kB/s`, `MB/s` or `GB/s`. Hidden until the second sample.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct NetSpeedOptions {
+    /// A `/sys/class/net` name; `None` follows the default route.
+    pub interface: Option<String>,
+    pub format: String,
+    pub interval_ms: u32,
+    pub commands: ClickCommands,
+    pub style: WidgetStyle,
+}
+
+impl NetSpeedOptions {
+    pub const PLACEHOLDERS: [&'static str; 2] = ["down", "up"];
+}
+
+impl Default for NetSpeedOptions {
+    fn default() -> Self {
+        Self {
+            interface: None,
+            format: "{down} ↓↑ {up}".to_owned(),
+            interval_ms: 1000,
+            commands: ClickCommands::default(),
+            style: WidgetStyle::default(),
+        }
+    }
+}
+
+/// `BlueZ` devices. Placeholders `{icon}`, `{devices}` (connected
+/// devices' names joined by `separator`) and `{count}`. Hidden without
+/// an adapter.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct BluetoothOptions {
+    pub format: String,
+    /// Powered, nothing connected.
+    pub format_none: String,
+    /// No adapter powered.
+    pub format_off: String,
+    pub separator: String,
+    /// Picked by connected devices, none first; the last covers the rest.
+    pub icons: Vec<String>,
+    pub commands: ClickCommands,
+    pub style: WidgetStyle,
+}
+
+impl BluetoothOptions {
+    pub const PLACEHOLDERS: [&'static str; 3] = ["icon", "devices", "count"];
+}
+
+impl Default for BluetoothOptions {
+    fn default() -> Self {
+        Self {
+            format: "{icon} {devices}".to_owned(),
+            format_none: "{icon}".to_owned(),
+            format_off: "BT OFF".to_owned(),
+            separator: ", ".to_owned(),
+            icons: vec!["BT".to_owned()],
+            commands: ClickCommands::default(),
+            style: WidgetStyle::default(),
+        }
+    }
+}
+
+/// hwmon sensors in °C. Placeholders `{icon}`, `{temp}` (the hottest)
+/// and `{temps}` (each sensor, joined by `separator`), each like `52°C`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct TemperatureOptions {
+    /// Sensor labels (`Package id 0`) or hwmon chip names (`nvme`), in
+    /// the order shown. Empty takes the first sensor found.
+    pub sensors: Vec<String>,
+    pub format: String,
+    pub separator: String,
+    /// Picked by the hottest, coolest first, in equal bands up to
+    /// `critical`.
+    pub icons: Vec<String>,
+    /// °C at or above which the text takes the accent colour.
+    pub warning: u32,
+    /// °C at or above which the widget is urgent.
+    pub critical: u32,
+    pub interval_ms: u32,
+    pub commands: ClickCommands,
+    pub style: WidgetStyle,
+}
+
+impl TemperatureOptions {
+    pub const PLACEHOLDERS: [&'static str; 3] = ["icon", "temp", "temps"];
+}
+
+impl Default for TemperatureOptions {
+    fn default() -> Self {
+        Self {
+            sensors: Vec::new(),
+            format: "{icon} {temp}".to_owned(),
+            separator: " / ".to_owned(),
+            icons: vec!["TEMP".to_owned()],
+            warning: 80,
+            critical: 95,
+            interval_ms: 2000,
+            commands: ClickCommands::default(),
+            style: WidgetStyle::default(),
+        }
+    }
+}
+
+/// Busy share of every CPU since the last sample. Placeholders `{icon}`
+/// and `{usage}` (percent, one decimal). Hidden until the second sample.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct CpuOptions {
+    pub format: String,
+    /// Picked by usage, idlest first.
+    pub icons: Vec<String>,
+    pub interval_ms: u32,
+    pub commands: ClickCommands,
+    pub style: WidgetStyle,
+}
+
+impl CpuOptions {
+    pub const PLACEHOLDERS: [&'static str; 2] = ["icon", "usage"];
+}
+
+impl Default for CpuOptions {
+    fn default() -> Self {
+        Self {
+            format: "{icon} {usage}%".to_owned(),
+            icons: vec!["CPU".to_owned()],
+            interval_ms: 2000,
+            commands: ClickCommands::default(),
+            style: WidgetStyle::default(),
+        }
+    }
+}
+
+/// Memory not available to new programs, and swap in use. Placeholders
+/// `{icon}`, `{used}` and `{swap}` (percent, one decimal), `{used_gib}`
+/// and `{total_gib}` (GiB, one decimal).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct MemoryOptions {
+    pub format: String,
+    /// Picked by `{used}`, emptiest first.
+    pub icons: Vec<String>,
+    pub interval_ms: u32,
+    pub commands: ClickCommands,
+    pub style: WidgetStyle,
+}
+
+impl MemoryOptions {
+    pub const PLACEHOLDERS: [&'static str; 5] = ["icon", "used", "swap", "used_gib", "total_gib"];
+}
+
+impl Default for MemoryOptions {
+    fn default() -> Self {
+        Self {
+            format: "{icon} {used}%".to_owned(),
+            icons: vec!["MEM".to_owned()],
+            interval_ms: 2000,
             commands: ClickCommands::default(),
             style: WidgetStyle::default(),
         }
@@ -452,9 +671,16 @@ pub enum WidgetConfig {
     Layout,
     Title,
     Clock,
+    Date,
     Battery,
     Volume,
+    Microphone,
     Network,
+    NetSpeed,
+    Bluetooth,
+    Temperature,
+    Cpu,
+    Memory,
     Tray,
     Mpris,
     /// Shows the last line `command` printed. With `interval_ms` it is
@@ -510,9 +736,16 @@ impl WidgetConfig {
             Self::Layout => "layout",
             Self::Title => "title",
             Self::Clock => "clock",
+            Self::Date => "date",
             Self::Battery => "battery",
             Self::Volume => "volume",
+            Self::Microphone => "microphone",
             Self::Network => "network",
+            Self::NetSpeed => "net_speed",
+            Self::Bluetooth => "bluetooth",
+            Self::Temperature => "temperature",
+            Self::Cpu => "cpu",
+            Self::Memory => "memory",
             Self::Tray => "tray",
             Self::Mpris => "mpris",
             Self::CustomScript { .. } => "custom_script",
@@ -554,13 +787,14 @@ mod tests {
     fn widget_wire_forms() {
         let widgets = vec![
             WidgetConfig::Clock,
+            WidgetConfig::NetSpeed,
             WidgetConfig::script(Command::new(["date"]).unwrap(), Some(1000)),
             WidgetConfig::ipc_text("mode"),
         ];
         let json = serde_json::to_string(&widgets).unwrap();
         assert_eq!(
             json,
-            r#"["clock",{"custom_script":{"command":["date"],"interval_ms":1000}},{"ipc_text":{"name":"mode"}}]"#
+            r#"["clock","net_speed",{"custom_script":{"command":["date"],"interval_ms":1000}},{"ipc_text":{"name":"mode"}}]"#
         );
         assert_eq!(
             serde_json::from_str::<Vec<WidgetConfig>>(&json).unwrap(),

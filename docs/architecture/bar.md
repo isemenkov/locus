@@ -24,13 +24,17 @@ locus-bar/src/
     paint.rs        Engine: Widget → tiny-skia Pixmap; Button, Click and its commands
     menu.rs         tray menu levels: layout, paint, MenuNav (keys and pointer)
   widgets/          workspaces (+ minimap + scratchpad zone), layout, title (step 11);
-                    clock, system (battery, volume, network, mpris, script, ipc_text),
-                    tray (step 12)
+                    clock (also date), system (battery, volume, microphone, network,
+                    net_speed, bluetooth, temperature, cpu, memory, mpris, script,
+                    ipc_text), tray (step 12)
   providers/        data sources:
                     locus_ipc (event stream, bar texts), clock (wall-clock timer),
-                    sysfs (battery: timer + uevent socket), script (children, LineSplitter),
+                    sysfs (battery: timer + uevent socket), stats (cpu, memory,
+                    temperature, net_speed: /proc and /sys on timers),
+                    script (children, LineSplitter),
                     backoff, volume (cube-root arithmetic), pipewire (feature `pipewire`),
-                    dbus/ (feature `dbus`: NetworkManager, MPRIS, SNI tray, icons, dbusmenu;
+                    dbus/ (feature `dbus`: NetworkManager, BlueZ, MPRIS, SNI tray, icons,
+                    dbusmenu;
                     zbus on its own thread)
   transport/
     layer_shell.rs  smithay-client-toolkit layer surface per output, input → widget hit-test
@@ -56,9 +60,10 @@ locus-bar/src/
   output: its workspaces, active track and layout, the title of the
   focused window (focused output) or of the active workspace's remembered
   focus, unpinned scratchpads plus pinned ones open there. Next to it,
-  `SystemState` (clock, clock instances showing their alternate format,
-  battery, volume, network, tray items, MPRIS, script lines by instance,
-  bar texts) is the same on every output; providers change it only
+  `SystemState` (clock, date, clock and date instances showing their
+  alternate format, battery, volume, microphone, network, network speed,
+  Bluetooth, temperatures, CPU usage, memory, tray items, MPRIS, script
+  lines by instance, bar texts) is the same on every output; providers change it only
   through `SystemState::apply(SystemUpdate) -> bool`, which bumps
   `generation` on a real change. A surface records `(OutputView, width,
   scale, generation)` of its committed buffer and redraws when any
@@ -68,17 +73,20 @@ locus-bar/src/
   style }` over `View { output, system }`, enum-dispatched (`AnyWidget`).
   The one-line system widgets implement `Label` (text and colour, click
   commands, built-in click and wheel) and get `Widget` from it. `Click =
-  Wm(Action) | Volume(ToggleMute | Adjust {delta, max}) | Mpris {player,
+  Wm(Action) | Volume(ToggleMute | Adjust {delta, max}) | Microphone(same)
+  | Mpris {player,
   PlayPause | Next | Previous} | Tray {item, Activate | SecondaryActivate
   | ContextMenu {x, y} | Scroll(steps)} | TrayMenu {item, x, width} |
   ToggleClock(instance)`. A left click
   on workspace → `FocusWorkspace(n)`, minimap segment → `FocusWindow(id)`,
-  scratchpad → `ToggleScratchpad`, layout → `CycleLayout`, volume →
-  mute, MPRIS → play/pause, clock → its alternate format, tray item →
+  scratchpad → `ToggleScratchpad`, layout → `CycleLayout`, volume and
+  microphone → mute, MPRIS → play/pause, clock and date → their
+  alternate format, tray item →
   `Activate` (middle `SecondaryActivate`); the right button, or the left
   on `ItemIsMenu`, opens the item's menu: `TrayMenu` when it exports a
   `dbusmenu`, else `ContextMenu` at the item's bar-surface position. The wheel walks workspaces, the track over the
-  minimap, the volume by `step` up to `max`, MPRIS tracks, or scrolls a
+  minimap, the volume or microphone by `step` up to `max`, MPRIS tracks,
+  or scrolls a
   tray item (smooth scrolling: one step per 15 px). A configured
   `ClickCommands` entry replaces a button's built-in action with
   `Wm(Spawn(cmd))`, so programs open on the clicked output with the
@@ -109,10 +117,13 @@ locus-bar/src/
   (`{{`/`}}` escape; one parser in `locus_config::format`, rendering in
   `engine/format.rs`); validation rejects unknown placeholders. Icon
   placeholders pick from `icons` lists in equal bands of the level
-  (charge, volume over `0..=max`, wifi strength); defaults are ASCII
-  (`BAT`, `VOL`, `MUTE`, `WIFI`, `ETH`, `OFF`). Clock formats are `jiff`
-  strftime with an optional time zone (offset or IANA name; names are
-  resolved at bar start, `bar_config` when unknown).
+  (charge, volume over `0..=max`, wifi strength, CPU and memory percent,
+  the hottest sensor over `0..=critical`, connected Bluetooth devices);
+  defaults are ASCII (`BAT`, `VOL`, `MUTE`, `MIC`, `WIFI`, `ETH`, `OFF`,
+  `BT`, `TEMP`, `CPU`, `MEM`). Network speeds read `kB/s` below 1 MiB/s,
+  then `MB/s`, then `GB/s`; temperatures `52°C`. Clock and date formats
+  are `jiff` strftime with an optional time zone (offset or IANA name;
+  names are resolved at bar start, `bar_config` when unknown).
 - **Layout and style.** Left from the left edge, right from the right,
   center centred and shifted clear of both; on overflow the title (else
   the last left widget) shrinks with `…`, then widgets are hidden.
@@ -128,16 +139,30 @@ locus-bar/src/
 - **Providers.** Started only for configured kinds. Clock: a calloop
   timer re-armed each tick to the next wall-clock boundary of the finest
   unit its formats show (second for `%S %T %s %r %X %c`, else minute).
+  `date` is a second clock with its own options, time zone and timer.
   Battery: `/sys/class/power_supply` system batteries (`scope = Device`
   skipped, `device` selects one) combined by energy, re-read every 30 s
   and on `NETLINK_KOBJECT_UEVENT` datagrams of `SUBSYSTEM=power_supply`;
-  a failed read keeps the last value; no battery hides it. Volume
-  (feature `pipewire`): the PipeWire loop's fd is a calloop `Generic`
-  source, each wakeup one `iterate(0)`; follows the `default` metadata's
-  `default.audio.sink` node's `Props` (`channelVolumes`, `mute`), shown
-  as the cube root of the loudest channel; commands write `Props`
-  keeping the channel balance; daemon gone → hidden, reconnect after 1 s
-  doubling to 30 s. Scripts: `std::process::Command` children (stdin
+  a failed read keeps the last value; no battery hides it. Stats
+  (`providers/stats.rs`), each kind on its own `interval_ms` timer, a
+  failed read keeping the last value: CPU busy share between two
+  `/proc/stat` samples (idle and iowait idle), memory `MemTotal −
+  MemAvailable` and swap from `/proc/meminfo`, temperatures from
+  `/sys/class/hwmon/*/temp*_input` picked in the configured order by
+  `temp*_label` or chip `name` (none configured: the first sensor;
+  never by `hwmonN`, which changes between boots), network speed from
+  `/sys/class/net/<iface>/statistics/{rx,tx}_bytes` over the elapsed
+  time, the interface set or the up default route with the lowest
+  metric in `/proc/net/route`, re-read each tick; CPU and speed show
+  from the second sample, a new interface or counters going back start
+  over. Volume and microphone (feature `pipewire`): the PipeWire loop's
+  fd is a calloop `Generic` source, each wakeup one `iterate(0)`; follows
+  the `default` metadata's `default.audio.sink` and
+  `default.audio.source` nodes' `Props` (`channelVolumes`, `mute`),
+  binding only the endpoints shown (sources include `Audio/Source/Virtual`
+  nodes), shown as the cube root of the loudest channel; commands write
+  `Props` keeping the channel balance; daemon gone → hidden, reconnect
+  after 1 s doubling to 30 s. Scripts: `std::process::Command` children (stdin
   null, stderr shared), stdout a calloop source read once per wakeup
   through a `LineSplitter` (1 KiB lines); continuous scripts show each
   line and restart on failure with `Backoff` (1 s doubling to 30 s, reset
@@ -147,11 +172,12 @@ locus-bar/src/
   IPC text: the provider asks `bar_texts` after `state` and applies
   `bar_text_changed`; a disconnect clears the texts.
 - **No polling shell-outs** for core widgets: battery reads sysfs on uevent/
-  timer, volume listens to PipeWire, the tray, MPRIS and network listen on
-  D-Bus. Only `custom_script` spawns processes, from the bar itself so
+  timer, CPU, memory, temperature and network speed read `/proc` and
+  `/sys` on timers, volume and microphone listen to PipeWire, the tray,
+  MPRIS, network and Bluetooth listen on D-Bus. Only `custom_script` spawns processes, from the bar itself so
   they inherit its environment; click commands go through the compositor.
-- **D-Bus thread** (feature `dbus`, started only for network, MPRIS or
-  tray): `zbus` 5 on `async-io`, connections built with
+- **D-Bus thread** (feature `dbus`, started only for network, Bluetooth,
+  MPRIS or tray): `zbus` 5 on `async-io`, connections built with
   `internal_executor(false)` and ticked by the thread's `LocalExecutor`,
   so zbus starts no thread of its own (`async-io` keeps its idle reactor
   helper thread). Updates go out over `calloop::channel`, commands come in
@@ -160,7 +186,12 @@ locus-bar/src/
   its widgets, is warned about once and retried every 30 s. Network: any
   `PropertiesChanged` from NetworkManager or its name changing hands
   re-reads `PrimaryConnection` → `Type`, `Id`, wifi access point `Ssid`
-  and `Strength`. MPRIS: players from `ListNames` and `NameOwnerChanged`
+  and `Strength`. Bluetooth shares that system-bus connection: any
+  signal from `org.bluez` (`InterfacesAdded`/`Removed`,
+  `PropertiesChanged`) or its name changing hands re-reads
+  `GetManagedObjects`; shown are whether any `Adapter1` is `Powered` and
+  the `Device1`s `Connected` by `Alias` (else `Name`, else `Address`),
+  sorted; no `BlueZ` or no adapter hides it. MPRIS: players from `ListNames` and `NameOwnerChanged`
   (`ignore` by short name), refreshed on their `PropertiesChanged`; shown
   is the last to switch to `Playing` among those playing, else the last
   to play, else the newest. Tray: owns `org.kde.StatusNotifierWatcher`

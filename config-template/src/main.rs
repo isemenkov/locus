@@ -17,10 +17,6 @@ fn main() -> std::process::ExitCode {
     locus::run(config())
 }
 
-fn sh(script: &str) -> Command {
-    cmd(["sh", "-c", script])
-}
-
 fn config() -> Config {
     let mut b = Config::builder()
         .workspaces(9)
@@ -197,54 +193,6 @@ fn right(background: &str) -> WidgetStyle {
     segment(background, PowerlineDirection::Left)
 }
 
-fn script(script: &str, interval_ms: Option<u32>, background: &str) -> WidgetConfig {
-    WidgetConfig::CustomScript {
-        command: sh(script),
-        interval_ms,
-        style: right(background),
-        commands: ClickCommands::default(),
-    }
-}
-
-const NET_SPEED: &str = r#"
-f() { awk -v b="$1" 'BEGIN { if (b >= 1048576) printf "%.2f MB", b / 1048576; else printf "%.2f kB", b / 1024 }'; }
-while :; do
-    i=$(ip route show default | awk '{ print $5; exit }')
-    r=$(cat "/sys/class/net/$i/statistics/rx_bytes" 2>/dev/null || echo 0)
-    t=$(cat "/sys/class/net/$i/statistics/tx_bytes" 2>/dev/null || echo 0)
-    [ -n "$pr" ] && echo "$(f $((r - pr))) ↓↑ $(f $((t - pt)))"
-    pr=$r pt=$t
-    sleep 1
-done
-"#;
-
-const BLUETOOTH: &str = r#"
-d=$(bluetoothctl devices Connected | cut -d' ' -f3- | paste -sd, -)
-echo "󰂯 ${d:-None}"
-"#;
-
-const MICROPHONE: &str =
-    r#"pactl get-source-volume @DEFAULT_SOURCE@ | awk 'NR == 1 { print " " $5 }'"#;
-
-const TEMPERATURE: &str = r#"
-sensors 2>/dev/null | awk '
-    /^(Package id 0|Composite):/ && !seen[$1]++ && match($0, /\+[0-9.]+°C/) {
-        t = t (t ? " / " : "") substr($0, RSTART + 1, RLENGTH - 1)
-    }
-    END { print "󰈸 " t }
-'
-"#;
-
-const CPU: &str = r#"vmstat 1 2 | awk 'END { printf "󰻠 %4.1f %%\n", 100 - $15 }'"#;
-
-const MEMORY: &str = r#"free | awk '
-    /^Mem/ { m = $3 / $2 * 100 }
-    /^Swap/ { s = $2 ? $3 / $2 * 100 : 0 }
-    END { printf "󰍛 %.1f %% / %.1f %%\n", m, s }
-'"#;
-
-const DATE: &str = r#"date '+󰸘 %a, %d %b %y'"#;
-
 fn bar() -> BarConfig {
     let mut bar = BarConfig {
         height: 24,
@@ -262,15 +210,15 @@ fn bar() -> BarConfig {
         center: vec![],
         right: vec![
             WidgetConfig::Network,
-            script(NET_SPEED, None, GRAY1),
-            script(BLUETOOTH, Some(5000), GRAY4),
+            WidgetConfig::NetSpeed,
+            WidgetConfig::Bluetooth,
             WidgetConfig::Volume,
-            script(MICROPHONE, Some(1000), GRAY2),
-            script(TEMPERATURE, Some(2000), GRAY5),
-            script(CPU, Some(2000), GRAY4),
-            script(MEMORY, Some(2000), GRAY3),
+            WidgetConfig::Microphone,
+            WidgetConfig::Temperature,
+            WidgetConfig::Cpu,
+            WidgetConfig::Memory,
             WidgetConfig::Battery,
-            script(DATE, Some(60_000), GRAY4),
+            WidgetConfig::Date,
             WidgetConfig::Clock,
         ],
         style: BarStyle {
@@ -298,13 +246,31 @@ fn bar() -> BarConfig {
     w.network.format_ethernet = "\u{f0200}".into();
     w.network.format_other = "\u{f099d}".into();
     w.network.format_disconnected = "\u{f0319}".into();
+    w.net_speed.style = right(GRAY1);
+    w.bluetooth.style = right(GRAY4);
+    w.bluetooth.format = "\u{f00af} {devices}".into();
+    w.bluetooth.format_none = "\u{f00af} None".into();
+    w.bluetooth.format_off = "\u{f00b2} Off".into();
     w.volume.style = right(GRAY3);
     w.volume.icons = vec!["\u{f028}".into()];
     w.volume.format_muted = "\u{f075f}".into();
+    w.microphone.style = right(GRAY2);
+    w.microphone.icons = vec!["\u{f036c}".into()];
+    w.microphone.format_muted = "\u{f036d}".into();
+    w.temperature.style = right(GRAY5);
+    w.temperature.sensors = vec!["Package id 0".into(), "Composite".into()];
+    w.temperature.icons = vec!["\u{f0238}".into()];
+    w.temperature.format = "{icon} {temps}".into();
+    w.cpu.style = right(GRAY4);
+    w.cpu.format = "\u{f0ee0} {usage} %".into();
+    w.memory.style = right(GRAY3);
+    w.memory.format = "\u{f035b} {used} % / {swap} %".into();
     w.battery.style = right(GRAY5);
     w.battery.icons = vec!["\u{f12a3}".into()];
     w.battery.format = "{icon} {percent}%".into();
     w.battery.format_charging = "{icon} {percent}%".into();
+    w.date.style = right(GRAY4);
+    w.date.format = "\u{f0e18} %a, %d %b %y".into();
     w.clock.style = right(GRAY5);
     w.clock.format = "\u{f0150} %H:%M:%S".into();
     w.title.max_chars = 80;

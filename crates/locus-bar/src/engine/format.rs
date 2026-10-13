@@ -49,3 +49,17 @@ pub fn clip(text: &str, max: u32) -> String {
     out.push('…');
     out
 }
+
+/// Bytes per second as the scripts it replaces printed them: `kB/s`
+/// below 1 MiB/s, then `MB/s`, then `GB/s`, two decimals.
+#[must_use]
+pub fn rate(bytes: f64) -> String {
+    const KIB: f64 = 1024.0;
+    if bytes >= KIB * KIB * KIB {
+        format!("{:.2} GB/s", bytes / (KIB * KIB * KIB))
+    } else if bytes >= KIB * KIB {
+        format!("{:.2} MB/s", bytes / (KIB * KIB))
+    } else {
+        format!("{:.2} kB/s", bytes / KIB)
+    }
+}

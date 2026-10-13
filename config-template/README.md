@@ -22,7 +22,7 @@ error[unclaimed_scratchpad]: scratchpad `term` can never get a window: no rule a
 Start from `locus::default_config()` instead of `Config::builder()` if you
 only want to change a few things; its fields are plain data.
 
-The dependency names the `v0.1.0` tag. To follow untagged versions,
+The dependency names the `v0.1.4` tag. To follow untagged versions,
 point it at a branch or a local checkout instead:
 
 ```toml
@@ -37,7 +37,7 @@ config crate: a bar speaking another IPC protocol refuses to start
 (`error[bar_incompatible]`).
 
 ```sh
-cargo install --git https://github.com/isemenkov/locus --tag v0.1.0 locus-bar
+cargo install --git https://github.com/isemenkov/locus --tag v0.1.4 locus-bar
 ```
 
 Locus finds it through `LOCUS_BAR`, next to your compositor binary, or on
@@ -47,7 +47,13 @@ The template's bar uses icons from a [Nerd Font](https://www.nerdfonts.com)
 ("JetBrainsMono Nerd Font"); without one installed the bar falls back to
 "JetBrains Mono", then `monospace`, and the icons show as boxes. Every
 widget's defaults are plain ASCII (`BAT`, `VOL`, `WIFI`), so dropping the
-`icons` lines works with any font. Text formats use `{placeholder}`s,
+`icons` lines works with any font.
+
+The bar reads its data directly, no scripts involved: `cpu`, `memory`,
+`temperature` (`sensors` picks hwmon sensors by label, as `sensors`
+prints them, or by chip name) and `net_speed` poll `/proc` and `/sys`
+every `interval_ms`; `bluetooth` follows BlueZ, `microphone` the
+PipeWire default source, `date` is a second clock with its own format. Text formats use `{placeholder}`s,
 checked by `cargo test`; each widget's documentation lists its own.
 
 `ipc_text` widgets show what scripts set over IPC:
@@ -56,11 +62,11 @@ mode` clears it. `custom_script` widgets show the last line a command
 printed, either continuously or re-run every `interval_ms`.
 
 `locus-bar` is built with two default features: `pipewire` (the volume
-widget; needs `libpipewire-0.3` headers and `libclang` to build) and
-`dbus` (network, MPRIS and tray). Without one, its widgets stay hidden:
+and microphone widgets; needs `libpipewire-0.3` headers and `libclang` to
+build) and `dbus` (network, Bluetooth, MPRIS and tray). Without one, its widgets stay hidden:
 
 ```sh
-cargo install --git https://github.com/isemenkov/locus --tag v0.1.0 locus-bar \
+cargo install --git https://github.com/isemenkov/locus --tag v0.1.4 locus-bar \
     --no-default-features --features dbus
 ```
 
@@ -75,7 +81,7 @@ names an image. Install it from the same Locus version, like the bar
 `LOCUS_WALLPAPER`, next to your compositor binary, or on `PATH`.
 
 ```sh
-cargo install --git https://github.com/isemenkov/locus --tag v0.1.0 locus-wallpaper
+cargo install --git https://github.com/isemenkov/locus --tag v0.1.4 locus-wallpaper
 ```
 
 `.wallpaper(path)` sets the image of every workspace; `path` is absolute

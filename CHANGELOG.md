@@ -7,6 +7,26 @@ pins one release through its `tag`; `locus-bar` and `locus-wallpaper` must
 come from the same one. Every change has its own version; versions marked
 `(untagged)` have no tag and are reached only through a branch or commit.
 
+## [0.1.4] - 2026-10-13
+
+IPC protocol version 1; event log format version 1.
+
+### Added
+
+- Bar widgets that read their data directly, without scripts: `cpu`
+  (`/proc/stat`), `memory` (`/proc/meminfo`, with swap), `temperature`
+  (hwmon sensors picked by label or chip name), `net_speed` (bytes per
+  second through the default-route or a set interface), `bluetooth`
+  (`BlueZ` adapters and connected devices), `microphone` (the
+  `PipeWire` default source; click mutes, the wheel changes the level)
+  and `date` (a second clock with its own format). Each has its options
+  under `bar.widgets.<kind>`; the polled ones take `interval_ms`.
+
+### Changed
+
+- The config template builds its whole bar from these widgets; it runs
+  no shell scripts any more.
+
 ## [0.1.3] - 2026-10-13 (untagged)
 
 ### Fixed
@@ -155,4 +175,5 @@ version 1.
   from GDM or SDDM.
 - `locusctl debug frames` reports no damage share on the udev backend.
 
+[0.1.4]: https://github.com/isemenkov/locus/releases/tag/v0.1.4
 [0.1.0]: https://github.com/isemenkov/locus/releases/tag/v0.1.0

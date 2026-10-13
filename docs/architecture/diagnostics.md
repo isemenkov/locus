@@ -31,8 +31,10 @@
   `ConfigErrorKind::InvalidWidget` (`bar_widget`, naming widget, field,
   value and what was expected): unknown placeholder, unbalanced brace, a
   clock format `jiff` cannot format, an empty or malformed-offset time
-  zone, empty icon list, battery `warning < critical`, volume `step == 0`
-  or `max < step`, mpris `max_chars == 0`, script `interval_ms == 0`,
+  zone, empty icon list, battery `warning < critical`, temperature
+  `warning > critical`, volume or microphone `step == 0` or `max < step`,
+  mpris `max_chars == 0`, script or polled widget `interval_ms == 0`, a
+  `net_speed` interface that is empty or holds `/`,
   `ipc_text` names not `[a-z0-9_-]{1,64}` or repeated in one bar. `BarError`:
   `bar_config`, `bar_incompatible`, `wayland`, `font`, `io`, printed by
   `locus-bar` as `error[code]: message`. `wallpaper` for a wallpaper

@@ -371,6 +371,46 @@ fn script_and_ipc_text() {
 }
 
 #[test]
+fn native_widgets() {
+    let config = BarConfig {
+        left: vec![WidgetConfig::NetSpeed, WidgetConfig::Bluetooth],
+        center: Vec::new(),
+        right: vec![WidgetConfig::Microphone, WidgetConfig::Date],
+        ..bar()
+    };
+    let off = with(|s| {
+        s.bluetooth = Some(locus_bar::model::BluetoothState {
+            powered: false,
+            devices: Vec::new(),
+        });
+        s.microphone = Some(locus_bar::model::VolumeState {
+            percent: 0,
+            muted: true,
+        });
+    });
+    insta::assert_binary_snapshot!(".png", rows(config, &[system(), off], 1));
+}
+
+#[test]
+fn stats_widgets() {
+    let config = BarConfig {
+        left: Vec::new(),
+        center: Vec::new(),
+        right: vec![
+            WidgetConfig::Temperature,
+            WidgetConfig::Cpu,
+            WidgetConfig::Memory,
+        ],
+        ..bar()
+    };
+    let hot = with(|s| {
+        s.temperature = Some(vec![96.0]);
+        s.cpu = None;
+    });
+    insta::assert_binary_snapshot!(".png", rows(config, &[system(), hot], 1));
+}
+
+#[test]
 fn every_system_widget_and_hidden_ones_leave_no_gap() {
     let config = BarConfig {
         left: vec![

@@ -1,14 +1,12 @@
 //! `NetworkManager`'s primary connection on the system bus. Any property
 //! change NM signals, and NM appearing or leaving, re-reads the state.
 
-use std::rc::Rc;
-
 use futures_lite::{StreamExt, stream};
 use zbus::message::Type;
 use zbus::zvariant::OwnedObjectPath;
 use zbus::{Connection, MatchRule, MessageStream};
 
-use super::{Ctx, RETRY, connect, get, report};
+use super::{Ctx, get};
 use crate::model::{NetworkKind, NetworkState, SystemUpdate};
 
 pub const NM: &str = "org.freedesktop.NetworkManager";
@@ -17,34 +15,7 @@ const ACTIVE: &str = "org.freedesktop.NetworkManager.Connection.Active";
 const WIRELESS: &str = "org.freedesktop.NetworkManager.Device.Wireless";
 const ACCESS_POINT: &str = "org.freedesktop.NetworkManager.AccessPoint";
 
-pub(crate) async fn run(ctx: Rc<Ctx>, address: Option<String>) {
-    let mut warned = false;
-    loop {
-        let bus = match &address {
-            Some(address) => connect(&ctx, address).await,
-            None => Err(zbus::Error::Address("no system bus address".into())),
-        };
-        match bus {
-            Ok(bus) => {
-                warned = false;
-                let err = watch(&ctx, &bus.conn).await;
-                report(&mut warned, "system bus", &err);
-            }
-            Err(err) => report(&mut warned, "system bus not reachable", &err),
-        }
-        ctx.send(SystemUpdate::Network(None));
-        async_io::Timer::after(RETRY).await;
-    }
-}
-
-async fn watch(ctx: &Ctx, conn: &Connection) -> zbus::Error {
-    match watch_inner(ctx, conn).await {
-        Ok(()) => zbus::Error::Failure("the system bus connection closed".into()),
-        Err(err) => err,
-    }
-}
-
-async fn watch_inner(ctx: &Ctx, conn: &Connection) -> zbus::Result<()> {
+pub(crate) async fn watch(ctx: &Ctx, conn: &Connection) -> zbus::Result<()> {
     let changes = MatchRule::builder()
         .msg_type(Type::Signal)
         .sender(NM)?

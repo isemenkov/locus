@@ -10,8 +10,8 @@ use std::sync::Arc;
 use locus_bar::engine::text::Text;
 use locus_bar::engine::{Click, Engine};
 use locus_bar::model::{
-    BatteryState, BatteryStatus, MprisState, NetworkKind, NetworkState, PlaybackStatus,
-    SystemState, TrayIcon, TrayItem, TrayStatus, VolumeState,
+    BatteryState, BatteryStatus, BluetoothState, MemoryState, MprisState, NetSpeed, NetworkKind,
+    NetworkState, PlaybackStatus, SystemState, TrayIcon, TrayItem, TrayStatus, VolumeState,
 };
 use locus_bar::{BarHandoff, BarModel};
 use locus_config::{Appearance, BarConfig, ScratchpadDef, WidgetConfig, WorkspaceDef};
@@ -276,6 +276,27 @@ pub(crate) fn tray_item(
 pub(crate) fn system() -> SystemState {
     SystemState {
         clock: Some(now()),
+        date: Some(now()),
+        microphone: Some(VolumeState {
+            percent: 65,
+            muted: false,
+        }),
+        net_speed: Some(NetSpeed {
+            down: 1_572_864.0,
+            up: 2048.0,
+        }),
+        bluetooth: Some(BluetoothState {
+            powered: true,
+            devices: vec!["Buds".into(), "Keyboard".into()],
+        }),
+        temperature: Some(vec![52.4, 40.9]),
+        cpu: Some(12.34),
+        memory: Some(MemoryState {
+            used: 6 << 30,
+            total: 16 << 30,
+            swap_used: 1 << 30,
+            swap_total: 4 << 30,
+        }),
         battery: Some(BatteryState {
             percent: 80,
             status: BatteryStatus::Discharging,

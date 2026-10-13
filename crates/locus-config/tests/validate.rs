@@ -583,6 +583,86 @@ fn bar_widget_number_checks() {
 }
 
 #[test]
+fn bar_widget_native_checks() {
+    let mut config = Config::default();
+    config.bar.widgets.cpu.format = "{icon} {load}".into();
+    assert_only(
+        config,
+        "bar_widget",
+        "bar widget cpu: `format` is \"{icon} {load}\"; expected unknown placeholder {load}; placeholders are {icon} {usage}",
+    );
+
+    let mut config = Config::default();
+    config.bar.widgets.memory.format = "{used} {swap} {used_gib}/{total_gib} {icon}".into();
+    config.bar.widgets.net_speed.format = "{down} {up}".into();
+    config.bar.widgets.bluetooth.format = "{icon} {count}: {devices}".into();
+    config.bar.widgets.temperature.format = "{icon} {temp} ({temps})".into();
+    config.bar.widgets.date.format = "%d.%m.%Y".into();
+    config.validate().unwrap();
+
+    let mut config = Config::default();
+    config.bar.widgets.bluetooth.format_off = "{name}".into();
+    assert_only(config, "bar_widget", "bar widget bluetooth: `format_off`");
+
+    let mut config = Config::default();
+    config.bar.widgets.date.format = "%K".into();
+    assert_only(config, "bar_widget", "bar widget date: `format`");
+
+    let mut config = Config::default();
+    config.bar.widgets.microphone.step = 0;
+    assert_only(
+        config,
+        "bar_widget",
+        "bar widget microphone: `step` is 0; expected at least 1",
+    );
+
+    let mut config = Config::default();
+    config.bar.widgets.temperature.warning = 100;
+    assert_only(
+        config,
+        "bar_widget",
+        "bar widget temperature: `warning` is 100; expected at most `critical` (95)",
+    );
+
+    let mut config = Config::default();
+    config.bar.widgets.net_speed.interface = Some("../lo".into());
+    assert_only(config, "bar_widget", "bar widget net_speed: `interface`");
+
+    let intervals: [(&str, Clear); 4] = [
+        ("net_speed", |c| c.bar.widgets.net_speed.interval_ms = 0),
+        ("temperature", |c| c.bar.widgets.temperature.interval_ms = 0),
+        ("cpu", |c| c.bar.widgets.cpu.interval_ms = 0),
+        ("memory", |c| c.bar.widgets.memory.interval_ms = 0),
+    ];
+    for (kind, clear) in intervals {
+        let mut config = Config::default();
+        clear(&mut config);
+        assert_only(
+            config,
+            "bar_widget",
+            &format!("bar widget {kind}: `interval_ms` is 0; expected at least 1"),
+        );
+    }
+
+    let clears: [(&str, Clear); 5] = [
+        ("microphone", |c| c.bar.widgets.microphone.icons.clear()),
+        ("bluetooth", |c| c.bar.widgets.bluetooth.icons.clear()),
+        ("temperature", |c| c.bar.widgets.temperature.icons.clear()),
+        ("cpu", |c| c.bar.widgets.cpu.icons.clear()),
+        ("memory", |c| c.bar.widgets.memory.icons.clear()),
+    ];
+    for (kind, clear) in clears {
+        let mut config = Config::default();
+        clear(&mut config);
+        assert_only(
+            config,
+            "bar_widget",
+            &format!("bar widget {kind}: `icons` is []; expected at least one icon"),
+        );
+    }
+}
+
+#[test]
 fn bar_widget_ipc_text_names() {
     let mut config = Config::default();
     config.bar.left.push(WidgetConfig::ipc_text("Mode"));

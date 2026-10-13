@@ -44,10 +44,17 @@ pub struct View<'a> {
 
 static NO_SYSTEM: SystemState = SystemState {
     clock: None,
+    date: None,
     clock_alt: BTreeSet::new(),
     battery: None,
     volume: None,
+    microphone: None,
     network: None,
+    net_speed: None,
+    bluetooth: None,
+    temperature: None,
+    cpu: None,
+    memory: None,
     tray: Vec::new(),
     mpris: None,
     menu: None,
@@ -71,11 +78,22 @@ impl<'a> From<&'a OutputView> for View<'a> {
 pub struct SystemState {
     /// Now, in the clock's time zone.
     pub clock: Option<jiff::Zoned>,
-    /// Clock instances showing their `alt_format`.
+    /// Now, in the date's time zone.
+    pub date: Option<jiff::Zoned>,
+    /// Clock and date instances showing their `alt_format`.
     pub clock_alt: BTreeSet<usize>,
     pub battery: Option<BatteryState>,
     pub volume: Option<VolumeState>,
+    /// The default source.
+    pub microphone: Option<VolumeState>,
     pub network: Option<NetworkState>,
+    pub net_speed: Option<NetSpeed>,
+    pub bluetooth: Option<BluetoothState>,
+    /// °C of each picked sensor, in the configured order.
+    pub temperature: Option<Vec<f64>>,
+    /// Percent busy.
+    pub cpu: Option<f64>,
+    pub memory: Option<MemoryState>,
     /// In registration order.
     pub tray: Vec<TrayItem>,
     pub mpris: Option<MprisState>,
@@ -92,11 +110,18 @@ pub struct SystemState {
 #[derive(Clone, Debug, PartialEq)]
 pub enum SystemUpdate {
     Clock(jiff::Zoned),
-    /// Flips a clock instance between its formats.
+    Date(jiff::Zoned),
+    /// Flips a clock or date instance between its formats.
     ToggleClock(usize),
     Battery(Option<BatteryState>),
     Volume(Option<VolumeState>),
+    Microphone(Option<VolumeState>),
     Network(Option<NetworkState>),
+    NetSpeed(Option<NetSpeed>),
+    Bluetooth(Option<BluetoothState>),
+    Temperature(Option<Vec<f64>>),
+    Cpu(Option<f64>),
+    Memory(Option<MemoryState>),
     Tray(Vec<TrayItem>),
     Mpris(Option<MprisState>),
     /// A tray menu read or re-read; `None` closes it.
@@ -128,6 +153,7 @@ impl SystemState {
         }
         let changed = match update {
             SystemUpdate::Clock(now) => set(&mut self.clock, Some(now)),
+            SystemUpdate::Date(now) => set(&mut self.date, Some(now)),
             SystemUpdate::ToggleClock(index) => {
                 if !self.clock_alt.remove(&index) {
                     self.clock_alt.insert(index);
@@ -136,7 +162,13 @@ impl SystemState {
             }
             SystemUpdate::Battery(battery) => set(&mut self.battery, battery),
             SystemUpdate::Volume(volume) => set(&mut self.volume, volume),
+            SystemUpdate::Microphone(volume) => set(&mut self.microphone, volume),
             SystemUpdate::Network(network) => set(&mut self.network, network),
+            SystemUpdate::NetSpeed(speed) => set(&mut self.net_speed, speed),
+            SystemUpdate::Bluetooth(bluetooth) => set(&mut self.bluetooth, bluetooth),
+            SystemUpdate::Temperature(temps) => set(&mut self.temperature, temps),
+            SystemUpdate::Cpu(usage) => set(&mut self.cpu, usage),
+            SystemUpdate::Memory(memory) => set(&mut self.memory, memory),
             SystemUpdate::Tray(items) => set(&mut self.tray, items),
             SystemUpdate::Mpris(mpris) => set(&mut self.mpris, mpris),
             SystemUpdate::Menu(menu) => set(&mut self.menu, menu),
@@ -213,6 +245,53 @@ pub struct NetworkState {
     pub ssid: Option<String>,
     /// Percent.
     pub strength: Option<u8>,
+}
+
+/// Bytes per second.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct NetSpeed {
+    pub down: f64,
+    pub up: f64,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct BluetoothState {
+    /// Some adapter is powered.
+    pub powered: bool,
+    /// Names of the connected devices, sorted.
+    pub devices: Vec<String>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct MemoryState {
+    /// Bytes not available to new programs.
+    pub used: u64,
+    pub total: u64,
+    pub swap_used: u64,
+    pub swap_total: u64,
+}
+
+impl MemoryState {
+    /// Percent of memory used.
+    #[must_use]
+    pub fn used_percent(&self) -> f64 {
+        percent(self.used, self.total)
+    }
+
+    /// Percent of swap used; `0` without swap.
+    #[must_use]
+    pub fn swap_percent(&self) -> f64 {
+        percent(self.swap_used, self.swap_total)
+    }
+}
+
+#[expect(clippy::cast_precision_loss, reason = "a percentage")]
+fn percent(part: u64, whole: u64) -> f64 {
+    if whole == 0 {
+        0.0
+    } else {
+        part as f64 / whole as f64 * 100.0
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
