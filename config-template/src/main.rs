@@ -13,12 +13,6 @@ const GRAY5: &str = "#60728A";
 const WHITE1: &str = "#BBC3D4";
 const RED: &str = "#BF616A";
 
-const IDE: u8 = 1;
-const FIREFOX: u8 = 2;
-const SOCIAL: u8 = 12;
-const SECURITY: u8 = 13;
-const SPOTIFY: u8 = 14;
-
 fn main() -> std::process::ExitCode {
     locus::run(config())
 }
@@ -29,22 +23,12 @@ fn sh(script: &str) -> Command {
 
 fn config() -> Config {
     let mut b = Config::builder()
-        .workspaces(14)
-        .label(IDE, "IDE")
-        .icon(IDE, "\u{e3bf}")
-        .label(FIREFOX, "Firefox")
-        .icon(FIREFOX, "\u{e658}")
-        .label(SOCIAL, "Social")
-        .icon(SOCIAL, "\u{f0bd1}")
-        .label(SECURITY, "Security")
-        .icon(SECURITY, "\u{f0483}")
-        .label(SPOTIFY, "Spotify")
-        .icon(SPOTIFY, "\u{f02cb}")
+        .workspaces(9)
         .layout(LayoutKind::Stack)
         .default_width(0.5)
         .gaps(10.0, 5.0)
         .border(2.0, WHITE1, GRAY3, RED)
-        .corner_radius(0.0)
+        .corner_radius(8.0)
         .background(BACKGROUND)
         .bind(SUPER, Key::h, Action::FocusPrev)
         .bind(SUPER, Key::l, Action::FocusNext)
@@ -89,6 +73,18 @@ fn config() -> Config {
             SUPER,
             Key::Return,
             Action::Spawn(cmd([TERMINAL, "--gtk-single-instance=false"])),
+        )
+        .scratchpad(
+            Scratchpad::new(
+                "term",
+                cmd([
+                    TERMINAL,
+                    "--gtk-single-instance=false",
+                    "--class=com.locus.scratch-term",
+                ]),
+            )
+            .app_id("com.locus.scratch-term")
+            .key(SUPER, Key::grave),
         )
         .bind(SUPER, Key::Tab, Action::CycleLayout)
         .bind(SUPER, Key::q, Action::Close)
@@ -147,9 +143,8 @@ fn config() -> Config {
     for n in 1..=9u8 {
         let key = Key::from_char(char::from(b'0' + n));
         let roman = ["I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX"][usize::from(n - 1)];
-        let workspace = n + 2;
-        b = b.label(workspace, roman);
-        if let Some(number) = WorkspaceNumber::new(workspace) {
+        b = b.label(n, roman);
+        if let Some(number) = WorkspaceNumber::new(n) {
             b = b
                 .bind(
                     SUPER,
@@ -164,21 +159,6 @@ fn config() -> Config {
                         follow: true,
                     },
                 );
-        }
-    }
-    for (key, workspace) in [
-        (Key::_1, IDE),
-        (Key::_2, FIREFOX),
-        (Key::_4, SOCIAL),
-        (Key::_8, SECURITY),
-        (Key::_9, SPOTIFY),
-    ] {
-        if let Some(number) = WorkspaceNumber::new(workspace) {
-            b = b.bind(
-                SUPER | ALT,
-                key,
-                Action::FocusWorkspace(WorkspaceRef::Number(number)),
-            );
         }
     }
     b.keyboard(KeyboardConfig {

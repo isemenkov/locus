@@ -39,6 +39,10 @@ come from the same one.
   `plans/steps/`, `plans/changes/` and `research/`, with
   `docs/roadmap.md` (was `implementation-plan.md`), `docs/process.md`
   for the change and versioning rules, and an index in `docs/README.md`.
+- Config template: nine workspaces, I to IX on `Super+1`..`Super+9`
+  (the named IDE, Firefox, Social, Security and Spotify workspaces and
+  their `Super+Alt` bindings are gone), 8 px window corner radius, and a
+  ghostty scratchpad terminal on `Super+grave`.
 
 ### Fixed
 
