@@ -18,6 +18,12 @@ come from the same one.
   `docs/roadmap.md` (was `implementation-plan.md`), `docs/process.md`
   for the change and versioning rules, and an index in `docs/README.md`.
 
+### Fixed
+
+- `cargo xtask ci` passes between releases: the checkout test of
+  `release-check` expects `config-template/` to name the last released
+  tag while the version names the next one.
+
 ## [0.1.0] - 2026-10-11
 
 The first release: a scrolling tiling Wayland compositor configured by a

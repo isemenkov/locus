@@ -95,6 +95,14 @@ pub(crate) fn check(root: &Path, tag: Option<&str>) -> Result<Vec<String>> {
         }
     }
 
+    problems.extend(template_problems(root, &want)?);
+    Ok(problems)
+}
+
+/// Every tag in `config-template/` other than `want`, each naming its
+/// file.
+fn template_problems(root: &Path, want: &str) -> Result<Vec<String>> {
+    let mut problems = Vec::new();
     for file in files(&root.join("config-template"))? {
         let Ok(text) = fs::read_to_string(&file) else {
             continue;
@@ -220,6 +228,16 @@ mod tests {
         dir
     }
 
+    /// The newest released version: the first `## [x.y.z]` heading.
+    fn latest_release(changelog: &str) -> Option<&str> {
+        changelog.lines().find_map(|line| {
+            let version = line.strip_prefix("## [")?.split(']').next()?;
+            version
+                .starts_with(|c: char| c.is_ascii_digit())
+                .then_some(version)
+        })
+    }
+
     const GOOD: &str = "# Changelog\n\n## [Unreleased]\n\n## [0.2.0] - 2026-11-02\n\nIPC protocol version 3.\n\n## [0.1.0] - 2026-10-09\n";
 
     #[test]
@@ -281,14 +299,29 @@ mod tests {
     }
 
     #[test]
+    fn the_latest_release_skips_unreleased() {
+        assert_eq!(latest_release(GOOD), Some("0.2.0"));
+        assert_eq!(latest_release("# Changelog\n\n## [Unreleased]\n"), None);
+    }
+
+    /// Between releases the template names the last released version,
+    /// once a version section exists it must be ready to tag.
+    #[test]
     fn this_checkout_names_one_tag() {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
-        let problems = check(root, None).unwrap();
-        assert!(
-            problems
-                .iter()
-                .all(|p| p.starts_with("CHANGELOG.md: `## [")),
-            "{problems:?}"
-        );
+        let version = version(root).unwrap();
+        let changelog = fs::read_to_string(root.join("CHANGELOG.md")).unwrap();
+        let problems: Vec<String> = if section(&changelog, &version).is_some() {
+            check(root, None)
+                .unwrap()
+                .into_iter()
+                .filter(|p| !p.starts_with("CHANGELOG.md: `## ["))
+                .collect()
+        } else {
+            assert!(changelog.contains("## [Unreleased]"));
+            let released = latest_release(&changelog).unwrap();
+            template_problems(root, &format!("v{released}")).unwrap()
+        };
+        assert!(problems.is_empty(), "{problems:?}");
     }
 }
