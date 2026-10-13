@@ -103,26 +103,32 @@ fn debug_state_is_pretty() {
     let printed: Value = serde_json::from_str(&stdout(&output)).unwrap();
     let mut expected = snapshot();
     expected["xwayland"] = Value::Null;
+    expected["keyboard"] = Value::Null;
     assert_eq!(printed, expected);
     assert!(stdout(&output).lines().count() > 10);
     server.join().unwrap();
 }
 
 #[test]
-fn debug_state_shows_the_x_display() {
+fn debug_state_shows_the_x_display_and_keyboard_layout() {
     let dir = tempfile::tempdir().unwrap();
     let xwayland = json!({"display": ":1", "running": true, "client_windows": 2});
+    let keyboard = json!({"index": 1, "short": "ua", "name": "Ukrainian"});
     let (path, server) = serve(
         dir.path(),
-        vec![vec![
-            json!({"type": "state", "state": snapshot(), "xwayland": xwayland}),
-        ]],
+        vec![vec![json!({
+            "type": "state",
+            "state": snapshot(),
+            "xwayland": xwayland,
+            "keyboard": keyboard,
+        })]],
     );
     let output = locusctl(Some(&path), &["debug", "state"]);
     assert!(output.status.success(), "{}", stderr(&output));
     let printed: Value = serde_json::from_str(&stdout(&output)).unwrap();
     let mut expected = snapshot();
     expected["xwayland"] = xwayland;
+    expected["keyboard"] = keyboard;
     assert_eq!(printed, expected);
     server.join().unwrap();
 }

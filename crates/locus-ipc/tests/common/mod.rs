@@ -13,8 +13,8 @@ use locus_core::{
     WorkspaceNumber, WorkspaceRef, WorkspaceSnapshot,
 };
 use locus_ipc::{
-    ErrorCode, Event, IpcError, Message, OutputFrameStats, Request, Spread, Topic, WindowInfo,
-    WindowKind, XwaylandStatus,
+    ErrorCode, Event, IpcError, KeyboardLayout, Message, OutputFrameStats, Request, Spread, Topic,
+    WindowInfo, WindowKind, XwaylandStatus,
 };
 
 pub(crate) fn window(n: u64) -> WindowId {
@@ -214,6 +214,8 @@ pub(crate) fn action_fixture(witness: &Action) -> Action {
         Action::Close => Action::Close,
         Action::Spawn(_) => Action::Spawn(Command::new(["foot", "-e", "htop"]).unwrap()),
         Action::PowerOutputs(_) => Action::PowerOutputs(false),
+        Action::NextKeyboardLayout => Action::NextKeyboardLayout,
+        Action::PrevKeyboardLayout => Action::PrevKeyboardLayout,
         Action::Quit => Action::Quit,
     }
 }
@@ -312,7 +314,18 @@ pub(crate) fn all_events() -> Vec<Event> {
         name: "mode".to_owned(),
         text: Some("resize".to_owned()),
     });
+    events.push(Event::KeyboardLayoutChanged {
+        layout: keyboard_layout(),
+    });
     events
+}
+
+pub(crate) fn keyboard_layout() -> KeyboardLayout {
+    KeyboardLayout {
+        index: 1,
+        short: "ua".to_owned(),
+        name: "Ukrainian".to_owned(),
+    }
 }
 
 fn request_fixture(witness: &Request) -> Request {
@@ -379,6 +392,7 @@ fn message_fixture(witness: &Message) -> Message {
                 running: true,
                 client_windows: 2,
             }),
+            keyboard: Some(keyboard_layout()),
         },
         Message::Workspaces { .. } => Message::Workspaces {
             workspaces: vec![populated().workspaces[0].clone()],
@@ -447,6 +461,7 @@ pub(crate) fn all_messages() -> Vec<Message> {
         Message::State {
             state: populated(),
             xwayland: None,
+            keyboard: Some(keyboard_layout()),
         },
         Message::Workspaces {
             workspaces: Vec::new(),

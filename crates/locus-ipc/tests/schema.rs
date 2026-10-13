@@ -198,14 +198,24 @@ fn ipc_error_displays_code_and_message() {
 }
 
 #[test]
-fn a_state_without_xwayland_parses() {
+fn a_state_without_xwayland_or_keyboard_parses() {
     let mut value = serde_json::to_value(Message::State {
         state: common::populated(),
         xwayland: None,
+        keyboard: None,
     })
     .unwrap();
     assert_eq!(value["xwayland"], serde_json::Value::Null);
+    assert_eq!(value["keyboard"], serde_json::Value::Null);
     value.as_object_mut().unwrap().remove("xwayland");
+    value.as_object_mut().unwrap().remove("keyboard");
     let message: Message = serde_json::from_value(value).unwrap();
-    assert!(matches!(message, Message::State { xwayland: None, .. }));
+    assert!(matches!(
+        message,
+        Message::State {
+            xwayland: None,
+            keyboard: None,
+            ..
+        }
+    ));
 }

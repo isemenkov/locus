@@ -4,7 +4,8 @@
 //! after the subscription are race-free (§11). State events are only
 //! triggers: each read that brought them sends one `state` request once
 //! the previous one is answered. `bar_text_changed` events update the
-//! texts directly. Actions go out one request at a time, in order, each after
+//! texts directly, `keyboard_layout_changed` the layout, which a `state`
+//! reply also carries. Actions go out one request at a time, in order, each after
 //! the previous reply; an error reply is logged. On close or error the
 //! connection is dropped and [`Update::Disconnected`] reported; the caller
 //! reconnects after [`IpcProvider::retry_delay`], 250 ms doubling to 5 s
@@ -245,11 +246,17 @@ impl<C: Connector> IpcProvider<C> {
             Message::Event {
                 event: Event::BarTextChanged { name, text },
             } => updates.push(Update::System(SystemUpdate::Text { name, text })),
+            Message::Event {
+                event: Event::KeyboardLayoutChanged { layout },
+            } => updates.push(Update::System(SystemUpdate::Keyboard(Some(layout)))),
             Message::Event { .. } => self.stale = true,
             Message::BarTexts { texts } => updates.push(Update::System(SystemUpdate::Texts(texts))),
-            Message::State { state, .. } if envelope.id == self.state_in_flight => {
+            Message::State {
+                state, keyboard, ..
+            } if envelope.id == self.state_in_flight => {
                 self.state_in_flight = None;
                 self.retry = FIRST_RETRY;
+                updates.push(Update::System(SystemUpdate::Keyboard(keyboard)));
                 updates.push(Update::Snapshot(state));
             }
             body if envelope.id.is_some() && envelope.id == self.action_in_flight => {
@@ -295,6 +302,7 @@ impl<C: Connector> IpcProvider<C> {
             updates.push(Update::System(SystemUpdate::Texts(
                 std::collections::BTreeMap::default(),
             )));
+            updates.push(Update::System(SystemUpdate::Keyboard(None)));
             updates.push(Update::Disconnected);
         }
         self.state_in_flight = None;

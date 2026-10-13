@@ -12,6 +12,7 @@ use locus_bar::model::SystemUpdate;
 use locus_bar::providers::locus_ipc::{Connector, IpcProvider, Update};
 use locus_bar::{BarError, parse_handoff};
 use locus_core::Action;
+use locus_ipc::KeyboardLayout;
 use serde_json::{Value, json};
 
 /// Hands out prepared streams; fails when none is left.
@@ -126,7 +127,46 @@ fn subscribes_then_asks_for_the_state() {
     );
     server.reply(&state["id"], json!({"type": "state", "state": snapshot()}));
     let updates = read_until(&mut provider, |u| (!u.is_empty()).then_some(u));
-    assert_eq!(updates, [Update::Snapshot(snapshot())]);
+    assert_eq!(
+        updates,
+        [
+            Update::System(SystemUpdate::Keyboard(None)),
+            Update::Snapshot(snapshot())
+        ]
+    );
+}
+
+#[test]
+fn the_keyboard_layout_comes_with_the_state_and_its_event() {
+    let (mut provider, mut server) = connected();
+    let _subscribe = server.recv();
+    let state = server.recv();
+    let _texts = server.recv();
+    let us = json!({"index": 0, "short": "us", "name": "English (US)"});
+    server.reply(
+        &state["id"],
+        json!({"type": "state", "state": snapshot(), "keyboard": us}),
+    );
+    let updates = read_until(&mut provider, |u| (!u.is_empty()).then_some(u));
+    let layout = |index, short: &str, name: &str| {
+        Update::System(SystemUpdate::Keyboard(Some(KeyboardLayout {
+            index,
+            short: short.to_owned(),
+            name: name.to_owned(),
+        })))
+    };
+    assert_eq!(updates[0], layout(0, "us", "English (US)"));
+    server.send(&json!({
+        "v": 1,
+        "type": "event",
+        "event": {
+            "type": "keyboard_layout_changed",
+            "layout": {"index": 1, "short": "ua", "name": "Ukrainian"},
+        },
+    }));
+    let updates = read_until(&mut provider, |u| (!u.is_empty()).then_some(u));
+    assert_eq!(updates, [layout(1, "ua", "Ukrainian")]);
+    assert_eq!(server.drain(), [] as [Value; 0]);
 }
 
 #[test]
@@ -238,6 +278,7 @@ fn a_closed_connection_clears_and_reconnects_with_backoff() {
         updates,
         [
             Update::System(SystemUpdate::Texts(BTreeMap::new())),
+            Update::System(SystemUpdate::Keyboard(None)),
             Update::Disconnected
         ]
     );

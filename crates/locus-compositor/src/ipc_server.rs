@@ -359,6 +359,7 @@ impl LocusState {
             Request::State => Message::State {
                 state: self.wm.snapshot(),
                 xwayland: self.xwayland_status(),
+                keyboard: self.keyboard_layout.clone(),
             },
             Request::Workspaces => Message::Workspaces {
                 workspaces: locus_ipc::workspaces(&self.wm.snapshot()),
@@ -413,7 +414,11 @@ impl LocusState {
         }
         let needs_output = !matches!(
             action,
-            Action::Spawn(_) | Action::Quit | Action::PowerOutputs(_)
+            Action::Spawn(_)
+                | Action::Quit
+                | Action::PowerOutputs(_)
+                | Action::NextKeyboardLayout
+                | Action::PrevKeyboardLayout
         );
         if needs_output && self.outputs.is_empty() {
             return Message::Error(IpcError::new(ErrorCode::NoOutput, "no output is connected"));
@@ -469,7 +474,7 @@ impl LocusState {
         self.ipc_send_event(Event::from(change));
     }
 
-    fn ipc_send_event(&mut self, event: Event) {
+    pub(crate) fn ipc_send_event(&mut self, event: Event) {
         let topic = event.topic();
         let subscribers: Vec<u64> = self
             .ipc

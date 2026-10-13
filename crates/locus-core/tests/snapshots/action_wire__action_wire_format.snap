@@ -84,6 +84,12 @@ expression: actions
     "args": false
   },
   {
+    "type": "next_keyboard_layout"
+  },
+  {
+    "type": "prev_keyboard_layout"
+  },
+  {
     "type": "quit"
   }
 ]

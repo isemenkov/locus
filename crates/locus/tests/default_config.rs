@@ -20,12 +20,15 @@ fn kind(action: &Action) -> &'static str {
         Action::Close => "close",
         Action::Spawn(_) => "spawn",
         Action::PowerOutputs(_) => "power_outputs",
+        Action::NextKeyboardLayout => "next_keyboard_layout",
+        Action::PrevKeyboardLayout => "prev_keyboard_layout",
         Action::Quit => "quit",
     }
 }
 
-/// Every kind but `focus_window` (window ids exist only at runtime) and
-/// `power_outputs` (idle daemons run it, not keys).
+/// Every kind but `focus_window` (window ids exist only at runtime),
+/// `power_outputs` (idle daemons run it, not keys) and the keyboard layout
+/// switches (the default keymap has one layout).
 const ALL_KINDS: [&str; 15] = [
     "focus_next",
     "focus_prev",

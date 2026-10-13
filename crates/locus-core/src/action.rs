@@ -34,6 +34,9 @@ pub enum Action {
     /// Turns every output's display off (`false`) or back on; any input
     /// turns them on again.
     PowerOutputs(bool),
+    /// The keyboard's next xkb layout, wrapping around.
+    NextKeyboardLayout,
+    PrevKeyboardLayout,
     Quit,
 }
 

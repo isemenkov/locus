@@ -7,6 +7,37 @@ pins one release through its `tag`; `locus-bar` and `locus-wallpaper` must
 come from the same one. Every change has its own version; versions marked
 `(untagged)` have no tag and are reached only through a branch or commit.
 
+## [0.3.0] - 2026-10-13
+
+IPC protocol version 1; event log format version 1.
+
+### Added
+
+- Bar icon size: `BarStyle::icon_size` and `WidgetStyle::icon_size`
+  (logical pixels) draw icons bigger or smaller than the text. Icons are
+  Nerd Font and emoji characters, whether from `icons` or typed into a
+  format; unset, they keep the text size.
+- `layout` widget formats: `format` with `{name}` and `{icon}`, and
+  `icons: LayoutIcons { scroll, stack, grid }`. The default `{name}`
+  shows what it did before.
+- `keyboard_layout` bar widget: the active keyboard layout as `{short}`
+  (`us`), `{name}` (`English (US)`) or `{icon}` (its `icons` map by
+  short name). A left click or the wheel switches layouts.
+- `Action::NextKeyboardLayout` and `Action::PrevKeyboardLayout`, also
+  as `locusctl action next-keyboard-layout` / `prev-keyboard-layout`.
+- IPC: `keyboard_layout_changed` events on the new `keyboard` topic, and
+  `keyboard` in the `state` reply (`locusctl debug state` shows it).
+
+### Changed
+
+- **Breaking:** `BarStyle` and `WidgetStyle` gain `icon_size`, and
+  `LayoutOptions` gains `format` and `icons`. A config that lists every
+  field of these structs no longer compiles; add the new fields or end
+  the literal with `..Default::default()`.
+- **Breaking:** `Action` gains `NextKeyboardLayout` and
+  `PrevKeyboardLayout`; a config matching every `Action` needs the two
+  arms.
+
 ## [0.2.0] - 2026-10-13
 
 IPC protocol version 1; event log format version 1.
@@ -226,6 +257,7 @@ version 1.
   from GDM or SDDM.
 - `locusctl debug frames` reports no damage share on the udev backend.
 
+[0.3.0]: https://github.com/isemenkov/locus/releases/tag/v0.3.0
 [0.2.0]: https://github.com/isemenkov/locus/releases/tag/v0.2.0
 [0.1.4]: https://github.com/isemenkov/locus/releases/tag/v0.1.4
 [0.1.0]: https://github.com/isemenkov/locus/releases/tag/v0.1.0

@@ -63,6 +63,8 @@ fn action_fixture(witness: &Action) -> Action {
         Action::Close => Action::Close,
         Action::Spawn(_) => Action::Spawn(Command::new(["foot", "-e", "htop"]).unwrap()),
         Action::PowerOutputs(_) => Action::PowerOutputs(false),
+        Action::NextKeyboardLayout => Action::NextKeyboardLayout,
+        Action::PrevKeyboardLayout => Action::PrevKeyboardLayout,
         Action::Quit => Action::Quit,
     }
 }
@@ -143,6 +145,8 @@ fn all_actions() -> Vec<Action> {
         Action::Close,
         Action::Spawn(Command::new(["true"]).unwrap()),
         Action::PowerOutputs(true),
+        Action::NextKeyboardLayout,
+        Action::PrevKeyboardLayout,
         Action::Quit,
     ]
     .iter()

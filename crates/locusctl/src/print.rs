@@ -1,7 +1,10 @@
 use std::io::{self, Write};
 
 use locus_core::{LayoutKind, StateSnapshot, WorkspaceSnapshot};
-use locus_ipc::{Event, Message, OutputFrameStats, Spread, WindowInfo, WindowKind, XwaylandStatus};
+use locus_ipc::{
+    Event, KeyboardLayout, Message, OutputFrameStats, Spread, WindowInfo, WindowKind,
+    XwaylandStatus,
+};
 use serde::Serialize;
 
 /// One compact JSON value per line.
@@ -16,15 +19,23 @@ struct DebugState<'a> {
     #[serde(flatten)]
     state: &'a StateSnapshot,
     xwayland: Option<&'a XwaylandStatus>,
+    keyboard: Option<&'a KeyboardLayout>,
 }
 
-/// The snapshot with the session's X display beside it, indented.
+/// The snapshot with the session's X display and keyboard layout beside
+/// it, indented.
 pub(crate) fn debug_state(
     out: &mut impl Write,
     state: &StateSnapshot,
     xwayland: Option<&XwaylandStatus>,
+    keyboard: Option<&KeyboardLayout>,
 ) -> io::Result<()> {
-    serde_json::to_writer_pretty(&mut *out, &DebugState { state, xwayland })?;
+    let debug = DebugState {
+        state,
+        xwayland,
+        keyboard,
+    };
+    serde_json::to_writer_pretty(&mut *out, &debug)?;
     writeln!(out)
 }
 

@@ -3,6 +3,7 @@ use locus_core::{Action, LayoutKind};
 use tiny_skia::Pixmap;
 
 use super::{Cx, Widget};
+use crate::engine::format::render;
 use crate::engine::layout::Span;
 use crate::engine::{Button, Click};
 use crate::model::View;
@@ -21,22 +22,41 @@ fn name(layout: LayoutKind) -> &'static str {
     }
 }
 
+impl LayoutWidget {
+    /// `None` hides the widget.
+    fn text(&self, view: View<'_>) -> Option<String> {
+        let layout = view.output.layout?;
+        let icons = &self.options.icons;
+        let icon = match layout {
+            LayoutKind::Scroll => &icons.scroll,
+            LayoutKind::Stack => &icons.stack,
+            LayoutKind::Grid => &icons.grid,
+        };
+        let text = render(&self.options.format, |key| match key {
+            "name" => name(layout).to_owned(),
+            "icon" => icon.clone(),
+            _ => String::new(),
+        });
+        (!text.is_empty()).then_some(text)
+    }
+}
+
 impl Widget for LayoutWidget {
     fn measure(&self, view: View<'_>, cx: &mut Cx<'_>) -> f32 {
-        let Some(layout) = view.output.layout else {
+        let Some(text) = self.text(view) else {
             return 0.0;
         };
         let look = cx.resolve(&self.options.style);
-        cx.measure(&look, name(layout)) + 2.0 * cx.padding()
+        cx.measure(&look, &text) + 2.0 * cx.padding()
     }
 
     fn paint(&self, view: View<'_>, cx: &mut Cx<'_>, span: Span, pixmap: &mut Pixmap) {
-        let Some(layout) = view.output.layout else {
+        let Some(text) = self.text(view) else {
             return;
         };
         let look = cx.resolve(&self.options.style);
         let x = span.x + cx.padding();
-        cx.draw(pixmap, &look, name(layout), x, None, look.foreground);
+        cx.draw(pixmap, &look, &text, x, None, look.foreground);
     }
 
     fn hit(&self, view: View<'_>, _: &mut Cx<'_>, _: Span, _: f32, button: Button) -> Vec<Click> {

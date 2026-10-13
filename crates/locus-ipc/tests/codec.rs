@@ -12,8 +12,8 @@ use locus_core::{
     WorkspaceRef, WorkspaceSnapshot,
 };
 use locus_ipc::{
-    Codec, Envelope, ErrorCode, Event, IpcError, JsonLines, LineBuffer, LineTooLong, Message,
-    Request, Topic, WindowInfo, WindowKind, XwaylandStatus, decode_request,
+    Codec, Envelope, ErrorCode, Event, IpcError, JsonLines, KeyboardLayout, LineBuffer,
+    LineTooLong, Message, Request, Topic, WindowInfo, WindowKind, XwaylandStatus, decode_request,
 };
 use proptest::collection::vec;
 use proptest::option;
@@ -126,6 +126,8 @@ fn action() -> impl Strategy<Value = Action> {
         Just(Action::Close),
         vec(text(), 1..4).prop_map(|argv| Action::Spawn(Command::new(argv).unwrap())),
         any::<bool>().prop_map(Action::PowerOutputs),
+        Just(Action::NextKeyboardLayout),
+        Just(Action::PrevKeyboardLayout),
         Just(Action::Quit),
     ]
 }
@@ -333,6 +335,14 @@ fn xwayland_status() -> impl Strategy<Value = XwaylandStatus> {
     })
 }
 
+fn keyboard_layout() -> impl Strategy<Value = KeyboardLayout> {
+    (any::<u32>(), text(), text()).prop_map(|(index, short, name)| KeyboardLayout {
+        index,
+        short,
+        name,
+    })
+}
+
 fn window_info() -> impl Strategy<Value = WindowInfo> {
     (
         window(),
@@ -366,8 +376,16 @@ fn message() -> impl Strategy<Value = Message> {
             protocol,
             compositor
         }),
-        (state_snapshot(), option::of(xwayland_status()))
-            .prop_map(|(state, xwayland)| Message::State { state, xwayland }),
+        (
+            state_snapshot(),
+            option::of(xwayland_status()),
+            option::of(keyboard_layout())
+        )
+            .prop_map(|(state, xwayland, keyboard)| Message::State {
+                state,
+                xwayland,
+                keyboard
+            }),
         vec(workspace_snapshot(), 0..3).prop_map(|workspaces| Message::Workspaces { workspaces }),
         vec(window_info(), 0..3).prop_map(|windows| Message::Windows { windows }),
         Just(Message::Ok),
@@ -379,6 +397,9 @@ fn message() -> impl Strategy<Value = Message> {
         }),
         (text(), option::of(text())).prop_map(|(name, text)| Message::Event {
             event: Event::BarTextChanged { name, text }
+        }),
+        keyboard_layout().prop_map(|layout| Message::Event {
+            event: Event::KeyboardLayoutChanged { layout }
         }),
         prop::collection::btree_map(text(), text(), 0..3)
             .prop_map(|texts| Message::BarTexts { texts }),

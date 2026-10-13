@@ -213,14 +213,25 @@ fn bar() -> BarConfig {
                 ..Default::default()
             }),
             WidgetConfig::Layout(LayoutOptions {
+                format: "{icon}".into(),
                 style: segment(GRAY2, PowerlineDirection::Right),
+                ..Default::default()
             }),
-            WidgetConfig::Title(TitleOptions {
-                max_chars: 80,
+            WidgetConfig::KeyboardLayout(KeyboardLayoutOptions {
+                style: segment(GRAY3, PowerlineDirection::Right),
+                format: "{icon}".into(),
+                icons: [
+                    ("us".into(), "\u{1f1fa}\u{1f1f8}".into()),
+                    ("ua".into(), "\u{1f1fa}\u{1f1e6}".into()),
+                ]
+                .into(),
                 ..Default::default()
             }),
         ],
-        center: vec![],
+        center: vec![WidgetConfig::Title(TitleOptions {
+            max_chars: 80,
+            ..Default::default()
+        })],
         right: vec![
             WidgetConfig::Network(NetworkOptions {
                 style: right(GRAY1),
@@ -299,6 +310,7 @@ fn bar() -> BarConfig {
             spacing: 0.0,
             margin: 0.0,
             decoration: Decoration::None,
+            icon_size: Some(18.0),
         },
         ..BarConfig::default()
     }

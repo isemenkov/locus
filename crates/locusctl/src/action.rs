@@ -74,6 +74,10 @@ pub(crate) enum ActionCmd {
     },
     /// Turn every output's display off or on (any input turns them on)
     PowerOutputs { state: Power },
+    /// Switch the keyboard to its next layout
+    NextKeyboardLayout,
+    /// Switch the keyboard to its previous layout
+    PrevKeyboardLayout,
     /// End the session
     Quit,
     #[command(about = r#"Any action as JSON, e.g. '{"type":"focus_next"}'"#)]
@@ -133,6 +137,8 @@ impl From<ActionCmd> for Action {
                 Err(_) => unreachable!("clap requires at least one argument"),
             },
             ActionCmd::PowerOutputs { state } => Self::PowerOutputs(state == Power::On),
+            ActionCmd::NextKeyboardLayout => Self::NextKeyboardLayout,
+            ActionCmd::PrevKeyboardLayout => Self::PrevKeyboardLayout,
             ActionCmd::Quit => Self::Quit,
             ActionCmd::Json { action } => action,
         }

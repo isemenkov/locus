@@ -123,7 +123,18 @@ locus-bar/src/
   `BT`, `TEMP`, `CPU`, `MEM`). Network speeds read `kB/s` below 1 MiB/s,
   then `MB/s`, then `GB/s`; temperatures `52°C`. Clock formats
   are `jiff` strftime with an optional time zone (offset or IANA name;
-  names are resolved at bar start, `bar_config` when unknown).
+  names are resolved at bar start, `bar_config` when unknown). `layout`
+  takes `{name}` and `{icon}` (`LayoutIcons` per layout kind);
+  `keyboard_layout` takes `{short}`, `{name}` and `{icon}` (its `icons`
+  map by short name, else `{short}`) and switches layouts on a left click
+  and the wheel.
+- **Icon size.** `Cx::measure` and `Cx::draw` cut every string into runs
+  of icons (Private Use Area and emoji characters, `text::pieces`) and
+  of other text; icon runs are shaped at `icon_size` (the widget's
+  `WidgetStyle`, else `BarStyle`, else the text size), each run centred
+  on the bar's middle. Equal sizes keep one run, so a bar without
+  `icon_size` draws exactly as before. A width limit cuts the run it
+  falls in with `…` and drops the rest.
 - **Layout and style.** Left from the left edge, right from the right,
   center centred and shifted clear of both; on overflow the title (else
   the last left widget) shrinks with `…`, then widgets are hidden.
@@ -179,7 +190,9 @@ locus-bar/src/
   skip ticks while a run is alive; a child whose stdout closed is reaped
   without blocking (killed after 2 s); children die with their runner.
   IPC text: the provider asks `bar_texts` after `state` and applies
-  `bar_text_changed`; a disconnect clears the texts.
+  `bar_text_changed`; a disconnect clears the texts. Keyboard layout:
+  the `state` reply's `keyboard` and each `keyboard_layout_changed` set
+  `SystemState::keyboard`; a disconnect clears it.
 - **No polling shell-outs** for core widgets: battery reads sysfs on uevent/
   timer, CPU, memory, temperature and network speed read `/proc` and
   `/sys` on timers, volume and microphone listen to PipeWire, the tray,

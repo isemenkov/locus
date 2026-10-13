@@ -165,8 +165,12 @@ fn run(cli: Cli, out: &mut impl Write) -> Result<(), Error> {
         Cmd::Debug {
             what: DebugCmd::State,
         } => match client.request(&Request::State)? {
-            Message::State { state, xwayland } => {
-                print::debug_state(out, &state, xwayland.as_ref())?;
+            Message::State {
+                state,
+                xwayland,
+                keyboard,
+            } => {
+                print::debug_state(out, &state, xwayland.as_ref(), keyboard.as_ref())?;
             }
             other => return Err(unexpected(&other)),
         },

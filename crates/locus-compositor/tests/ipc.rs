@@ -188,11 +188,11 @@ fn all_receives_every_broadcast_in_effect_order() {
         .collect();
     let reachable: BTreeSet<&str> = Event::TYPES
         .into_iter()
-        .filter(|t| !["urgent", "bar_text_changed"].contains(t))
+        .filter(|t| !["urgent", "bar_text_changed", "keyboard_layout_changed"].contains(t))
         .collect();
     assert_eq!(
         kinds, reachable,
-        "urgency has no compositor source yet; bar texts are no state change"
+        "urgency has no compositor source yet; bar texts and keyboard layouts are no state change"
     );
 }
 

@@ -6,10 +6,10 @@ use std::time::Duration;
 use locus_config::rules::{Matcher, Rule, RuleEffects, RuleExample, RuleName};
 use locus_config::{
     BatteryOptions, Binding, BluetoothOptions, ClickCommands, ClockOptions, Config, ConfigErrors,
-    CpuOptions, Decoration, Key, LayoutOptions, MemoryOptions, ModeConfig, Modifiers, MprisOptions,
-    NetSpeedOptions, NetworkOptions, Output, RuleBuilder, Scratchpad, ScratchpadDef,
-    TemperatureOptions, TitleOptions, TrayOptions, VolumeOptions, Wallpaper, WallpaperImage,
-    WidgetConfig, WidgetStyle, WorkspaceDef, cmd,
+    CpuOptions, Decoration, Key, KeyboardLayoutOptions, LayoutOptions, MemoryOptions, ModeConfig,
+    Modifiers, MprisOptions, NetSpeedOptions, NetworkOptions, Output, RuleBuilder, Scratchpad,
+    ScratchpadDef, TemperatureOptions, TitleOptions, TrayOptions, VolumeOptions, Wallpaper,
+    WallpaperImage, WidgetConfig, WidgetStyle, WorkspaceDef, cmd,
 };
 use locus_core::{Action, ScratchpadName, WindowProps, WorkspaceNumber, WorkspaceRef};
 
@@ -458,6 +458,7 @@ fn bar_style_checks() {
             decoration: Some(Decoration::Pill { radius: -2.0 }),
             ..WidgetStyle::default()
         },
+        ..LayoutOptions::default()
     }));
     assert_only(
         config,
@@ -469,6 +470,67 @@ fn bar_style_checks() {
     config.bar.style.margin = f32::INFINITY;
     config.bar.style.decoration = Decoration::Box { radius: -1.0 };
     assert_eq!(errors(config).codes(), ["bar_style", "bar_style"]);
+}
+
+#[test]
+fn icon_sizes_are_positive_and_fit_the_bar() {
+    let mut config = Config::default();
+    config.bar.height = 28;
+    config.bar.style.icon_size = Some(0.0);
+    assert_only(
+        config.clone(),
+        "bar_style",
+        "`bar.style.icon_size` must be finite, > 0 and at most the bar height, got 0",
+    );
+    config.bar.style.icon_size = Some(28.0);
+    config.clone().validate().unwrap();
+
+    let mut config = bar_with(WidgetConfig::KeyboardLayout(KeyboardLayoutOptions {
+        style: WidgetStyle {
+            icon_size: Some(29.0),
+            ..WidgetStyle::default()
+        },
+        ..KeyboardLayoutOptions::default()
+    }));
+    config.bar.height = 28;
+    assert_only(
+        config,
+        "bar_style",
+        "`bar.right[0].style.icon_size` must be finite, > 0 and at most the bar height, got 29",
+    );
+}
+
+#[test]
+fn layout_formats_take_their_placeholders() {
+    let config = bar_with(WidgetConfig::Layout(LayoutOptions {
+        format: "{icon} {name}".into(),
+        ..LayoutOptions::default()
+    }));
+    config.validate().unwrap();
+    let config = bar_with(WidgetConfig::Layout(LayoutOptions {
+        format: "{short}".into(),
+        ..LayoutOptions::default()
+    }));
+    assert_only(
+        config,
+        "bar_widget",
+        "unknown placeholder {short}; placeholders are {name} {icon}",
+    );
+
+    let config = bar_with(WidgetConfig::KeyboardLayout(KeyboardLayoutOptions {
+        format: "{icon} {short} {name}".into(),
+        ..KeyboardLayoutOptions::default()
+    }));
+    config.validate().unwrap();
+    let config = bar_with(WidgetConfig::KeyboardLayout(KeyboardLayoutOptions {
+        format: "{flag}".into(),
+        ..KeyboardLayoutOptions::default()
+    }));
+    assert_only(
+        config,
+        "bar_widget",
+        "unknown placeholder {flag}; placeholders are {short} {name} {icon}",
+    );
 }
 
 /// A bar with `widget` alone, at `right[0]`.

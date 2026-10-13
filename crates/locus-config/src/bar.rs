@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+
 use locus_core::Command;
 use serde::{Deserialize, Serialize};
 
@@ -61,6 +63,9 @@ pub struct BarStyle {
     /// Logical pixels between the groups and the bar's edges.
     pub margin: f32,
     pub decoration: Decoration,
+    /// Logical pixels of icon glyphs (Nerd Font and emoji characters);
+    /// `None` draws them at the text size.
+    pub icon_size: Option<f32>,
 }
 
 impl Default for BarStyle {
@@ -75,6 +80,7 @@ impl Default for BarStyle {
             spacing: 4.0,
             margin: 4.0,
             decoration: Decoration::None,
+            icon_size: None,
         }
     }
 }
@@ -136,10 +142,75 @@ impl Default for WorkspacesOptions {
     }
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+/// The active workspace's layout. Placeholders `{name}` and `{icon}`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct LayoutOptions {
+    pub format: String,
+    pub icons: LayoutIcons,
     pub style: WidgetStyle,
+}
+
+impl LayoutOptions {
+    pub const PLACEHOLDERS: [&'static str; 2] = ["name", "icon"];
+}
+
+impl Default for LayoutOptions {
+    fn default() -> Self {
+        Self {
+            format: "{name}".to_owned(),
+            icons: LayoutIcons::default(),
+            style: WidgetStyle::default(),
+        }
+    }
+}
+
+/// The `{icon}` of each layout.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct LayoutIcons {
+    pub scroll: String,
+    pub stack: String,
+    pub grid: String,
+}
+
+impl Default for LayoutIcons {
+    fn default() -> Self {
+        Self {
+            scroll: "\u{f0db}".to_owned(),
+            stack: "\u{f24d}".to_owned(),
+            grid: "\u{f00a}".to_owned(),
+        }
+    }
+}
+
+/// The active keyboard layout. Placeholders `{short}` (its entry in
+/// `keyboard.layout`, e.g. `us`), `{name}` (xkb's, e.g. `English (US)`)
+/// and `{icon}` (`icons[short]`, else `{short}`). Left click and the
+/// wheel switch layouts.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct KeyboardLayoutOptions {
+    pub format: String,
+    /// By short name.
+    pub icons: BTreeMap<String, String>,
+    pub commands: ClickCommands,
+    pub style: WidgetStyle,
+}
+
+impl KeyboardLayoutOptions {
+    pub const PLACEHOLDERS: [&'static str; 3] = ["short", "name", "icon"];
+}
+
+impl Default for KeyboardLayoutOptions {
+    fn default() -> Self {
+        Self {
+            format: "{short}".to_owned(),
+            icons: BTreeMap::new(),
+            commands: ClickCommands::default(),
+            style: WidgetStyle::default(),
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -573,6 +644,8 @@ pub struct WidgetStyle {
     /// without a decoration, else a faint wash of its foreground.
     pub background: Option<Color>,
     pub decoration: Option<Decoration>,
+    /// Instead of the bar's.
+    pub icon_size: Option<f32>,
 }
 
 /// What the compositor writes to `locus-bar`'s stdin: one JSON object.
@@ -641,6 +714,7 @@ pub enum WidgetConfig {
     Tray(TrayOptions),
     /// At most one per bar.
     Mpris(MprisOptions),
+    KeyboardLayout(KeyboardLayoutOptions),
     /// Shows the last line `command` printed. With `interval_ms` it is
     /// re-run on that period, otherwise it runs once and every stdout line
     /// is an update.
@@ -723,6 +797,7 @@ const WIDGET_KINDS: &[&str] = &[
     "memory",
     "tray",
     "mpris",
+    "keyboard_layout",
     "custom_script",
     "ipc_text",
 ];
@@ -748,6 +823,7 @@ impl WidgetConfig {
             "memory" => Self::Memory(MemoryOptions::default()),
             "tray" => Self::Tray(TrayOptions::default()),
             "mpris" => Self::Mpris(MprisOptions::default()),
+            "keyboard_layout" => Self::KeyboardLayout(KeyboardLayoutOptions::default()),
             _ => return None,
         })
     }
@@ -792,6 +868,7 @@ impl WidgetConfig {
             Self::Memory(_) => "memory",
             Self::Tray(_) => "tray",
             Self::Mpris(_) => "mpris",
+            Self::KeyboardLayout(_) => "keyboard_layout",
             Self::CustomScript { .. } => "custom_script",
             Self::IpcText { .. } => "ipc_text",
         }
@@ -815,6 +892,7 @@ impl WidgetConfig {
             Self::Memory(o) => &o.style,
             Self::Tray(o) => &o.style,
             Self::Mpris(o) => &o.style,
+            Self::KeyboardLayout(o) => &o.style,
             Self::CustomScript { style, .. } | Self::IpcText { style, .. } => style,
         }
     }
@@ -835,6 +913,7 @@ impl WidgetConfig {
             Self::Memory(o) => Some(&o.commands),
             Self::Tray(o) => Some(&o.commands),
             Self::Mpris(o) => Some(&o.commands),
+            Self::KeyboardLayout(o) => Some(&o.commands),
             Self::CustomScript { commands, .. } | Self::IpcText { commands, .. } => Some(commands),
         }
     }

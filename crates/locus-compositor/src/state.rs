@@ -8,6 +8,7 @@ use locus_config::{Appearance, InputConfig, KeyboardConfig, OutputConfig};
 use locus_core::{
     Clock, Command, IdSequence, Logical, OutputId, OutputName, Point, Rect, Scale, Size, WindowId,
 };
+use locus_ipc::KeyboardLayout;
 use locus_render::Planner;
 use locus_wm::anim::AnimationSet;
 use locus_wm::log::Recorder;
@@ -175,6 +176,10 @@ pub(crate) struct LocusState {
     pub(crate) seat_state: SeatState<Self>,
     pub(crate) seat: Seat<Self>,
     pub(crate) keyboard: KeyboardHandle<Self>,
+    /// `keyboard.layout`'s entries, for [`KeyboardLayout::short`].
+    pub(crate) layout_names: Vec<String>,
+    /// The layout subscribers last heard of.
+    pub(crate) keyboard_layout: Option<KeyboardLayout>,
     pub(crate) pointer: PointerHandle<Self>,
     /// Global logical position; `None` until the first motion.
     pub(crate) cursor: Option<Point<Logical>>,
@@ -299,7 +304,7 @@ impl LocusState {
         let activation_state = XdgActivationState::new::<Self>(&display);
         let kde_decoration_state =
             KdeDecorationState::new::<Self>(&display, KdeDefaultMode::Server);
-        Ok(Self {
+        let mut state = Self {
             display,
             handle,
             running: true,
@@ -323,6 +328,12 @@ impl LocusState {
             seat_state,
             seat,
             keyboard: keyboard_handle,
+            layout_names: keyboard
+                .layout
+                .split(',')
+                .map(|name| name.trim().to_owned())
+                .collect(),
+            keyboard_layout: None,
             pointer,
             cursor: None,
             pointer_stale: false,
@@ -362,7 +373,9 @@ impl LocusState {
             backend,
             started: Instant::now(),
             recorder: None,
-        })
+        };
+        state.refresh_keyboard_layout();
+        Ok(state)
     }
 
     /// The X display children get, if any.

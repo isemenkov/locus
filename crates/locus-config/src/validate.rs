@@ -10,9 +10,9 @@ use crate::rules::{RuleError, RuleName, RuleSet};
 use crate::{
     Appearance, BarConfig, BatteryOptions, Binding, BluetoothOptions, ClickCommands, ClockOptions,
     Config, ConfigError, ConfigErrorKind, ConfigErrors, CpuOptions, Decoration, InputConfig,
-    KeyboardConfig, MemoryOptions, MprisOptions, NetSpeedOptions, NetworkOptions, OutputConfig,
-    TemperatureOptions, VolumeOptions, WallpaperConfig, WallpaperImage, WidgetConfig, WorkspaceDef,
-    XwaylandConfig,
+    KeyboardConfig, KeyboardLayoutOptions, LayoutOptions, MemoryOptions, MprisOptions,
+    NetSpeedOptions, NetworkOptions, OutputConfig, TemperatureOptions, VolumeOptions,
+    WallpaperConfig, WallpaperImage, WidgetConfig, WorkspaceDef, XwaylandConfig,
 };
 
 pub(crate) const MAX_ANIMATION: Duration = Duration::from_millis(1000);
@@ -149,7 +149,8 @@ impl Config {
     ///    width;
     /// 9. bar: height at least 1, a non-empty font stack when enabled,
     ///    non-empty script and click commands, style paddings, spacing,
-    ///    margin and decoration radii finite and `>= 0`, title and mpris
+    ///    margin and decoration radii finite and `>= 0`, icon sizes finite,
+    ///    `> 0` and at most the height, title and mpris
     ///    `max_chars` at least 1; then widget options: formats parse and
     ///    use only their widget's placeholders, clock formats format a
     ///    date, a clock time zone is non-empty and a valid offset when it
@@ -636,23 +637,22 @@ impl Validator<'_> {
         names: &mut HashSet<&'a str>,
     ) {
         match widget {
+            WidgetConfig::Layout(layout) => {
+                self.check_format(at, "format", &layout.format, &LayoutOptions::PLACEHOLDERS);
+            }
+            WidgetConfig::KeyboardLayout(keyboard) => self.check_format(
+                at,
+                "format",
+                &keyboard.format,
+                &KeyboardLayoutOptions::PLACEHOLDERS,
+            ),
             WidgetConfig::Title(title) => self.check_at_least_one(at, "max_chars", title.max_chars),
             WidgetConfig::Clock(clock) => self.clock_options(at, clock),
             WidgetConfig::Battery(battery) => self.battery_options(at, battery),
             WidgetConfig::Volume(volume) | WidgetConfig::Microphone(volume) => {
                 self.volume_options(at, volume);
             }
-            WidgetConfig::Network(network) => {
-                for (field, template) in [
-                    ("format_wifi", &network.format_wifi),
-                    ("format_ethernet", &network.format_ethernet),
-                    ("format_other", &network.format_other),
-                    ("format_disconnected", &network.format_disconnected),
-                ] {
-                    self.check_format(at, field, template, &NetworkOptions::PLACEHOLDERS);
-                }
-                self.check_icons(at, &network.icons);
-            }
+            WidgetConfig::Network(network) => self.network_options(at, network),
             WidgetConfig::NetSpeed(net_speed) => {
                 self.check_format(
                     at,
@@ -761,6 +761,18 @@ impl Validator<'_> {
         }
     }
 
+    fn network_options(&mut self, widget: &str, network: &NetworkOptions) {
+        for (field, template) in [
+            ("format_wifi", &network.format_wifi),
+            ("format_ethernet", &network.format_ethernet),
+            ("format_other", &network.format_other),
+            ("format_disconnected", &network.format_disconnected),
+        ] {
+            self.check_format(widget, field, template, &NetworkOptions::PLACEHOLDERS);
+        }
+        self.check_icons(widget, &network.icons);
+    }
+
     fn battery_options(&mut self, widget: &str, battery: &BatteryOptions) {
         for (field, template) in [
             ("format", &battery.format),
@@ -828,6 +840,7 @@ impl Validator<'_> {
             ("style.margin".to_owned(), style.margin),
         ];
         let mut decorations = vec![("style.decoration".to_owned(), Some(style.decoration))];
+        let mut icon_sizes = vec![("style.icon_size".to_owned(), style.icon_size)];
         for (group, list) in [
             ("left", &bar.left),
             ("center", &bar.center),
@@ -838,6 +851,26 @@ impl Validator<'_> {
                     format!("{group}[{i}].style.decoration"),
                     widget.style().decoration,
                 ));
+                icon_sizes.push((
+                    format!("{group}[{i}].style.icon_size"),
+                    widget.style().icon_size,
+                ));
+            }
+        }
+        #[expect(clippy::cast_precision_loss, reason = "bar heights are small")]
+        let height = bar.height as f32;
+        for (field, size) in icon_sizes {
+            if let Some(size) = size
+                && !(size.is_finite() && size > 0.0 && size <= height)
+            {
+                self.push(
+                    ConfigErrorKind::InvalidBarStyle {
+                        field,
+                        value: f64::from(size),
+                        expected: "finite, > 0 and at most the bar height",
+                    },
+                    None,
+                );
             }
         }
         for (field, decoration) in decorations {

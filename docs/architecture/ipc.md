@@ -22,17 +22,23 @@ pub enum Request { Version, State, Workspaces, Windows, Action { action: Action 
                    FrameStats { reset: bool } }
 
 #[serde(tag = "type", rename_all = "snake_case")] #[non_exhaustive]
-pub enum Message { Version { protocol: u32, compositor: String }, State { state: StateSnapshot },
+pub enum Message { Version { protocol: u32, compositor: String },
+                   State { state: StateSnapshot, xwayland: Option<XwaylandStatus>,
+                           keyboard: Option<KeyboardLayout> },
                    Workspaces { workspaces: Vec<WorkspaceSnapshot> }, Windows { windows: Vec<WindowInfo> },
                    Ok, Subscribed { topics: Vec<Topic> }, Error(IpcError), Event { event: Event },
                    BarTexts { texts: BTreeMap<String, String> },
                    FrameStats { outputs: Vec<OutputFrameStats> } }
 
 // Mirrors StateChange variant for variant (From<StateChange> is an exhaustive
-// match), plus BarTextChanged, which is no window-management state.
+// match), plus BarTextChanged and KeyboardLayoutChanged, which are no
+// window-management state.
 pub enum Event { WorkspaceFocused, LayoutChanged, FocusChanged, TitleChanged, TrackChanged,
-                 ScratchpadChanged, Urgent, OutputsChanged, BarTextChanged { name, text } }
-pub enum Topic { Workspace, Layout, Focus, Title, Track, Scratchpad, Urgent, Outputs, BarText, All }
+                 ScratchpadChanged, Urgent, OutputsChanged, BarTextChanged { name, text },
+                 KeyboardLayoutChanged { layout: KeyboardLayout } }
+pub enum Topic { Workspace, Layout, Focus, Title, Track, Scratchpad, Urgent, Outputs, BarText,
+                 Keyboard, All }
+pub struct KeyboardLayout { pub index: u32, pub short: String, pub name: String }
 
 pub struct Envelope<T> { pub v: u32, pub id: Option<u64>, #[serde(flatten)] pub body: T }
 pub struct IpcError { pub code: ErrorCode, pub message: String }   // "{code}: {message}"
@@ -87,6 +93,13 @@ pub struct IpcError { pub code: ErrorCode, pub message: String }   // "{code}: {
   its snapshot, and outlives connections, so a restarted bar gets the
   values back; only a real change broadcasts `bar_text_changed` (topic
   `bar_text`). Additive: no `PROTOCOL_VERSION` bump.
+- **Keyboard layout** (change 011). The compositor keeps the active xkb
+  layout outside `wm`: `index` in the keymap, `short` (that entry of the
+  configured `keyboard.layout`, else `name`) and xkb's `name`. `state`
+  carries it as `keyboard`; a change, from an xkb group-switch option or
+  the `next_keyboard_layout` / `prev_keyboard_layout` actions, sends
+  `keyboard_layout_changed` (topic `keyboard`). Additive: no
+  `PROTOCOL_VERSION` bump.
 - **Frame statistics** (step 16). `frame_stats {reset}` replies
   `frame_stats {outputs}`: per output in connection order its name,
   `frames` (at most 600), and `cpu_us`, `damage` (share of the output,

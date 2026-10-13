@@ -216,6 +216,12 @@ impl State {
             }
             Action::Spawn(command) => outbox.commands.push(Effect::Spawn(command)),
             Action::PowerOutputs(on) => outbox.commands.push(Effect::OutputPower { on }),
+            Action::NextKeyboardLayout => outbox
+                .commands
+                .push(Effect::SwitchKeyboardLayout { forward: true }),
+            Action::PrevKeyboardLayout => outbox
+                .commands
+                .push(Effect::SwitchKeyboardLayout { forward: false }),
             Action::Quit => outbox.commands.push(Effect::Exit),
         }
     }

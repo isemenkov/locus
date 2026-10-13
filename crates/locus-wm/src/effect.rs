@@ -3,8 +3,9 @@ use locus_core::{Command, Logical, OutputId, Rect, Size, StateChange, WindowId};
 /// What the compositor must do after an event.
 ///
 /// Within one [`State::handle`](crate::State::handle) call effects come in
-/// this order: `RequestClose`, `Spawn`, `OutputPower` and `Exit` in the
-/// order the action asked for them; `Configure` (outputs in connection order, each by
+/// this order: `RequestClose`, `Spawn`, `OutputPower`,
+/// `SwitchKeyboardLayout` and `Exit` in the order the action asked for
+/// them; `Configure` (outputs in connection order, each by
 /// workspace then track order; then dialogs in map order; then scratchpads
 /// in configuration order); `SetKeyboardFocus`; `StartAnimation` in the
 /// same order as `Configure`; `Broadcast`s (outputs, workspace, layout,
@@ -38,6 +39,10 @@ pub enum Effect {
     OutputPower {
         on: bool,
     },
+    /// The keyboard's next (`forward`) or previous xkb layout.
+    SwitchKeyboardLayout {
+        forward: bool,
+    },
     Broadcast(StateChange),
     Redraw(OutputId),
     Exit,
@@ -54,6 +59,7 @@ impl Effect {
             Self::RequestClose(_) => "request_close",
             Self::Spawn(_) => "spawn",
             Self::OutputPower { .. } => "output_power",
+            Self::SwitchKeyboardLayout { .. } => "switch_keyboard_layout",
             Self::Broadcast(_) => "broadcast",
             Self::Redraw(_) => "redraw",
             Self::Exit => "exit",

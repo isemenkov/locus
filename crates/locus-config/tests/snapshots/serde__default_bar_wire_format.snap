@@ -19,7 +19,8 @@ expression: "BarConfig::default()"
           "font": null,
           "foreground": null,
           "background": null,
-          "decoration": null
+          "decoration": null,
+          "icon_size": null
         }
       }
     },
@@ -30,7 +31,8 @@ expression: "BarConfig::default()"
           "font": null,
           "foreground": null,
           "background": null,
-          "decoration": null
+          "decoration": null,
+          "icon_size": null
         }
       }
     }
@@ -52,7 +54,8 @@ expression: "BarConfig::default()"
           "font": null,
           "foreground": null,
           "background": null,
-          "decoration": null
+          "decoration": null,
+          "icon_size": null
         }
       }
     }
@@ -73,7 +76,8 @@ expression: "BarConfig::default()"
           "font": null,
           "foreground": null,
           "background": null,
-          "decoration": null
+          "decoration": null,
+          "icon_size": null
         }
       }
     },
@@ -97,7 +101,8 @@ expression: "BarConfig::default()"
           "font": null,
           "foreground": null,
           "background": null,
-          "decoration": null
+          "decoration": null,
+          "icon_size": null
         }
       }
     },
@@ -123,7 +128,8 @@ expression: "BarConfig::default()"
           "font": null,
           "foreground": null,
           "background": null,
-          "decoration": null
+          "decoration": null,
+          "icon_size": null
         }
       }
     }
@@ -137,6 +143,7 @@ expression: "BarConfig::default()"
     "padding": 6.0,
     "spacing": 4.0,
     "margin": 4.0,
-    "decoration": "none"
+    "decoration": "none",
+    "icon_size": null
   }
 }

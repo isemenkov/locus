@@ -11,3 +11,4 @@ expression: "lines(None, events)"
 {"v":1,"id":null,"type":"event","event":{"type":"urgent","window":3}}
 {"v":1,"id":null,"type":"event","event":{"type":"outputs_changed","outputs":[{"id":1,"name":"DP-1","focused":true,"area":{"origin":[0.0,32.0],"size":[1920.0,1048.0]}}]}}
 {"v":1,"id":null,"type":"event","event":{"type":"bar_text_changed","name":"mode","text":"resize"}}
+{"v":1,"id":null,"type":"event","event":{"type":"keyboard_layout_changed","layout":{"index":1,"short":"ua","name":"Ukrainian"}}}

@@ -1,12 +1,13 @@
 use locus_config::Modifiers;
 use locus_core::Action;
+use locus_ipc::KeyboardLayout;
 use locus_wm::Event;
 use smithay::backend::input::KeyState;
-use smithay::input::keyboard::{FilterResult, Keycode, Keysym, ModifiersState};
+use smithay::input::keyboard::{FilterResult, Keycode, Keysym, Layout, ModifiersState};
 use smithay::reexports::calloop::timer::{TimeoutAction, Timer};
 use smithay::reexports::wayland_server::Resource;
 use smithay::utils::SERIAL_COUNTER;
-use tracing::{trace, warn};
+use tracing::{debug, trace, warn};
 
 use crate::handlers::activation::Press;
 use crate::state::LocusState;
@@ -79,6 +80,7 @@ impl LocusState {
                 }
             },
         );
+        self.refresh_keyboard_layout();
         let action = match action {
             Some(Some(Intercepted::Action(action))) => action,
             Some(Some(Intercepted::Vt(vt))) => {
@@ -96,6 +98,48 @@ impl LocusState {
         self.handle(Event::Action(action));
     }
 
+    /// Switches to the keymap's next or previous layout, wrapping around.
+    pub(crate) fn switch_keyboard_layout(&mut self, forward: bool) {
+        let keyboard = self.keyboard.clone();
+        keyboard.with_xkb_state(self, |mut xkb| {
+            if forward {
+                xkb.cycle_next_layout();
+            } else {
+                xkb.cycle_prev_layout();
+            }
+        });
+        self.refresh_keyboard_layout();
+    }
+
+    /// Reads the active layout from xkb; subscribers hear of a change.
+    pub(crate) fn refresh_keyboard_layout(&mut self) {
+        let index = self.keyboard.modifier_state().serialized.layout_effective;
+        if self
+            .keyboard_layout
+            .as_ref()
+            .is_some_and(|layout| layout.index == index)
+        {
+            return;
+        }
+        let keyboard = self.keyboard.clone();
+        let Some(name) = keyboard.with_xkb_state(self, |xkb| {
+            let xkb = xkb.xkb().lock().ok()?;
+            Some(xkb.layout_name(Layout(index)).to_owned())
+        }) else {
+            return;
+        };
+        let short = self
+            .layout_names
+            .get(usize::try_from(index).unwrap_or(usize::MAX))
+            .filter(|short| !short.is_empty())
+            .cloned()
+            .unwrap_or_else(|| name.clone());
+        let layout = KeyboardLayout { index, short, name };
+        debug!(?layout, "keyboard layout");
+        self.keyboard_layout = Some(layout.clone());
+        self.ipc_send_event(locus_ipc::Event::KeyboardLayoutChanged { layout });
+    }
+
     /// Forgets intercepted keys still held and stops their repeat: their
     /// releases will not arrive (the session went away).
     #[cfg_attr(
@@ -110,8 +154,8 @@ impl LocusState {
         }
     }
 
-    /// Spawning, closing, quitting and toggling do not repeat: holding the
-    /// key would open a terminal per repeat.
+    /// Spawning, closing, quitting, toggling and switching keyboard layouts
+    /// do not repeat: holding the key would open a terminal per repeat.
     fn repeat_timer(
         &self,
         action: &Action,
@@ -119,7 +163,12 @@ impl LocusState {
         let interval = self.shell.repeat.interval?;
         if matches!(
             action,
-            Action::Spawn(_) | Action::Close | Action::Quit | Action::ToggleScratchpad(_)
+            Action::Spawn(_)
+                | Action::Close
+                | Action::Quit
+                | Action::ToggleScratchpad(_)
+                | Action::NextKeyboardLayout
+                | Action::PrevKeyboardLayout
         ) {
             return None;
         }

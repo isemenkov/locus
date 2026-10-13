@@ -105,7 +105,13 @@ locus-compositor/src/
   lights their Num/Caps/Scroll Lock LEDs; a device added (hotplug, or
   re-added by libinput on resume) gets the current LED state.
   `XF86Switch_VT_n` (xkb's `Ctrl+Alt+Fn`) is checked before
-  bindings and switches VT (not an `Action`). dmabuf feedback comes from
+  bindings and switches VT (not an `Action`). The active xkb layout
+  (`layout_effective`) is compared after every key and after
+  `next_keyboard_layout` / `prev_keyboard_layout` (the `wm` effect
+  `SwitchKeyboardLayout`, smithay's `cycle_next_layout` /
+  `cycle_prev_layout`); a change is published as
+  `keyboard_layout_changed` with `short` from the configured
+  `keyboard.layout` list. dmabuf feedback comes from
   the primary render node; imports go through its renderer. Each output
   keeps its own `RenderCache` (`RenderCache::fresh`: shaders shared), so
   its sweep never drops another output's elements.

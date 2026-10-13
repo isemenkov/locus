@@ -12,5 +12,6 @@ expression: "Topic::ALL"
   "urgent",
   "outputs",
   "bar_text",
+  "keyboard",
   "all"
 ]

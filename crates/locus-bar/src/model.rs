@@ -14,6 +14,7 @@ use locus_core::{
     LayoutKind, OutputName, ScratchpadName, ScratchpadStatus, StateSnapshot, TrackSnapshot,
     WindowId, WorkspaceNumber,
 };
+use locus_ipc::KeyboardLayout;
 
 /// The hand-off, the last snapshot (`None` while disconnected) and the
 /// system's state.
@@ -59,6 +60,7 @@ static NO_SYSTEM: SystemState = SystemState {
     menu: None,
     scripts: BTreeMap::new(),
     texts: BTreeMap::new(),
+    keyboard: None,
     generation: 0,
 };
 
@@ -104,6 +106,8 @@ pub struct SystemState {
     pub scripts: BTreeMap<usize, String>,
     /// Bar texts set over IPC.
     pub texts: BTreeMap<String, String>,
+    /// The compositor's keyboard layout.
+    pub keyboard: Option<KeyboardLayout>,
     /// Counts the updates that changed something.
     pub generation: u64,
 }
@@ -140,6 +144,7 @@ pub enum SystemUpdate {
         name: String,
         text: Option<String>,
     },
+    Keyboard(Option<KeyboardLayout>),
 }
 
 impl SystemState {
@@ -192,6 +197,7 @@ impl SystemState {
                 Some(text) => self.texts.insert(name, text.clone()).as_ref() != Some(&text),
                 None => self.texts.remove(&name).is_some(),
             },
+            SystemUpdate::Keyboard(layout) => set(&mut self.keyboard, layout),
         };
         if changed {
             self.generation += 1;

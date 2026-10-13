@@ -142,6 +142,8 @@ pub(crate) struct FakeCompositor {
     pub(crate) exited: bool,
     /// The last output power asked for.
     pub(crate) power: Option<bool>,
+    /// Keyboard layout switches asked for; `true` is forward.
+    pub(crate) layout_switches: Vec<bool>,
     /// The config's border width, to derive content from frames.
     pub(crate) border: f64,
     /// Windows sent `WindowPending` and not mapped or unmapped since:
@@ -162,6 +164,7 @@ impl FakeCompositor {
                 Effect::Spawn(command) => self.spawned.push(command.clone()),
                 Effect::Exit => self.exited = true,
                 Effect::OutputPower { on } => self.power = Some(*on),
+                Effect::SwitchKeyboardLayout { forward } => self.layout_switches.push(*forward),
                 Effect::Broadcast(_) | Effect::Redraw(_) => {}
             }
         }
@@ -264,7 +267,11 @@ impl FakeCompositor {
 /// Rank of an effect in the documented order; must not decrease.
 fn rank(effect: &Effect) -> u8 {
     match effect {
-        Effect::RequestClose(_) | Effect::Spawn(_) | Effect::OutputPower { .. } | Effect::Exit => 0,
+        Effect::RequestClose(_)
+        | Effect::Spawn(_)
+        | Effect::OutputPower { .. }
+        | Effect::SwitchKeyboardLayout { .. }
+        | Effect::Exit => 0,
         Effect::Configure { .. } => 1,
         Effect::SetKeyboardFocus(_) => 2,
         Effect::StartAnimation(_) => 3,
@@ -766,6 +773,10 @@ pub(crate) fn fmt_effect(effect: &Effect) -> String {
         }
         Effect::Redraw(output) => format!("redraw output {output}"),
         Effect::OutputPower { on } => format!("output_power {}", if *on { "on" } else { "off" }),
+        Effect::SwitchKeyboardLayout { forward } => format!(
+            "switch_keyboard_layout {}",
+            if *forward { "next" } else { "prev" }
+        ),
         Effect::Exit => "exit".to_owned(),
     }
 }

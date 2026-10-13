@@ -56,6 +56,41 @@ pub struct Run<'a> {
     pub size: f32,
 }
 
+/// Whether `c` is drawn as an icon: Nerd Font glyphs live in the Private
+/// Use Areas; flags and pictographs in the emoji blocks.
+#[must_use]
+pub fn is_icon(c: char) -> bool {
+    matches!(
+        u32::from(c),
+        0xE000..=0xF8FF
+            | 0xF_0000..=0x10_FFFD
+            | 0x1_F1E6..=0x1_F1FF
+            | 0x1_F300..=0x1_FAFF
+            | 0x2600..=0x27BF
+    )
+}
+
+/// `text` cut into its longest runs of icons and of other characters, in
+/// order; `true` marks icons.
+#[must_use]
+pub fn pieces(text: &str) -> Vec<(&str, bool)> {
+    let mut pieces = Vec::new();
+    let mut start = 0;
+    let mut icon = None;
+    for (i, c) in text.char_indices() {
+        let this = is_icon(c);
+        if icon.is_some_and(|icon| icon != this) {
+            pieces.push((&text[start..i], !this));
+            start = i;
+        }
+        icon = Some(this);
+    }
+    if let Some(icon) = icon {
+        pieces.push((&text[start..], icon));
+    }
+    pieces
+}
+
 impl Text {
     /// Every font installed on the system.
     #[must_use]
@@ -293,4 +328,31 @@ fn fill(pixmap: &mut Pixmap, x: f32, y: f32, w: u32, h: u32, color: Color) {
 
 fn clamp_u8(v: u32) -> u8 {
     u8::try_from(v.min(255)).unwrap_or(u8::MAX)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn pieces_split_icons_from_text() {
+        assert_eq!(pieces(""), []);
+        assert_eq!(pieces("cpu 5%"), [("cpu 5%", false)]);
+        assert_eq!(pieces("\u{f0db}"), [("\u{f0db}", true)]);
+        assert_eq!(
+            pieces("\u{f028} 50%"),
+            [("\u{f028}", true), (" 50%", false)]
+        );
+        assert_eq!(
+            pieces("a\u{1f1fa}\u{1f1e6}b\u{f0001}"),
+            [
+                ("a", false),
+                ("\u{1f1fa}\u{1f1e6}", true),
+                ("b", false),
+                ("\u{f0001}", true)
+            ]
+        );
+        assert!(is_icon('\u{2600}'));
+        assert!(!is_icon('\u{2026}'));
+    }
 }

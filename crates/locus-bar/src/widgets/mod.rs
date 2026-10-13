@@ -6,6 +6,7 @@
 //! configured click command replaces the built-in action of its button.
 
 mod clock;
+mod keyboard;
 mod layout;
 mod system;
 mod title;
@@ -21,11 +22,12 @@ use locus_core::{Action, Command};
 use tiny_skia::Pixmap;
 
 use crate::engine::layout::Span;
-use crate::engine::text::{Run, Text};
+use crate::engine::text::{Run, Text, pieces};
 use crate::engine::{Button, Click};
 use crate::model::View;
 
 pub use clock::{Clock, clock_text};
+pub use keyboard::KeyboardLayoutWidget;
 pub use layout::LayoutWidget;
 pub use system::{
     Battery, Bluetooth, Cpu, IpcText, Memory, Microphone, Mpris, NetSpeedWidget, Network, Script,
@@ -82,19 +84,38 @@ impl Cx<'_> {
             foreground: style.foreground.unwrap_or(bar.style.foreground),
             background: style.background,
             decoration: style.decoration.unwrap_or(bar.style.decoration),
+            icon_size: style.icon_size.or(bar.style.icon_size),
         }
     }
 
-    pub fn measure(&mut self, look: &Look, text: &str) -> f32 {
-        let run = Run {
+    /// `text` as runs: icons at the look's icon size, the rest at the
+    /// text size. One run when both sizes are equal.
+    fn runs<'t>(&self, look: &'t Look, text: &'t str) -> Vec<Run<'t>> {
+        let size = self.font_size();
+        let icon_size = look.icon_size.unwrap_or(size);
+        let run = |text, size| Run {
             text,
             stack: &look.stack,
-            size: self.font_size(),
+            size,
         };
-        self.text.measure(run, self.scale)
+        if icon_size.to_bits() == size.to_bits() {
+            return vec![run(text, size)];
+        }
+        pieces(text)
+            .into_iter()
+            .map(|(piece, icon)| run(piece, if icon { icon_size } else { size }))
+            .collect()
     }
 
-    /// `text` from `x`, vertically centred, cut to `limit` with `…`.
+    pub fn measure(&mut self, look: &Look, text: &str) -> f32 {
+        self.runs(look, text)
+            .into_iter()
+            .map(|run| self.text.measure(run, self.scale))
+            .sum()
+    }
+
+    /// `text` from `x`, each run vertically centred, cut to `limit` with
+    /// `…`.
     pub fn draw(
         &mut self,
         pixmap: &mut Pixmap,
@@ -104,13 +125,19 @@ impl Cx<'_> {
         limit: Option<f32>,
         color: Color,
     ) {
-        let run = Run {
-            text,
-            stack: &look.stack,
-            size: self.font_size(),
-        };
-        self.text
-            .draw(pixmap, run, x, self.height / 2.0, limit, color, self.scale);
+        let mut x = x;
+        let mut room = limit;
+        for run in self.runs(look, text) {
+            let width = self.text.measure(run, self.scale);
+            let cut = room.filter(|room| width > *room);
+            self.text
+                .draw(pixmap, run, x, self.height / 2.0, cut, color, self.scale);
+            if cut.is_some() {
+                break;
+            }
+            x += width;
+            room = room.map(|room| room - width);
+        }
     }
 }
 
@@ -121,6 +148,8 @@ pub struct Look {
     pub foreground: Color,
     pub background: Option<Color>,
     pub decoration: Decoration,
+    /// `None`: the text size.
+    pub icon_size: Option<f32>,
 }
 
 impl Look {
@@ -363,6 +392,7 @@ pub enum AnyWidget {
     Memory(Memory),
     Tray(Tray),
     Mpris(Mpris),
+    KeyboardLayout(KeyboardLayoutWidget),
     Script(Script),
     IpcText(IpcText),
 }
@@ -405,6 +435,9 @@ impl AnyWidget {
             }),
             WidgetConfig::Tray(o) => Self::Tray(Tray { options: o.clone() }),
             WidgetConfig::Mpris(o) => Self::Mpris(Mpris { options: o.clone() }),
+            WidgetConfig::KeyboardLayout(o) => {
+                Self::KeyboardLayout(KeyboardLayoutWidget { options: o.clone() })
+            }
             WidgetConfig::CustomScript {
                 style, commands, ..
             } => Self::Script(Script {
@@ -449,6 +482,7 @@ impl AnyWidget {
             Self::Memory(w) => w,
             Self::Tray(w) => w,
             Self::Mpris(w) => w,
+            Self::KeyboardLayout(w) => w,
             Self::Script(w) => w,
             Self::IpcText(w) => w,
         }

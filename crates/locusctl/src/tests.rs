@@ -90,6 +90,8 @@ fn spelling(action: &Action) -> Vec<String> {
             "power-outputs".into(),
             if *on { "on" } else { "off" }.into(),
         ],
+        Action::NextKeyboardLayout => vec!["next-keyboard-layout".into()],
+        Action::PrevKeyboardLayout => vec!["prev-keyboard-layout".into()],
         Action::Quit => vec!["quit".into()],
     };
     words
@@ -165,6 +167,8 @@ fn every_action() -> Vec<Action> {
         Action::Spawn(Command::new(["true"]).unwrap()),
         Action::PowerOutputs(false),
         Action::PowerOutputs(true),
+        Action::NextKeyboardLayout,
+        Action::PrevKeyboardLayout,
         Action::Quit,
     ]
 }

@@ -22,6 +22,9 @@ pub enum Message {
         /// `None` when this session has no X display.
         #[serde(default)]
         xwayland: Option<XwaylandStatus>,
+        /// `None` before the keyboard has a keymap.
+        #[serde(default)]
+        keyboard: Option<KeyboardLayout>,
     },
     Workspaces {
         workspaces: Vec<WorkspaceSnapshot>,
@@ -87,6 +90,9 @@ pub enum Event {
         name: String,
         text: Option<String>,
     },
+    KeyboardLayoutChanged {
+        layout: KeyboardLayout,
+    },
 }
 
 impl Message {
@@ -124,7 +130,7 @@ impl Message {
 
 impl Event {
     /// Every event's `type`, in declaration order.
-    pub const TYPES: [&'static str; 9] = [
+    pub const TYPES: [&'static str; 10] = [
         "workspace_focused",
         "layout_changed",
         "focus_changed",
@@ -134,6 +140,7 @@ impl Event {
         "urgent",
         "outputs_changed",
         "bar_text_changed",
+        "keyboard_layout_changed",
     ];
 
     /// Its `type` on the wire.
@@ -149,6 +156,7 @@ impl Event {
             Self::Urgent { .. } => "urgent",
             Self::OutputsChanged { .. } => "outputs_changed",
             Self::BarTextChanged { .. } => "bar_text_changed",
+            Self::KeyboardLayoutChanged { .. } => "keyboard_layout_changed",
         }
     }
 
@@ -165,6 +173,7 @@ impl Event {
             Self::Urgent { .. } => Topic::Urgent,
             Self::OutputsChanged { .. } => Topic::Outputs,
             Self::BarTextChanged { .. } => Topic::BarText,
+            Self::KeyboardLayoutChanged { .. } => Topic::Keyboard,
         }
     }
 }
@@ -188,6 +197,18 @@ impl From<StateChange> for Event {
             StateChange::OutputsChanged { outputs } => Self::OutputsChanged { outputs },
         }
     }
+}
+
+/// The keyboard's active xkb layout.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct KeyboardLayout {
+    /// Its index in the keymap, from 0.
+    pub index: u32,
+    /// Its entry in the configured `keyboard.layout` list (`us`), or
+    /// `name` past the list's end.
+    pub short: String,
+    /// xkb's name (`English (US)`).
+    pub name: String,
 }
 
 /// The session's X display, served by `xwayland-satellite`.
@@ -302,6 +323,7 @@ mod tests {
                     focused_window: None,
                 },
                 xwayland: None,
+                keyboard: None,
             },
             Message::Workspaces {
                 workspaces: Vec::new(),
@@ -402,6 +424,13 @@ mod tests {
                 name: "mode".to_owned(),
                 text: None,
             },
+            Event::KeyboardLayoutChanged {
+                layout: KeyboardLayout {
+                    index: 0,
+                    short: "us".to_owned(),
+                    name: "English (US)".to_owned(),
+                },
+            },
         ];
         for event in &all {
             match event {
@@ -413,7 +442,8 @@ mod tests {
                 | Event::ScratchpadChanged { .. }
                 | Event::Urgent { .. }
                 | Event::OutputsChanged { .. }
-                | Event::BarTextChanged { .. } => {}
+                | Event::BarTextChanged { .. }
+                | Event::KeyboardLayoutChanged { .. } => {}
             }
             assert_eq!(tag(event), event.type_name());
         }
