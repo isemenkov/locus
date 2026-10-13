@@ -81,6 +81,19 @@ against the last released version (the newest `vX.Y.Z` git tag):
 - Config-only changes skip the bump unless they change shipped defaults
   in `config-template/`, which is a patch.
 
+## Commit messages
+
+Short and plain, readable by someone who has not seen the change:
+
+- Subject: imperative, capitalized, no trailing period, at most 50
+  characters (`Fix CI running out of disk`, not `Fixed some CI stuff.`).
+- Body only when the subject is not enough: a blank line, then one to
+  three lines (wrapped at 72) saying what changed for the reader and
+  why. No file-by-file lists, no implementation narrative; the diff and
+  the plan carry those.
+- A change with a plan ends the body with `Change NNN.`
+- Trailers such as `Co-Authored-By:` go last, after a blank line.
+
 ## Where docs go
 
 | Kind | Place |

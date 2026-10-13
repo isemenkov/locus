@@ -26,6 +26,13 @@ Only exception: config-only changes, which edit configuration values alone
 and touch no Rust code in `crates/`, `xtask/` or the `locus-config` schema.
 If a config change turns out to need code, write the plan before the code.
 
+## Commit messages are short and plain
+
+- Subject: imperative, capitalized, no period, at most 50 characters.
+- Body only if needed: one to three lines (wrapped at 72) on what
+  changed and why. No file lists or implementation narrative.
+- Planned changes end the body with `Change NNN.`; trailers go last.
+
 ## Every change bumps the version
 
 The workspace version lives once, in `[workspace.package] version` of the
