@@ -1,9 +1,9 @@
 # Step 9 Implementation Plan — Render
 
 Detailed plan for `locus-render` and its wiring into `locus-compositor`
-per [implementation-plan.md](implementation-plan.md). Builds on
-[step 8](step8-implementation-plan.md) (its deviations table is the
-baseline). Background: [ARCHITECTURE.md](ARCHITECTURE.md) sections 2
+per [roadmap.md](../../roadmap.md). Builds on
+[step 8](08-compositor.md) (its deviations table is the
+baseline). Background: [README.md](../../architecture/README.md) sections 2
 (DAG, GPU code only in `locus-render`), 6 (scene, animation contract,
 configure carries size only), 7 (`AnimationSet`, retargeting), 9
 (frames, backends), 10 (rendering), 13 (error codes) and 14 (tests).

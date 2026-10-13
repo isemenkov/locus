@@ -1,9 +1,9 @@
 # Step 15 Implementation Plan — XWayland
 
 Detailed plan for X11 apps in a Locus session, per
-[implementation-plan.md](implementation-plan.md). Builds on
-[step 14](step14-implementation-plan.md) (its deviations table is the
-baseline). Background: [ARCHITECTURE.md](ARCHITECTURE.md) sections 6
+[roadmap.md](../../roadmap.md). Builds on
+[step 14](14-protocols.md) (its deviations table is the
+baseline). Background: [README.md](../../architecture/README.md) sections 6
 (dialog detection from parent and size hints), 9 (backend features,
 `spawn.rs`, `bar_supervisor.rs`, the one-thread rule), 13 (error codes) and
 14 (testing: headless first, hardware by hand).

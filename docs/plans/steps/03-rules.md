@@ -1,8 +1,8 @@
 # Step 3 Implementation Plan — Rules
 
 Detailed plan for the `locus-rules` step per
-[implementation-plan.md](implementation-plan.md). Background:
-[ARCHITECTURE.md](ARCHITECTURE.md) sections 3 (core data model), 5 (window
+[roadmap.md](../../roadmap.md). Background:
+[README.md](../../architecture/README.md) sections 3 (core data model), 5 (window
 rules), 6 (dialog handling, scratchpad claim), 8 (config builder), 13
 (errors) and 14 (testing).
 

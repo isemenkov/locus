@@ -1,0 +1,412 @@
+# Compositor shell (`locus-compositor`)
+
+The imperative shell around the pure core. It is the only crate allowed to
+know Smithay exists.
+
+```
+locus-compositor/src/
+  lib.rs            Compositor::new(ValidConfig, BackendChoice) / with_clock / run(); test-support API
+  error.rs          CompositorError + code()
+  state.rs          LocusState: wm::State + Smithay protocol states + windows + outputs + backend,
+                    output power
+  focus.rs          KeyboardTarget, pure resolve (lock > exclusive layer > popup grab >
+                    on-demand layer > wm focus): the one place the seat's keyboard is set
+  present.rs        a frame's presentation feedback and frame callbacks: presented,
+                    discarded, or held until vblank
+  capture.rs        Capture/CaptureTarget for screencopy, writing rows into client shm
+  windows.rs        WindowId ↔ Smithay Window/ToplevelSurface map, props extraction
+  backend/
+    mod.rs          Backend trait (kind, render → damaged, hold (presentation until vblank),
+                    schedule_frame, output_removed, VT switch, dmabuf feedback/import,
+                    set_power, capture), enum-dispatched AnyBackend
+    elements.rs     the one layer → Smithay element walk (+ cursor, drag icon, layer popups,
+                    lock surface), generic over the renderer; offscreen capture through it
+    headless.rs     no GPU: records each frame's layers, cursor, layer popups, drag icon,
+                    power and captures (background fill) per output
+    winit.rs        feature "winit": nested window, GLES via elements.rs, host cursor hidden,
+                    redraw-paced frames, resize → OutputChanged, close → Quit, dmabuf
+    udev/           feature "udev": mod.rs (session, udev monitor, GpuManager, render, VT),
+                    device.rs (GPU add/change/remove, connector scan, CRTC pick, vblank),
+                    input.rs (libinput → key/PointerInput, InputConfig), edid.rs (libdisplay-info)
+  handlers/         one file per protocol: compositor, xdg_shell (popups, grabs), seat, output, shm,
+                    selection (data device, primary selection, ext + wlr data control, DnD icon),
+                    layer_shell (zwlr_layer_shell_v1: LayerMap per output, exclusive zones, popups),
+                    cursor_shape (wp_cursor_shape_v1), dmabuf (zwp_linux_dmabuf_v1, import by the backend),
+                    decoration (xdg + KDE, server side always), activation (xdg_activation_v1),
+                    viewporter, fractional_scale, presentation, session_lock (ext_session_lock_v1),
+                    idle (ext_idle_notify_v1, zwp_idle_inhibit_manager_v1), pointer_constraints
+                    (+ relative_pointer), screencopy (zwlr_screencopy_manager_v1 v3) and output_power
+                    (zwlr_output_power_management_v1), the last two on wayland-protocols-wlr's
+                    server bindings
+  input.rs          key events → binding lookup → wm::Action; interception, binding repeat
+  bindings.rs       compiled keymap: (mods, keysym) → Action, built once from ValidConfig
+  effects.rs        wm::Effect executor: configure, focus, animate, spawn, close, redraw, exit
+  spawn.rs          Command → child process in its own process group, session environment
+                    (activation token, XDG_CURRENT_DESKTOP=locus), activation-environment export
+  frame.rs          scene + animations → locus-render plan per output, plus the surfaces it names
+  convert.rs        f64 layout geometry → Smithay integer geometry
+  ipc_server.rs     IPC listener + connection sources, request dispatch, event fan-out, caps
+  pointer.rs        PointerInput (any backend) → hit-test, enter/leave/motion/button/axis, click-to-focus,
+                    clamp (relative motion across outputs), cursor status
+  cursor.rs         xcursor theme loading per name × pixel size, built-in arrow, animation frames
+  outputs.rs        pure: pick_mode, arrange, configured (output config over a backend's spec)
+  pacing.rs         pure: per-output vblank pacing state (Idle / Pending { redraw } / Paused)
+                    and the frame held for its vblank
+  client_supervisor.rs ClientSpec, Handoffs; spawns locus-bar and locus-wallpaper with their hand-offs
+                    on stdin (non-blocking, written from a calloop source), restarts with backoff
+  frame_stats.rs    per-output ring of the last 600 frames: CPU time, damaged share, layer count
+  xwayland/         (feature `xwayland`) mod.rs: XwaylandSpec discovery, --test-listenfd-support,
+                    lazy satellite spawn, crash-loop guard, debug-state status; sockets.rs: X
+                    display search, lock file, abstract + path listeners, cleanup on drop
+```
+
+- **Loop.** `Compositor` owns the calloop `EventLoop`, the Wayland
+  `Display` and `LocusState`. One turn: dispatch calloop sources (the
+  display's poll fd, the listening socket, the winit window, a 1 s timer
+  sending `Event::Tick` and reaping children, key repeat timers), then
+  `dispatch_clients`, popup cleanup, a frame for every dirty output,
+  `flush_clients`, then the IPC connections' queued output is written and
+  finished connections are closed. `run` turns until the `Exit` effect
+  clears `running`.
+  The display stays outside the loop so no `unsafe` access to a calloop
+  `Generic` is needed.
+- **Backends.** `Backend` covers only what frames need (`render` with
+  the bottom-to-top layers, `schedule_frame`, `output_removed`); input
+  and output changes reach `LocusState` through calloop sources.
+  `headless` (always compiled) renders nothing and records the `Layer`s,
+  and a scheduled frame renders at the end of the loop turn; outputs come
+  from `HeadlessSpec`, and its socket is none, `wayland-N`, or a path.
+  `winit` shows one output `winit` at `0,0` sized to the window in
+  logical px, scale rounded to 1/120; winit converts pointer events to
+  `PointerInput` and nothing more. winit and udev draw through the same
+  `backend/elements.rs` walk, so popups, clips, borders and the cursor
+  cannot drift between them. `OutputSpec.physical` (make, model, serial,
+  size in mm, refresh, exact pixel mode) is what `wl_output` reports;
+  headless and winit say make `Locus`, 60 Hz.
+- **udev** (feature `udev`). `LibSeatSession` (seatd or logind; without
+  one, startup fails with `session` telling to run from a TTY). Every GPU
+  udev reports is opened through the session into a `DrmOutputManager`
+  (GBM allocator and exporter, formats `Argb8888`/`Xrgb8888`) and added to
+  a `GpuManager<GbmGlesBackend>`. Drawing always happens on the primary
+  GPU (`LOCUS_DRM_DEVICE`, else the seat's boot GPU, else the first);
+  outputs of another GPU get a `MultiRenderer` copy. Connectors are named
+  `<type>-<id>` as the kernel spells them; each connected one gets the
+  first free CRTC its encoders allow (greedy, in connector order; none
+  free → `warn!`, stays dark), `pick_mode`, the configured scale (else 1,
+  no DPI guessing), a place from `arrange` (configured positions kept,
+  others left to right after the rightmost configured edge, top-aligned)
+  and its EDID make/model/serial; outputs that move when a connector
+  comes or goes get `OutputChanged`. Hotplug (`UdevEvent::Changed`)
+  rescans; a removed secondary GPU removes its outputs; a removed primary
+  GPU logs `backend` and quits. Session pause: DRM paused, libinput
+  suspended, intercepted held keys dropped, pacing `Paused`; resume:
+  devices reactivated, buffers reset, connectors rescanned, every output
+  redrawn. `XF86Switch_VT_n` (xkb's `Ctrl+Alt+Fn`) is checked before
+  bindings and switches VT (not an `Action`). dmabuf feedback comes from
+  the primary render node; imports go through its renderer. Each output
+  keeps its own `RenderCache` (`RenderCache::fresh`: shaders shared), so
+  its sweep never drops another output's elements.
+- **Layer shell and usable area.** Layer surfaces map on the output they
+  name, else the focused one, into Smithay's `LayerMap`. Every layer
+  commit arranges the map (sending the initial configure on the first) and,
+  when `non_exclusive_zone()` differs from the area `wm` has, sends
+  `OutputChanged { area }`: tiles, dialogs and scratchpads stay inside
+  the usable area, so a bar is never covered. A null-buffer commit unmaps
+  the surface until its next initial commit; removing an output sends
+  `closed` to its layer surfaces. Keyboard interactivity: `exclusive` on
+  `top`/`overlay` takes the keyboard while mapped (the newest such
+  surface wins); `exclusive` below the scene and `on_demand` take it on a
+  click and lose it on a click on a window or when unmapped; `none`
+  never. Bindings stay live whoever has the keyboard. Layer popups
+  (`get_popup`) are placed by their positioner inside the layer's output,
+  drawn above every surface of the layer's level once they have a buffer,
+  and hit before them.
+- **Keyboard focus** (`focus.rs`). `wm` owns window focus;
+  `SetKeyboardFocus` updates `self.focus` and `activated`, then
+  `refresh_focus` runs `resolve`: the lock surface (nothing while locked
+  without one), the newest exclusive layer, a popup grab (beating an
+  exclusive layer only when rooted in it, else dismissed), a clicked
+  on-demand layer, the `wm` window. It runs after every effect batch and
+  every layer, lock and popup change; `activated` follows `wm` only, so a
+  launcher over a window does not deactivate it.
+- **Popups and grabs.** `xdg_popup.grab` installs Smithay's
+  `PopupKeyboardGrab` and `PopupPointerGrab` (a press on another
+  client's surface or on nothing dismisses; keys go to the menu). A grab
+  is refused (`popup_done`) when its serial is older than the latest key
+  or button press, while locked, or when its root is gone. A grab that
+  loses to an exclusive layer or the lock is dismissed and its keyboard
+  and pointer grabs released. Popup geometry is the positioner
+  unconstrained into the output of its root (window or layer surface):
+  flip, slide and resize.
+- **Selections.** The clipboard and `zwp_primary_selection_v1` follow the
+  keyboard focus; `ext_data_control_v1` and `zwlr_data_control_v1` are
+  open to every client (no security context yet). Client drag-and-drop is
+  Smithay's `DnDGrab`; the icon is drawn above everything but the cursor,
+  at the cursor plus the offset the client attached it with.
+- **Window protocols.** Decorations are server side always (xdg and KDE
+  managers); no titlebar is drawn, borders are the decoration.
+  `xdg_activation_v1`: a token is fresh when created with a serial of the
+  latest press (or newer) by the client that had the focus for it, or
+  when Locus exported it to a child it spawned (`XDG_ACTIVATION_TOKEN`
+  and `DESKTOP_STARTUP_ID`, fresh 10 s by the compositor clock); a fresh
+  token runs `FocusWindow`, any other known token only `Urgent`, unknown
+  ones are ignored, each works once, and unused tokens expire after
+  60 s. Viewporter is Smithay's; the render path honours it.
+  `wp_fractional_scale_v1` and `preferred_buffer_scale` (rounded up)
+  tell each window the highest scale among the outputs it is on (it gets
+  `wl_surface.leave` once no longer drawn on one), layer surfaces their
+  output's, on enter, on scale changes and on request.
+- **Session lock** (`ext_session_lock_v1`). On `lock` every output draws
+  only its lock surface (`ShellLevel::Lock`) or the background until it
+  commits; `locked` is sent once every output rendered such a frame.
+  Keys go to the lock surface of the output last clicked (the focused
+  one at first); bindings are off except VT switching; IPC `action`
+  answers `locked` (except `power_outputs`); screencopy and popup grabs
+  fail, pending captures fail. A second lock while a live locker holds
+  it is refused (`finished`). A locker that dies leaves the session
+  locked on the background (warned once: run the locker again); a new
+  locker takes over at once. Outputs plugged while locked draw the
+  background. `unlock` restores focus and redraws.
+- **Idle and power.** Every key, motion, button and scroll is activity
+  for `ext_idle_notify_v1` (timeouts are the idle daemon's, on Smithay's
+  calloop timers). An idle inhibitor counts only while its surface's
+  window was in some output's last frame (or its layer surface is
+  mapped). `Action::PowerOutputs(bool)` → `Effect::OutputPower`: off
+  clears each output (udev: DRM `clear`, pacing paused) and renders
+  nothing, the outputs stay in `wm`; any input turns them on again and
+  is delivered. `zwlr_output_power_management_v1` drives the same
+  per-output switch.
+- **Pointer constraints.** `zwp_relative_pointer_v1` gets libinput's
+  accelerated and raw deltas on every relative motion. A constraint
+  activates when its surface has both pointer and keyboard focus (and the
+  cursor is inside its region) and deactivates when either leaves.
+  Locked: no absolute motion, the cursor stays; a cursor hint moves the
+  cursor without motion events, so it is in place on unlock. Confined:
+  motion is clamped into the region cut to the surface (the whole surface
+  without one) with the same `clamp` as outputs.
+- **Screencopy** (`zwlr_screencopy_manager_v1` v3). A frame offers shm
+  `Xrgb8888`/`Argb8888` and, with a GPU, `linux_dmabuf` `Xrgb8888` at
+  the output's pixel size or the region × scale; `copy` captures the
+  output's next frame, `copy_with_damage` the next damaged one (damage
+  reported as the whole region). winit and udev render the frame's
+  element list again offscreen (udev on the primary GPU), read it back
+  into shm or blit it into the dmabuf; headless fills shm with the
+  background. The shm write is the compositor's one `unsafe` block:
+  Smithay hands out a client pool only as a raw pointer. Wrong size or
+  format, a locked session, an output off or gone → `failed`.
+- **Environment.** Children get `XDG_CURRENT_DESKTOP=locus` and
+  `XDG_SESSION_TYPE=wayland`. On udev, Locus runs
+  `dbus-update-activation-environment --systemd WAYLAND_DISPLAY
+  XDG_CURRENT_DESKTOP XDG_SESSION_TYPE LOCUS_SOCKET` (plus `DISPLAY` when
+  the session has an X display) once at startup so
+  D-Bus-activated portals (`xdg-desktop-portal-wlr`) find the session; in
+  a systemd user session this also changes the activation environment
+  of the user's other sessions (one desktop per user is assumed).
+  `dist/locus-portals.conf` routes Screenshot and ScreenCast to `wlr`.
+- **Pointer** (`pointer.rs`). Backends only convert events to
+  `PointerInput { Motion, Relative, Normalized, Button, Axis }`; the
+  cursor lives in global logical space. Relative motion (libinput) starts
+  at the focused output's centre and goes through the pure `clamp`: a
+  target on some output is taken as is, else it is clamped into the
+  output the cursor is on, so the cursor crosses only where outputs
+  touch and slides along edges otherwise; `Normalized` (absolute
+  devices) maps onto the outputs' bounding box, then clamps. A cursor
+  left off every output by an unplug or resize goes to the focused
+  output's centre. Moving it schedules frames only on the outputs it
+  left and entered. Hit order mirrors the draw order top-down: `overlay` and
+  `top` layers, scene items top-down (tiles clipped to the usable area;
+  popups first), then `bottom` and `background`. Smithay's default grab
+  is the implicit grab: while a button is down the pressed surface keeps
+  the pointer. When anything drawn changes, the surface under a still
+  cursor is re-checked so `leave`/`enter` follow unmaps and scrolls.
+  Click-to-focus: a press on a window without the keyboard runs
+  `Action::FocusWindow` through `handle` first, then the press is
+  delivered (at the pre-scroll position when the track moves, as in
+  niri). A click on an on-demand layer surface gives it the keyboard
+  (see Layer shell); while locked a click picks the output whose lock
+  surface gets the keys. No focus-follows-mouse.
+- **Cursor.** `SeatHandler::cursor_image` (`wl_pointer.set_cursor`, and
+  `wp_cursor_shape_v1` mapped by Smithay to `CursorIcon` names; Smithay
+  ignores stale serials) stores the status and redraws the output under
+  the cursor; pointer motion onto no client surface resets it to
+  `default`. The cursor is not a `locus-render` layer: `frame.rs` adds it
+  to the frame of the output it is on, and `elements.rs` draws it on top
+  (`Kind::Cursor`, so `DrmCompositor` uses the cursor plane): a client
+  surface at cursor − hotspot (it gets frame callbacks; its commits
+  redraw), or a theme image from `cursor.rs` (`XCURSOR_THEME`/
+  `XCURSOR_SIZE`, default `default`/24, loaded at size × output scale,
+  nearest nominal size, multi-frame cursors animated by their delays;
+  unknown names → `default`, no `default` → a built-in arrow). Hidden →
+  nothing. winit hides the host cursor. Children inherit the user's
+  `XCURSOR_*` from the environment; nothing is set.
+- **Client supervisors.** One `ClientSupervisor` each for the bar and
+  the wallpaper, set by `HeadlessSpec.bar` and `.wallpaper`:
+  `ClientSpec { Disabled, Auto, Command }` (headless default `Disabled`;
+  winit, udev and the `locus` binary `Auto`: `LOCUS_BAR` /
+  `LOCUS_WALLPAPER`, else the binary of that name beside the executable,
+  else on `PATH`). The bar runs when the config enables it, the
+  wallpaper when the config names an image. Each is spawned through
+  `spawn.rs` with stdin piped, gets its hand-off (`BarHandoff`,
+  `WallpaperHandoff`) as one JSON object and stdin closed; the wallpaper
+  starts first, both before autostart. The 1 s tick notices an exit;
+  restarts wait 1 s doubling to 30 s, reset after 60 s alive; exit code
+  3 or a failed spawn stops that client's supervision. Times come from
+  the compositor clock.
+- **Windows.** A toplevel maps (`WindowMapped`) on its initial commit,
+  before any buffer, with props from `xdg_toplevel` (`app_id`, `title`,
+  `parent` resolved to a mapped `WindowId`, min/max size where both
+  dimensions are set); the first configure then carries the tile size.
+  It unmaps on destroy or a null-buffer commit; a later initial commit
+  maps it again under a fresh id (ids are never reused). Title, app id
+  and parent changes and committed min/max changes send
+  `WindowPropsChanged`; each new committed geometry size sends
+  `WindowSizeChanged`. Popups are tracked by Smithay's `PopupManager`,
+  constrained to the output their root window is drawn on, and never
+  reach `wm`.
+- **Effects.** `Configure` sets the pending size (`0×0` = client
+  chooses) and `suspended` when not visible; tiles always carry the four
+  `tiled_*` states and `activated` follows `SetKeyboardFocus`. Each touched
+  window gets one configure at the end of the batch. `RequestClose` sends
+  `close`; `Spawn` runs the command with `WAYLAND_DISPLAY` set to Locus's
+  socket, `LOCUS_SOCKET` to the IPC socket, a fresh activation token in
+  `XDG_ACTIVATION_TOKEN`/`DESKTOP_STARTUP_ID` (each removed when there is
+  none; the compositor never calls `set_var`), `DISPLAY` set to the
+  session's X display or removed, and without the host's
+  `WAYLAND_SOCKET`, so a client that cannot use this session
+  fails instead of opening on the host; `Redraw` marks an output
+  dirty; `OutputPower` switches every output's display; `Exit` stops the loop and leaves children running. `Broadcast`
+  becomes a `locus_ipc::Event`, encoded once and queued on every
+  connection subscribed to its topic, in effect order. `StartAnimation` goes to the
+  compositor's `AnimationSet<WindowId>` (retargeting a running one). A
+  window leaving every scene keeps its animation only if it started in
+  the same batch (a hidden scratchpad, a tile panned off): it is a ghost
+  until the animation ends. A tile leaving without one (workspace switch,
+  window sent away) cuts its output's ghosts; other animations of windows
+  in no scene are dropped.
+- **Keys.** A press whose chord matches a binding becomes
+  `Event::Action` and is intercepted, and so is that key's release.
+  Holding it repeats the action at the xkb repeat delay/rate, except
+  `Spawn`, `Close`, `Quit` and `ToggleScratchpad`. Clients repeat the
+  keys they receive from `wl_keyboard.repeat_info`.
+- **Frames.** `Redraw`, commits and an animating previous frame call
+  `schedule_frame(output)`: headless marks the output dirty, winit asks
+  the host for a redraw and renders on `WinitEvent::Redraw`, so an
+  animation runs at the host's pace instead of spinning the loop. udev
+  paces by vblank (`Pacing`): an idle output renders at the end of the
+  turn; while a flip is pending a request is remembered and the frame
+  renders after `DrmEvent::VBlank` (`frame_ready(id)`); a frame without
+  damage queues nothing and the output stays idle. A rendered frame's
+  `wp_presentation` feedback and frame callbacks (`present.rs`) are
+  presented at once by headless and winit (flags none, refresh from the
+  mode; headless tells damage by comparing what it recorded and each
+  surface's commit counter), held by udev until the flip's vblank
+  (timestamp and sequence from the DRM event, `VSYNC | HW_CLOCK |
+  HW_COMPLETION`; without a usable timestamp, now and no `HW_CLOCK`) and
+  dropped, callbacks kept for the next frame, on pause or power off; a
+  frame without damage discards its feedback and sends its callbacks
+  right away. udev sends every drawn surface per-output dmabuf feedback
+  after each frame: a scan-out tranche (renderer ∩ primary and overlay
+  plane formats) when its element went to or failed for a plane, the
+  render feedback otherwise. Each frame is `locus-render`'s plan of the
+  scene at one `now`: windows at their animated frame, ghosts at their
+  last stack position, the background as the clear colour. Popups are
+  drawn above their window, unclipped. Frame callbacks and
+  `wl_surface.enter` go to the windows drawn, only after a successful
+  render; an output whose frame still moves schedules the next one, so
+  an idle session renders nothing. Finished animations are pruned by
+  time after each pass.
+- **IPC.** `HeadlessSpec::ipc` is `IpcSpec::None` (default), `Auto` or a
+  path; winit and the `locus` binary use `Auto`, which places the socket
+  after the Wayland one (`$XDG_RUNTIME_DIR/locus/<wayland name>.sock`), so
+  nested sessions do not collide. Startup creates the directory `0700`,
+  refuses an existing one that is not ours or is open to group/others,
+  replaces a stale socket file (connect refused), refuses a live one
+  (code `ipc`), and removes the file on drop. The listener and every
+  connection are calloop `Generic` sources over duplicated descriptors
+  of non-blocking `std` sockets, so the sockets live in `IpcServer` and a
+  callback names only a connection id; sources are removed at the end of
+  the turn, outside dispatch. Requests are read up to 64 KiB per wakeup
+  and answered in order: queries from `wm.snapshot()`, `action` through
+  `handle(Event::Action)` exactly like a binding, answered `ok` after its
+  effects (`no_output` when no output is connected, except `spawn`,
+  `power_outputs` and `quit`; `locked` while the session is locked,
+  except `power_outputs`). Output is queued and written at the end of the turn; a full
+  socket registers a `WRITE` source until drained. A connection with more
+  than 4 MiB unwritten is dropped with a `warn!`; a line over 1 MiB gets
+  `request_too_large` and the connection closes after the reply. A client
+  that half-closes still gets its replies; a subscribed one stays until
+  a write fails.
+
+
+- **One thread, one state, no locks.** calloop owns `LocusState`, and every
+  callback gets `&mut LocusState`. No `Arc<Mutex<_>>` anywhere in the
+  compositor. Work that must leave the thread (spawned children, background
+  watchers) reports back through `calloop::channel`.
+- **No async runtime in the compositor.** No tokio. IPC sockets, timers,
+  signals and child reaping are all calloop sources.
+- **Translation boundary:** Smithay types stop at `handlers/` and
+  `windows.rs`. Handlers convert to `wm::Event`, call `state.wm.handle`,
+  and hand the effects to `effects.rs`. No handler implements placement
+  logic.
+- **Backend features:** `winit` and `udev` are Cargo features;
+  `locus-compositor` defaults to `winit` only (cheap tests), the `locus`
+  binary to both. `xwayland` is a feature that launches
+  `xwayland-satellite`, following the Niri precedent, rather than embedding
+  X11 window management. Satellite presents X11 windows as ordinary
+  `xdg_toplevel`s, so `wm` and `rules` treat them like any toplevel. They
+  stay identifiable (satellite is one client Locus spawned) if a rule ever
+  needs a `from_xwayland` flag; until then there is no X11-specific role.
+- **XWayland** (step 15). Locus owns the X display: at startup it takes
+  the first free `:N` (`O_EXCL` lock `/tmp/.X{N}-lock` with its pid, a
+  dead or unreadable owner's lock replaced once; abstract
+  `@/tmp/.X11-unix/XN` and path `/tmp/.X11-unix/XN` bound; any failure
+  moves to `N+1`, up to `:32`), so `DISPLAY` is known before any child
+  exists and survives satellite restarts. Both listeners are level
+  `Generic` sources; the first readable one is noted in the callback and
+  handled after dispatch: the sources go and `xwayland-satellite :N
+  -listenfd A -listenfd B` is spawned (session environment without
+  `DISPLAY`), accepting the waiting client itself. The listeners'
+  `FD_CLOEXEC` is cleared only around that `spawn()`, which is safe only
+  while this is the one thread that spawns: a spawning thread added later
+  must replace the toggle. The 1 s tick reaps satellite; an exit re-adds
+  the sources, three exits within 5 s of their spawn in a row close the
+  listeners (X clients fail fast) and keep the lock and `DISPLAY`. Startup
+  runs `--test-listenfd-support` (1 s timeout) first. Config
+  `xwayland.enabled = false`, no binary (`LOCUS_XWAYLAND_SATELLITE`, else
+  `PATH`), an old one or no free display: no `DISPLAY`, never an error.
+  Drop removes the socket file and the lock. X11 windows are the mapped
+  windows of the client whose credentials carry satellite's pid, counted
+  for `debug state`.
+- **Client misbehaviour is never a crash.** Protocol violations post a
+  protocol error to that client. A panic inside a single client's handling
+  is a bug, caught in debug builds by `debug_assert!`s, never by
+  `catch_unwind`. A client that stops reading is disconnected when its
+  socket buffer fills; others are unaffected.
+- **No blocking write to a peer on the loop thread.** Wayland clients are
+  written by Smithay without blocking, IPC connections through their
+  queues, and the bar's hand-off through a non-blocking pipe from a
+  `Generic` write source that closes stdin when done (`EPIPE` from a bar
+  that exits first ends it). A stopped bar with a hand-off larger than the
+  pipe buffer leaves the loop running. The event log is a regular file.
+- **Event log** (step 16). `LOCUS_RECORD=<path>` (read by `locus::run`,
+  file `0600`, truncated, a warning that it holds window titles) makes
+  `Compositor::recording` start a `locus_wm::log::Recorder` before the
+  first output is added. `LocusState::handle` reads the clock once and
+  gives `wm` that instant, so the log holds exactly what `wm` saw. A
+  write error is logged once and stops the recording, never the session;
+  `run` writes the final checkpoint on a clean exit. A log from winit and
+  one from udev differ for the "same" session (bar zones, tick timing).
+- **Panic hook.** `locus::run` installs a hook that logs the panic with
+  its location (and a backtrace when `RUST_BACKTRACE` asks) through
+  `tracing`, so it reaches the journal, then runs the default hook. The
+  event log needs no flush. `panic = "unwind"` stays: under udev, `Drop`
+  restores the VT; `abort` would leave a dead console.
+- **Frame statistics.** Every rendered frame pushes CPU time (build and
+  render call, not GPU time), damaged area over output area (headless
+  from its layer diff, winit from the damage tracker; udev does not
+  report it) and layer count into its output's ring (600, allocated
+  once). `frame_stats` answers with p50/p95/p99/max per output. Budget:
+  CPU under 1 ms p99 at 20 windows.
+- **Hit-testing where things are drawn.** A window mid-animation is hit at
+  its animated rect, as the planner draws it, and an ending animation
+  refreshes the pointer focus.

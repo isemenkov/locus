@@ -1,9 +1,9 @@
 # Step 8 Implementation Plan — Compositor bring-up (winit)
 
 Detailed plan for `locus-compositor` (winit + headless backends) and the
-`locus` composition root per [implementation-plan.md](implementation-plan.md).
-Builds on [step 7](step7-implementation-plan.md) (its deviations table is
-the baseline). Background: [ARCHITECTURE.md](ARCHITECTURE.md) sections 2
+`locus` composition root per [roadmap.md](../../roadmap.md).
+Builds on [step 7](07-config.md) (its deviations table is
+the baseline). Background: [README.md](../../architecture/README.md) sections 2
 (DAG, purity rules), 6 (`Event`/`Effect` contract, effect order, focus
 stack, configure carries size only), 8 (key binding contract,
 `ValidConfig::into_parts`, `run`), 9 (compositor shell layout), 13

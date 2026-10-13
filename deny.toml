@@ -39,7 +39,7 @@ multiple-versions = "warn"
 wildcards = "deny"
 allow-wildcard-paths = true
 highlight = "all"
-deny = [{ crate = "tokio", reason = "calloop only; see ARCHITECTURE.md §9, §12" }]
+deny = [{ crate = "tokio", reason = "calloop only; see docs/architecture/compositor.md, bar.md" }]
 
 [sources]
 unknown-registry = "deny"

@@ -1,0 +1,138 @@
+# Configuration (`locus-config` + user crate)
+
+The dwl model, made a proper Rust library: the user's config is a small
+binary crate that depends on `locus` and calls `run`.
+
+```
+~/.config/locus/
+  Cargo.toml        [dependencies] locus = { git = "...", tag = "v0.x" }
+  src/main.rs
+```
+
+```rust
+use locus::prelude::*;
+
+fn main() -> std::process::ExitCode {
+    locus::run(config())
+}
+
+fn config() -> Config {
+    Config::builder()
+        .workspaces(9)
+        .label(1, "web")
+        .bind(SUPER, Key::Return, Action::Spawn(cmd(["foot"])))
+        .bind(SUPER, Key::l, Action::FocusNext)
+        .scratchpad(
+            Scratchpad::new("term", cmd(["foot", "--app-id", "scratch-term"]))
+                .app_id("scratch-term")
+                .key(SUPER, Key::grave),
+        )
+        .rule(Rule::app_id("firefox").workspace(1).example_match("firefox"))
+        .bar(BarConfig::default())
+        .build()
+}
+
+#[test]
+fn config_is_valid() {
+    if let Err(errors) = config().validate() {
+        panic!("{errors}");
+    }
+}
+```
+
+- `locus-config` owns the schema types and the builder. `Config::validate`
+  returns `ValidConfig`, a newtype that can only come from validation (parse,
+  don't validate). `run` accepts only `ValidConfig` internally, so an
+  unvalidated config cannot reach the compositor.
+- **Type safety where it is free:** keys are `xkeysym` constants, modifiers
+  are `bitflags`, layouts/actions are enums. A typo is a compile error. Only
+  things the type system cannot check (regexes, duplicate bindings,
+  scratchpad names referenced by rules but never defined, rule examples) are
+  checked by `validate`, and the template's `#[test]` runs that before any
+  rebuild.
+- **Schema.** `Config { wm: WmConfig, rules, bindings, workspaces (labels/
+  icons, same on every output), appearance (border width + active/
+  inactive/urgent colours, corner radius, background), keyboard (xkb
+  RMLVO names, repeat), autostart, bar, outputs, input, xwayland,
+  wallpaper }`, all `Serialize + Deserialize`
+  with `#[serde(default)]`. Scratchpad definitions stay in
+  `WmConfig::scratchpads`; a pad key is an ordinary `ToggleScratchpad`
+  binding. Wire forms: keys as raw keysym `u32`, modifiers as bitflags
+  text (`"SUPER | SHIFT"`), colours as `"#rrggbb[aa]"`, durations as `_ms`
+  integers. `Rule` in the prelude is `locus_config::RuleBuilder`; its name
+  defaults to the matcher (`app_id=firefox`). `Scratchpad::app_id(..)`
+  adds a rule `scratchpad:<name>` claiming that app id.
+- **Outputs and input.** `outputs: Vec<OutputConfig { name, enabled,
+  mode: Option<ModeConfig { width, height, refresh_mhz }>, scale,
+  position }>` matched by connector name (`eDP-1`, `DP-2`, `HDMI-A-1`);
+  builder `.output(Output::new("eDP-1").scale(1.5).position(0, 0))`
+  (`.mode`, `.mode_at`, `.off`). udev applies all of it; headless and
+  winit outputs take the configured scale (physical size kept) and
+  position. `input: InputConfig { touchpad: TouchpadConfig { tap,
+  natural_scroll, disable_while_typing, accel_speed, accel_profile,
+  middle_emulation, click_method }, mouse: MouseConfig { natural_scroll,
+  accel_speed, accel_profile } }`, applied best-effort by libinput
+  capability (a device that taps is a touchpad). Defaults: tap and
+  natural scroll on touchpads, neither on mice.
+- **Wallpaper.** `wallpaper: WallpaperConfig { default:
+  Option<WallpaperImage>, workspaces: BTreeMap<WorkspaceNumber,
+  WallpaperImage> }`, `WallpaperImage { path, mode: WallpaperMode (fill,
+  fit, stretch, center, tile), color: Option<Color> }`; map keys are
+  strings on the wire (`"3"`). Builder `.wallpaper(path)`,
+  `.wallpaper_with(Wallpaper::new(path).mode(..).color(..))`,
+  `.workspace_wallpaper(n, path)`, `.workspace_wallpaper_with(n, ..)`;
+  the last call for a number wins. Empty by default: no wallpaper client
+  runs and `appearance.background` shows. Handed to `locus-wallpaper` as
+  `WallpaperHandoff { locus, protocol, wallpaper, background }` ([wallpaper](wallpaper.md)).
+- **Builder errors.** Builder methods take plain inputs and never fail or
+  panic. Bad input (a pad name with a space, workspace `0`, proportion
+  `1.5`, a malformed colour, an invalid rule name) is recorded with the
+  builder call's `#[track_caller]` location and reported first by
+  `validate`. `cmd([])` yields an empty program that `validate` rejects.
+- **Validation** collects every problem, in this order: builder inputs;
+  animation duration ≤ 1 s and scratchpad timeout in 1 ms..=60 s;
+  workspace definitions in range and unique; bindings (duplicate chord,
+  workspace numbers in range, pads defined, non-empty spawn commands);
+  autostart commands; scratchpads (unique, non-empty command, claimed by
+  some rule's `scratchpad` effect); rules (`RuleSet::compile`, then
+  workspace range and pads defined); appearance (finite, ≥ 0); bar
+  (height ≥ 1, fonts when enabled, script commands); outputs (`output`:
+  duplicate names, scale non-finite, outside `0.25..=8` or not a
+  multiple of 1/120 with the nearest one suggested, zero mode size or
+  refresh, two outputs at one position); input (`input`: `accel_speed`
+  outside `-1..=1`); wallpaper (`wallpaper`: an empty path or one neither
+  absolute nor starting with `~/`; `workspace_out_of_range` for a
+  workspace image above the count). Not errors: a wallpaper file that
+  does not exist (the client warns), no `Quit` binding, rule and output names
+  (machine-specific), a configured mode the monitor does not offer
+  (`warn!` naming the offered modes, then the size at its highest
+  refresh, else the preferred mode), unknown xkb names (startup fails with
+  `error[keymap]` naming layout, variant, options and model). Errors render as `error[code]: message` plus
+  `  --> file:line:col` when the builder call is known.
+- **Key binding contract.** A binding's identity is `(mods, keysym folded
+  to lower case)`; `SHIFT` lives in `mods`, so `SUPER+SHIFT+a` and
+  `SUPER+SHIFT+A` collide. The compositor looks up the pressed key the
+  same way: every held modifier (`SUPER`, `CTRL`, `ALT`, `SHIFT` from
+  xkb's effective state; Lock and NumLock ignored) plus the key's
+  unshifted (level 1) keysym in the active layout, lowercased, so
+  `SUPER+SHIFT+1` matches although xkb reports `exclam`. With a layout
+  that has no Latin letters active (e.g. Cyrillic) letter bindings do not
+  match; niri's "first Latin layout" fallback is the fix if it bites.
+- `ValidConfig::into_parts() -> (WmConfig, RuleSet, ShellConfig)` hands the
+  compiled rules to `wm::State::new` exactly once. `locus::run(Config)`
+  validates and prints the errors, then installs a `tracing` subscriber,
+  builds the compositor (`LOCUS_BACKEND=winit|udev|headless`; without it
+  winit when `WAYLAND_DISPLAY` or `DISPLAY` is set, else udev; a backend
+  not compiled in falls back to the other GPU backend, then headless; a
+  winit `backend` failure adds a note suggesting `LOCUS_BACKEND=udev`),
+  spawns autostart and runs until quit; a compositor failure prints
+  `error[code]: message` and exits with failure.
+- **No macros at first.** The builder is plain functions. A declarative
+  `macro_rules!` sugar layer can come later on top of the same builder;
+  proc-macros only if a measured ergonomics problem appears.
+- **Deferred:** KDL/TOML hot-reload (the crate research recommends a hybrid).
+  Schema types derive `serde::Deserialize` from day one, so a runtime file
+  loader can be added without changing the schema. It is not built until the
+  rebuild loop proves painful.
+- The workspace's own `locus` binary uses `locus::default_config()`, so the
+  project runs without a user crate.

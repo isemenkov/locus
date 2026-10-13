@@ -1,9 +1,9 @@
 # Step 11 Implementation Plan — Bar engine + navigator widgets
 
 Detailed plan for the `locus-bar` process, its navigator widgets and the
-compositor side it needs, per [implementation-plan.md](implementation-plan.md).
-Builds on [step 10](step10-implementation-plan.md) (its deviations table is
-the baseline). Background: [ARCHITECTURE.md](ARCHITECTURE.md) sections 1
+compositor side it needs, per [roadmap.md](../../roadmap.md).
+Builds on [step 10](10-ipc.md) (its deviations table is
+the baseline). Background: [README.md](../../architecture/README.md) sections 1
 (bar as first-class navigator), 2 (DAG: `bar` depends on `core`, `config`,
 `ipc`; only `bar` touches D-Bus/PipeWire/sysfs), 9 (`bar_supervisor.rs`,
 spawn, one thread), 10 (draw plan), 11 (subscribe-then-state, reconnect on

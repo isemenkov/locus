@@ -12,6 +12,11 @@ come from the same one.
 
 - Docs record the `v0.1.0` tag: release status in the implementation
   plans, and the template README no longer says the tag does not exist.
+- Documentation reorganized: a root `README.md`; `docs/` split by kind
+  into `architecture/` (one file per topic, replacing `ARCHITECTURE.md`),
+  `plans/steps/`, `plans/changes/` and `research/`, with
+  `docs/roadmap.md` (was `implementation-plan.md`), `docs/process.md`
+  for the change and versioning rules, and an index in `docs/README.md`.
 
 ## [0.1.0] - 2026-10-11
 

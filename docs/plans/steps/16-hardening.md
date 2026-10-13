@@ -1,12 +1,12 @@
 # Step 16 Implementation Plan — Hardening
 
 Detailed plan for the last step of
-[implementation-plan.md](implementation-plan.md): make a session
+[roadmap.md](../../roadmap.md): make a session
 reproducible when it goes wrong, measured, robust against its own
 children and against clients, installable as a login session, and
 released as the `v0.1.0` tag the template crate already names. Builds on
-[step 15](step15-implementation-plan.md). Background:
-[ARCHITECTURE.md](ARCHITECTURE.md) sections 6 ("effects, not calls": a
+[step 15](15-xwayland.md). Background:
+[README.md](../../architecture/README.md) sections 6 ("effects, not calls": a
 recorded `Vec<Event>` reproduces any bug), 8 (template crate, git
 dependency on a tag), 9 (one thread, client misbehaviour is never a
 crash, `catch_unwind` never), 10 (damage), 12 (bar crash isolation), 13

@@ -286,7 +286,7 @@ impl LocusState {
 
 /// Spawns satellite with the listeners inherited. Their `FD_CLOEXEC` is
 /// cleared only around the spawn: safe while the compositor is the one
-/// thread that spawns (ARCHITECTURE §9).
+/// thread that spawns (docs/architecture/compositor.md).
 fn spawn_satellite(xwayland: &Xwayland, session: spawn::Session<'_>) -> Option<Child> {
     let argv = xwayland.argv()?;
     let fds: Vec<BorrowedFd<'_>> = xwayland.sockets.listeners().collect();

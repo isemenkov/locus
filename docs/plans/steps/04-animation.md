@@ -1,8 +1,8 @@
 # Step 4 Implementation Plan — Animation
 
 Detailed plan for the `locus-anim` step per
-[implementation-plan.md](implementation-plan.md). Background:
-[ARCHITECTURE.md](ARCHITECTURE.md) sections 3 (core data model, `Clock`),
+[roadmap.md](../../roadmap.md). Background:
+[README.md](../../architecture/README.md) sections 3 (core data model, `Clock`),
 4 (`place_scratchpad` progress), 6 (`Effect::StartAnimation`), 7
 (animation), 10 (render: damage, redraw while animating) and 14 (testing).
 

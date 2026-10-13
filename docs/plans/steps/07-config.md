@@ -1,9 +1,9 @@
 # Step 7 Implementation Plan — Config
 
 Detailed plan for `locus-config`, `locus::default_config()` and the
-`config-template/` crate per [implementation-plan.md](implementation-plan.md).
-Builds on [step 6](step6-implementation-plan.md) (its deviations table is
-the baseline). Background: [ARCHITECTURE.md](ARCHITECTURE.md) sections 1
+`config-template/` crate per [roadmap.md](../../roadmap.md).
+Builds on [step 6](06-wm-overlays.md) (its deviations table is
+the baseline). Background: [README.md](../../architecture/README.md) sections 1
 (product scope: workspaces with labels, bindings, scratchpads, visuals),
 2 (DAG), 5 (rules), 6 (`WmConfig`), 7 (`AnimationConfig`), 8
 (configuration), 12 (bar receives its config section), 13 (errors read

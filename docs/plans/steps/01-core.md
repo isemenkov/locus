@@ -1,8 +1,8 @@
 # Step 1 Implementation Plan — Core
 
 Detailed plan for the `locus-core` step per
-[implementation-plan.md](implementation-plan.md). Background:
-[ARCHITECTURE.md](ARCHITECTURE.md) sections 3 (core data model), 6
+[roadmap.md](../../roadmap.md). Background:
+[README.md](../../architecture/README.md) sections 3 (core data model), 6
 (`Action`/`Effect` vocabulary), 11 (IPC wire shape), 13 (errors) and 14
 (testing).
 

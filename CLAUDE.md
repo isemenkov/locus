@@ -1,23 +1,25 @@
 # Locus
 
-Architecture and status: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md),
-[docs/implementation-plan.md](docs/implementation-plan.md).
+Docs index: [docs/README.md](docs/README.md). Architecture:
+[docs/architecture/](docs/architecture/README.md); status:
+[docs/roadmap.md](docs/roadmap.md). The rules below are a short copy of
+[docs/process.md](docs/process.md), which has the full version and wins
+where they differ.
 
 ## Every change goes through an implementation plan
 
 Before writing any code for a change request (feature, fix, refactor,
 dependency bump, tooling change):
 
-1. Write `docs/changes/NNN-<slug>-implementation-plan.md` (next free
-   three-digit number) in the step-plan format used by
-   `docs/stepN-implementation-plan.md`: scope recap, sources of truth,
-   decisions, files created / modified, phases, tests, definition of done,
-   open risks, deviations, status with deferral table.
-2. Add it to the "Change requests" table in `docs/implementation-plan.md`.
+1. Write `docs/plans/changes/NNN-<slug>.md` (next free three-digit
+   number) in the plan format of `docs/process.md`: scope recap, sources
+   of truth, decisions, files created / modified, phases, tests,
+   definition of done, open risks, deviations, status with deferral table.
+2. Add it to the "Change requests" table in `docs/roadmap.md`.
 3. Get the plan agreed, then implement against it. Record departures in
    the plan's `Deviations` section.
 4. When done, fill the plan's status, update the table row, and update
-   `docs/ARCHITECTURE.md` and `CHANGELOG.md` where affected.
+   `docs/architecture/<topic>.md` and `CHANGELOG.md` where affected.
 
 Only exception: config-only changes, which edit configuration values alone
 (`config-template/` settings, `*.toml` tool configs, CI or docker settings)

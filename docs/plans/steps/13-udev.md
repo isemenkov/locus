@@ -1,9 +1,9 @@
 # Step 13 Implementation Plan — udev backend
 
 Detailed plan for running Locus on real hardware from a TTY, per
-[implementation-plan.md](implementation-plan.md). Builds on
-[step 12](step12-implementation-plan.md) (its deviations table is the
-baseline). Background: [ARCHITECTURE.md](ARCHITECTURE.md) sections 8
+[roadmap.md](../../roadmap.md). Builds on
+[step 12](12-bar-widgets.md) (its deviations table is the
+baseline). Background: [README.md](../../architecture/README.md) sections 8
 (config schema, validation), 9 (backends, pointer, frames, "one thread, no
 locks"), 10 (`gles` elements, damage), 13 (error codes) and 14 (testing:
 headless first, hardware by hand).

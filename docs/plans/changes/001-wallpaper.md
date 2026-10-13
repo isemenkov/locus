@@ -5,9 +5,9 @@ background image, configurable in the config crate, with an independent
 image per workspace. (Originally filed as "the background image is not
 displayed"; swaybg now shows the image under Locus, so the request is
 the tool itself, not a fix.) Listed in
-[implementation-plan.md](../implementation-plan.md#change-requests).
-Baseline: [step 16](../step16-implementation-plan.md) and its deviations.
-Background: [ARCHITECTURE.md](../ARCHITECTURE.md) sections 2 (crates and
+[roadmap.md](../../roadmap.md#change-requests).
+Baseline: [step 16](../steps/16-hardening.md) and its deviations.
+Background: [README.md](../../architecture/README.md) sections 2 (crates and
 DAG), 8 (config schema, builder, validation), 9 (bar supervisor,
 `spawn.rs`, layer shell), 10 (draw plan: `Background` shell level), 11
 (IPC state and events), 12 (the bar as the model for a supervised

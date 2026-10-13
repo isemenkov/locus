@@ -1,8 +1,8 @@
 # Step 5 Implementation Plan — WM core: track + workspaces
 
 Detailed plan for the first `locus-wm` step per
-[implementation-plan.md](implementation-plan.md). Background:
-[ARCHITECTURE.md](ARCHITECTURE.md) sections 1 (product scope), 3 (core
+[roadmap.md](../../roadmap.md). Background:
+[README.md](../../architecture/README.md) sections 1 (product scope), 3 (core
 data model, invariants), 4 (layout), 5 (rules), 6 (wm), 7 (animation) and
 14 (testing).
 

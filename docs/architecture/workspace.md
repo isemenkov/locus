@@ -1,0 +1,129 @@
+# Workspace layout
+
+```
+locus/
+  Cargo.toml                  workspace root: members, [workspace.dependencies], [workspace.lints]
+  rust-toolchain.toml         pinned stable toolchain (same version as docker/dev)
+  LICENSE-MIT, LICENSE-APACHE dual license
+  deny.toml                   cargo-deny: license allowlist, advisories, duplicate versions
+  crates/
+    locus-core/               domain model shared by every crate (no I/O, no Smithay)
+    locus-layout/             pure layout algorithms: Scroll, Stack, Grid, overlay placement
+    locus-rules/              window-rule engine: matchers, compiled RuleSet, example replay
+    locus-anim/               animation clock, easing, geometry interpolation
+    locus-wm/                 window-management state machine: State + Event → Effects
+    locus-config/             config schema, builder API, validation → ValidConfig
+    locus-ipc/                wire protocol: requests, replies, events, framing, client
+    locus-render/             draw plan (pure) + GLES elements: borders, rounded clips, scrim, damage
+    locus-compositor/         Smithay adapter: event loop, backends, protocols, input, effect executor
+    locus-bar/                bar client: widget engine, providers, layer-shell transport
+    locus-wallpaper/          wallpaper client: per-workspace images on the background layer
+    locus/                    composition root: `run(config)`, default config, `locus` binary
+    locusctl/                 CLI binary over locus-ipc
+  config-template/            starter user-config crate (copied to ~/.config/locus); own [workspace],
+                              tested by `cargo xtask template` against the checkout
+  xtask/                      dev automation: lint, test, deny, deps (DAG check), snap, template, ci, run-nested
+  docs/                       architecture/, plans/, research/, roadmap, process (docs/README.md)
+```
+
+## Dependency DAG
+
+```
+                        locus-core
+        ┌──────────┬───────┼─────────┬──────────┐
+   locus-layout  locus-rules  locus-anim  locus-ipc
+        └──────────┴───┬───┴─────────┘          │
+                    locus-wm                    │
+                       │                        │
+                  locus-config ─────────────────┤
+          ┌────────────┼──────────────┐         │
+   locus-render ─▶ locus-compositor  locus-bar ──┤
+                       │             locus-wallpaper ┘
+                       │
+                     locus  (composition root)        locusctl ── locus-ipc
+```
+
+Resolved edges (the exact table lives in `xtask/src/deps.rs`):
+
+| Crate | Workspace deps |
+| --- | --- |
+| `locus-core` | — |
+| `locus-layout`, `locus-rules`, `locus-anim`, `locus-ipc` | core |
+| `locus-wm` | core, layout, rules, anim |
+| `locus-config` | core, wm (no `ipc` edge; `rules`, `layout`, `anim` types come through `locus_wm::{rules, layout, anim}` re-exports) |
+| `locus-render` | core, config, wm (reads `Scene` and `AnimationSet`) |
+| `locus-compositor` | core, wm, config, render, ipc (`frame.rs` asks `locus-render` for the draw plan) |
+| `locus-bar` | core, config, ipc |
+| `locus-wallpaper` | core, config, ipc |
+| `locus` | core, config, compositor (the bar and the wallpaper are spawned by binary name, not linked) |
+| `locusctl` | core, ipc |
+
+Rules (the morphly "only `pipeline` imports every stage" rule). Cargo only
+rejects cycles, so `cargo xtask deps` (part of `xtask lint`) enforces the
+rest from `cargo metadata`: every workspace edge must be in the table above,
+and pure crates must not reach `smithay`, `calloop*`, `wayland-*`, `winit`,
+`tokio`, `zbus`, `pipewire*`, `nix`, `rustix` or `mio` through normal/build
+dependencies, transitively (dev-dependencies are exempt):
+
+- `locus-core` depends on nothing in the workspace. Every other crate
+  speaks `locus-core` types at its boundary.
+- Pure crates (`core`, `layout`, `rules`, `anim`, `wm`, `config`, `ipc`)
+  never depend on Smithay, calloop, wayland-*, or any I/O crate. They build
+  and test on any machine in seconds.
+- Sibling pure crates do not depend on each other except where the DAG above
+  shows (`wm` composes `layout`/`rules`/`anim`). `layout` never knows about
+  rules; `rules` never knows about layouts.
+- Only `locus-compositor` touches Smithay, apart from `locus-render`'s
+  `gles` feature (Smithay's GLES renderer types, enabled by the
+  compositor's `winit` feature); only `locus-render` contains GPU code;
+  only `locus-bar` touches D-Bus/PipeWire/sysfs; only `locus-wallpaper`
+  decodes images. Without `gles`,
+  `locus-render` is pure and builds with no Smithay.
+- Only the `locus` crate wires the compositor, the client supervisors, the IPC
+  server and the config together. It contains no logic of its own.
+- `locus-ipc` depends only on `locus-core` + `serde`, so third-party tools
+  can depend on it without pulling in the compositor.
+
+## Workspace-wide settings
+
+```toml
+[workspace]
+resolver = "3"
+members = ["crates/*", "xtask"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.99"
+license = "MIT OR Apache-2.0"
+publish = false
+
+[workspace.lints.rust]
+unsafe_code = "deny"
+missing_debug_implementations = "warn"
+unreachable_pub = "warn"
+
+[workspace.lints.clippy]
+pedantic = { level = "warn", priority = -1 }
+unwrap_used = "deny"
+expect_used = "warn"
+```
+
+- `rust-version` tracks the `rust-toolchain.toml` pin and is bumped with it.
+  Resolver 3 is MSRV-aware, so an older `rust-version` would make Cargo pick
+  older dependency versions for a toolchain nothing tests.
+- `module_name_repetitions` is not listed: Clippy moved it to `restriction`,
+  so `pedantic` no longer enables it.
+- CI runs clippy with `-D warnings`, so every pedantic lint and
+  `expect_used` are effectively errors outside tests (`clippy.toml` allows
+  `unwrap`/`expect` in tests). A relaxed lint goes into
+  `[workspace.lints.clippy]` with a reason, never a file-level `allow`.
+
+- Every crate sets `[lints] workspace = true`. Pure crates add
+  `#![forbid(unsafe_code)]`. `locus-render`/`locus-compositor` may
+  `#[allow(unsafe_code)]` on individual items, each with a `// SAFETY:` note.
+- All third-party versions live once in `[workspace.dependencies]`; member
+  crates write `smithay = { workspace = true, features = [...] }`.
+- `cargo-deny` enforces the permissive-license policy from the crate research
+  (MIT/Apache-2.0/BSD/ISC/Zlib; GPL/LGPL flagged) in CI and bans `tokio`
+  (calloop only, [compositor](compositor.md) and [bar](bar.md)).

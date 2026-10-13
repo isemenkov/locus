@@ -116,7 +116,7 @@ impl fmt::Display for Violation {
         match self {
             Self::UnlistedEdge { from, to } => write!(
                 f,
-                "{from} -> {to} is not in the dependency DAG (docs/ARCHITECTURE.md §2)"
+                "{from} -> {to} is not in the dependency DAG (docs/architecture/workspace.md)"
             ),
             Self::ForbiddenDependency { path } => write!(
                 f,

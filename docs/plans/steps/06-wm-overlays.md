@@ -1,10 +1,10 @@
 # Step 6 Implementation Plan — WM core: overlays, scratchpads, outputs
 
 Detailed plan for the second `locus-wm` step per
-[implementation-plan.md](implementation-plan.md). Builds on
-[step 5](step5-implementation-plan.md) (its deviations table is the
+[roadmap.md](../../roadmap.md). Builds on
+[step 5](05-wm-track.md) (its deviations table is the
 baseline, not its original proposals). Background:
-[ARCHITECTURE.md](ARCHITECTURE.md) sections 1 (product scope), 3
+[README.md](../../architecture/README.md) sections 1 (product scope), 3
 (invariants), 4 (`place_overlay`, `place_scratchpad`), 5 (rule `output`,
 `scratchpad`, `as_dialog`), 6 (wm), 7 (animation), 11 (snapshot over IPC)
 and 14 (testing).

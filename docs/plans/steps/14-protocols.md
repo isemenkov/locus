@@ -1,9 +1,9 @@
 # Step 14 Implementation Plan — Daily-driver protocols
 
 Detailed plan for the protocols a desktop session needs beyond drawing
-windows, per [implementation-plan.md](implementation-plan.md). Builds on
-[step 13](step13-implementation-plan.md) (its deviations table is the
-baseline). Background: [ARCHITECTURE.md](ARCHITECTURE.md) sections 6
+windows, per [roadmap.md](../../roadmap.md). Builds on
+[step 13](13-udev.md) (its deviations table is the
+baseline). Background: [README.md](../../architecture/README.md) sections 6
 (`wm` events, urgency), 9 (handlers, pointer, layer shell, frames,
 backends), 10 (planner, elements), 11 (IPC), 12 (bar tray), 13 (error
 codes) and 14 (testing: headless first, hardware by hand).

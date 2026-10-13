@@ -1,9 +1,9 @@
 # Step 10 Implementation Plan — IPC + locusctl
 
 Detailed plan for `locus-ipc`, the compositor's IPC server and the
-`locusctl` CLI per [implementation-plan.md](implementation-plan.md).
-Builds on [step 9](step9-implementation-plan.md) (its deviations table is
-the baseline). Background: [ARCHITECTURE.md](ARCHITECTURE.md) sections 2
+`locusctl` CLI per [roadmap.md](../../roadmap.md).
+Builds on [step 9](09-render.md) (its deviations table is
+the baseline). Background: [README.md](../../architecture/README.md) sections 2
 (DAG: `ipc` depends only on `core` + `serde`), 3 (`StateChange`,
 `StateSnapshot`), 6 (`Effect::Broadcast` order, "every input becomes an
 `Action`"), 9 (one thread, calloop sources, no tokio), 11 (IPC), 13

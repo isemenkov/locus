@@ -1,0 +1,203 @@
+# Window-management core (`locus-wm`)
+
+The "brain": a deterministic state machine with no I/O.
+
+```rust
+pub struct State { /* outputs, workspace pools, scratchpads, overlays, focus, ... */ }
+
+pub enum Event {
+    Action(Action),
+    WindowMapped { id: WindowId, props: WindowProps },
+    WindowUnmapped(WindowId),
+    WindowPropsChanged { id: WindowId, props: WindowProps },
+    WindowSizeChanged { id: WindowId, size: Size<Logical> },   // dialogs only
+    OutputAdded { id: OutputId, name: OutputName, area: Rect<Logical>, scale: Scale },
+    OutputRemoved(OutputId),
+    OutputChanged { id: OutputId, area: Rect<Logical>, scale: Scale },
+    Urgent(WindowId),
+    Tick,
+}
+
+pub enum Action {
+    FocusNext, FocusPrev,
+    FocusWindow(WindowId),   // wire {"type":"focus_window","args":3}
+    MoveColumn(TrackDirection),
+    ResizeColumn(WidthDelta), SetColumnWidth(ColumnWidth),
+    SetLayout(LayoutKind), CycleLayout,
+    FocusWorkspace(WorkspaceRef),
+    SendToWorkspace { target: WorkspaceRef, follow: bool },
+    FocusOutput(OutputRef),
+    SendToOutput { target: OutputRef, follow: bool },
+    ToggleScratchpad(ScratchpadName),
+    Close, Spawn(Command), PowerOutputs(bool), Quit,
+}
+
+pub enum Effect {
+    Configure { id: WindowId, size: Size<Logical>, visible: bool },
+    SetKeyboardFocus(Option<WindowId>),
+    StartAnimation(AnimationRequest),     // { window, from, to }
+    RequestClose(WindowId),
+    Spawn(Command),
+    OutputPower { on: bool },            // the model is unchanged
+    Broadcast(locus_core::StateChange),
+    Redraw(OutputId),
+    Exit,
+}
+
+pub struct WmConfig {
+    pub workspaces: NonZeroU8,          // per output, default 9
+    pub default_layout: LayoutKind,
+    pub default_width: ColumnWidth,
+    pub focus_new: bool,
+    pub style: LayoutStyle,
+    pub animation: AnimationConfig,
+    pub scratchpads: Vec<ScratchpadDef>, // { name, command, output: Option<OutputName> }
+    pub scratchpad_timeout: Duration,    // `scratchpad_timeout_ms`, default 10 s
+    pub border_width: f64,               // not serialized; copied from appearance.border.width
+}
+
+impl State {
+    pub fn new(config: &WmConfig, rules: RuleSet) -> Self;
+    pub fn handle(&mut self, event: Event, clock: &dyn Clock) -> Vec<Effect>;
+    pub fn arrangement(&self, ws: WorkspaceId) -> Option<Arrangement>;
+    pub fn scene(&self, output: OutputId) -> Option<Scene>;
+    pub fn animation_config(&self) -> AnimationConfig;
+    pub fn snapshot(&self) -> StateSnapshot;   // locus_core::StateSnapshot
+}
+```
+
+- **Reconcile pass.** Handlers only mutate the model. At the end of every
+  `handle`, one pass re-arranges each workspace, stores the clamped
+  scroll, and diffs an observed view (configured size + visibility per
+  window, keyboard focus, focused workspace, layouts, track snapshots,
+  titles, outputs, scratchpad status, each output's `Scene`, the rects of
+  each active workspace's tiles) against the one taken before the event.
+  Every `Configure`, `SetKeyboardFocus`, `StartAnimation`, `Broadcast` and
+  `Redraw` comes from that diff, so no handler can forget one. Effect
+  order within one `handle`: `RequestClose`/`Spawn`/`OutputPower`/`Exit`, `Configure`
+  (outputs in connection order, each by workspace then track order; then
+  dialogs in map order; then scratchpads in config order),
+  `SetKeyboardFocus`, `StartAnimation` (same order as `Configure`),
+  `Broadcast`s (outputs, workspace, layout, track, focus, title,
+  scratchpad, urgent), `Redraw` (output order). `Redraw` for an output
+  whose `Scene` changed or that got an animation.
+- **Scene.** `State::scene(output)` is everything the compositor draws on
+  one output: `items` bottom to top (the active workspace's visible tiles
+  in track order, then workspace dialogs, the open scratchpad, its
+  dialogs), each a `SceneItem { window, kind: Tile | Dialog | Scratchpad,
+  frame, content }`; the area, scale, the keyboard focus if the output is
+  focused, and the urgent windows among the items.
+- **Borders take space.** `WmConfig::border_width` (validation copies
+  `appearance.border.width`) is inset on every side: `content =
+  border_content(frame, width)`. A tile's or scratchpad's layout rect is
+  its frame and the client is configured to the content. A dialog's
+  client size is its content (shrunk to the area less the border) and its
+  frame grows around it, so configure rounds never shrink it. Width `0`
+  makes frame and content equal.
+- **Focus stack.** Keyboard focus is derived, never stored: on the focused
+  output, the open scratchpad's newest drawn dialog, else the open
+  scratchpad, else the newest dialog owned by the active workspace, else
+  the track focus; each redirected to its own newest drawn dialog. Only
+  `Close` targets the keyboard focus; track and workspace actions act on
+  the focused output's active track even under an open scratchpad.
+- **Urgency** is state (`Event::Urgent` on any window but the keyboard
+  focus; cleared on focus or unmap), shown per workspace in the snapshot
+  and as `ScratchpadStatus::Urgent` for a hidden pad.
+- **Animation contract.** `StartAnimation` is emitted for windows drawn on
+  the same output and workspace before and after whose rect changed (track
+  pans including off-screen tiles, resizes, reorders, neighbours of a
+  closed column) and for scratchpad slides (`place_scratchpad(area, 0)` ↔
+  `area`); never for workspace switches, output moves, new windows or
+  dialogs. Rects are frames. Emitted even when animations are disabled. The compositor feeds
+  it to `AnimationSet::animate` with `State::animation_config()` and draws
+  a window with a live animation at its animated rect even after the scene
+  drops it, so a hidden scratchpad slides out.
+- **Configure carries size only.** Positions come from
+  `State::arrangement`. Windows on inactive workspaces are configured
+  `visible: false` at the size their tile has there, so a workspace switch
+  is a visibility flip.
+- **Close is a request.** `Action::Close` emits `RequestClose`; the column
+  leaves the track on `WindowUnmapped`, when the right neighbour (else the
+  left) takes focus and the track slides.
+- **Placement at map only.** Rules resolve once on `WindowMapped`, in this
+  order: a `scratchpad` naming a defined pad without a window claims it; a
+  dialog joins the overlays; anything else appends to the end of the
+  target track: rule `output` if connected, else the focused output; rule
+  `workspace` there, else its active one. Width, layout of the target
+  workspace and focus as before. A window mapping elsewhere never switches
+  workspace or output focus. `WindowPropsChanged` only updates props and
+  broadcasts the title.
+- **Outputs.** One pool of `workspaces` per connected output, in
+  connection order; the oldest is primary. A new output gets a fresh pool
+  and does not take focus. `State::new` creates one parked pool; the first
+  `OutputAdded` adopts it. `FocusOutput`/`SendToOutput` resolve
+  `Name`, `Next`/`Prev` (sorted by area origin, no wrap) and `Dir`
+  (nearest centre strictly that way, then across, then by id).
+
+- **Every input becomes an `Action`.** Keybindings, IPC commands, bar clicks
+  and pointer gestures all resolve to the same `Action` enum and go through
+  `State::handle`. There is one code path per behaviour, whatever triggered it.
+- **Effects, not calls.** `wm` never touches a Wayland object. It returns
+  `Effect`s; the compositor executes them. This is what makes the core
+  replayable: a recorded `Vec<Event>` reproduces any bug in a unit test.
+- **`FocusWindow(id)`.** A tile: its output takes focus, its workspace
+  becomes active (hiding a scratchpad open there), its column the track
+  focus (scrolled the minimum, as `FocusNext`). A dialog: the same for
+  the end of its owner chain, and the dialog is raised with its ancestors
+  (each taking its own dialogs along, so owners stay before what they own).
+  A hidden scratchpad window opens. The focus stack still decides, so a
+  workspace-owned dialog keeps the keyboard. Unknown ids and the current
+  focus do nothing. Clicks, the bar's minimap and scripts use it.
+- **Hard stops and no-wrap** live here (`FocusNext` on the last column
+  yields no effects), not in the layout or the input layer.
+- **Dialog handling:** `WindowMapped` with `role == Dialog`, a parent, or a
+  fixed min=max size (unless a rule overrides `as_dialog`) goes into the
+  overlay set, centered over its parent via `layout::place_overlay`. Its
+  owner is the parent if known, else the keyboard focus at map time, else
+  the focused workspace; it is drawn exactly when the owner is, so dialogs
+  follow `SendToWorkspace`/`SendToOutput`. When an owner unmaps, its
+  dialogs pass to its own owner, else to its workspace or scratchpad.
+  Dialogs are configured `0×0` until `WindowSizeChanged` reports a size,
+  then that size shrunk to the output area less the border.
+- **Scratchpads:** `ToggleScratchpad` on an unspawned pad emits
+  `Effect::Spawn` and marks the pad *pending*. The next `WindowMapped` whose
+  resolved placement names that pad claims it (shown if pending, hidden
+  otherwise; a pad that has a window ignores further claimants). A pending
+  pad returns to closed on the first `Tick` after `scratchpad_timeout`.
+  Toggling shows a hidden pad on its pinned output (if connected) or the
+  focused one and focuses that output; hides a pad open on the focused
+  output; moves a global pad open elsewhere to the focused output. One open
+  pad per output, filling its area. Unmapping the window closes the pad.
+- **Output hotplug:** `OutputRemoved` appends each workspace's columns, in
+  order with their widths, to the same-index workspace of the primary
+  output (an empty target takes the source's focus); workspace-owned
+  dialogs move along, pads open there are hidden, and output focus moves to
+  the primary if it was on the removed output. The last output parks its
+  pool with its memory instead. Nothing is closed.
+- `State::snapshot()` builds `locus_core::StateSnapshot`. `locusctl debug
+  state` dumps it, and failing tests print it.
+- **Event logs** (`log.rs`, step 16). Since `handle` reads only its
+  `Event` and one instant of its `Clock`, the events of a session
+  reproduce it. A log is newline-delimited JSON: a header
+  `{"type":"header","v":1,"locus":…,"wm":WmConfig,"border_width":…,"rules":[Rule]}`
+  (`border_width` separately: `WmConfig` does not serialize it), then
+  `{"type":"event","t_ns":…,"event":Event}` per event, `t_ns` being the
+  nanoseconds from the start of recording to the instant `handle` read, so
+  a replay sees exactly the same durations, and
+  `{"type":"checkpoint","n":…,"snapshot":StateSnapshot}` after every 100th
+  event and at a clean exit. `Recorder<W: Write>` writes one flushed line
+  per call (`event` before `handle`, so an event that panics is on disk;
+  `handled` after it; `finish` for the last checkpoint). `Log::parse`
+  checks `v` before anything else, skips blank lines, ignores a last line
+  without its newline (a write a crash cut short) and rejects any other bad
+  line; `Log::replay` rebuilds the `State` from the header, applies every
+  event on a `ManualClock` set to its `t_ns`, checks the invariants after
+  each and compares each checkpoint. `Log::redact` replaces every title
+  with `title-N`, one `N` per window in order of appearance, app ids kept.
+  `serde_json` runs with `float_roundtrip` so geometry survives the trip.
+  A change to `Event`, `WmConfig` or `Rule` that old logs cannot parse
+  bumps `v` and rewrites the seed logs in the same commit.
+
+Tests: scenario tests (a list of `Event`s plus assertions on the snapshot and
+the emitted effects), a fake `Clock`, and a debug-build invariant check after
+every `handle`.

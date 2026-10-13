@@ -1,9 +1,9 @@
 # Step 12 Implementation Plan — Bar system widgets
 
 Detailed plan for the bar's system widgets and their providers, per
-[implementation-plan.md](implementation-plan.md). Builds on
-[step 11](step11-implementation-plan.md) (its deviations table is the
-baseline). Background: [ARCHITECTURE.md](ARCHITECTURE.md) sections 1 (bar
+[roadmap.md](../../roadmap.md). Builds on
+[step 11](11-bar-engine.md) (its deviations table is the
+baseline). Background: [README.md](../../architecture/README.md) sections 1 (bar
 widget list), 2 (only `bar` touches D-Bus/PipeWire/sysfs; `xtask deps`),
 11 (IPC, subscriptions), 12 (providers as calloop sources, zbus on its own
 thread, no polling shell-outs, no tokio), 13 (error codes) and 14 (PNG

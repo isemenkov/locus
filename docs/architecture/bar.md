@@ -1,0 +1,184 @@
+# Bar (`locus-bar`)
+
+**Decision:** a first-party separate process, spawned and supervised by the
+compositor, drawing on a `zwlr_layer_shell_v1` surface. This reconciles the
+two source documents. The design chat wants an *integrated* bar with native
+core widgets; the crate research wants an *external* layer-shell client for
+crash isolation. It is integrated in product terms (same workspace, same
+config, native Rust widgets, minimap fed by the compositor's IPC event
+stream) and external in process terms (a bar crash never takes the session
+down; the supervisor restarts it with backoff).
+
+```
+locus-bar/src/
+  main.rs           reads the BarHandoff JSON from stdin (or --config FILE) → run → exit code
+  lib.rs            read_handoff / parse_handoff (protocol check), run
+  error.rs          BarError + code(): bar_config, bar_incompatible, wayland, font, io
+  model.rs          BarModel (hand-off + last StateSnapshot + SystemState), OutputView
+                    per output, View { output, system }, SystemUpdate
+  engine/
+    layout.rs       horizontal widget layout: left/center/right groups, padding, margins
+    decor.rs        decorations: powerline arrows, pills, rounded boxes (tiny-skia paths)
+    text.rs         cosmic-text: font stacks, fallbacks, per-widget font, rich spans
+    format.rs       {placeholder} rendering, icon bands, H:MM, clipping
+    paint.rs        Engine: Widget → tiny-skia Pixmap; Button, Click and its commands
+    menu.rs         tray menu levels: layout, paint, MenuNav (keys and pointer)
+  widgets/          workspaces (+ minimap + scratchpad zone), layout, title (step 11);
+                    clock, system (battery, volume, network, mpris, script, ipc_text),
+                    tray (step 12)
+  providers/        data sources:
+                    locus_ipc (event stream, bar texts), clock (wall-clock timer),
+                    sysfs (battery: timer + uevent socket), script (children, LineSplitter),
+                    backoff, volume (cube-root arithmetic), pipewire (feature `pipewire`),
+                    dbus/ (feature `dbus`: NetworkManager, MPRIS, SNI tray, icons, dbusmenu;
+                    zbus on its own thread)
+  transport/
+    layer_shell.rs  smithay-client-toolkit layer surface per output, input → widget hit-test
+    layer_shell/menu.rs  tray menus as xdg_popups of the bar surface, raw wl_keyboard
+```
+
+- **Config skeleton** (`locus_config::BarConfig`, step 7): `enabled`,
+  `position` (top/bottom), `height`, `font` (stack), and `left`/`center`/
+  `right` lists of `WidgetConfig`, a `#[non_exhaustive]` enum with a
+  variant per widget above plus `CustomScript { command, interval_ms,
+  style, commands }` and `IpcText { name, style, commands }`. Steps 11–12
+  add widget options and decorations behind `#[serde(default)]`, never by
+  renaming; `"clock"` and `{"custom_script": {"command": …}}` still parse.
+- **Hand-off.** The supervisor writes `BarHandoff { locus, protocol,
+  bar, workspaces, appearance, scratchpads }` to stdin. A `protocol`
+  other than the bar's `locus_ipc::PROTOCOL_VERSION` exits 3
+  (`bar_incompatible`, not restarted); another `locus` version only warns.
+  Exit 0 on Wayland EOF, 1 on any other error.
+- **Model.** IPC events are triggers only: subscribe `all`, then `state`;
+  each read that brought events asks for one more `state` once the last is
+  answered, and the reply replaces the snapshot. `WorkspaceSnapshot.track`
+  carries resolved widths for shown workspaces. `OutputView` is per
+  output: its workspaces, active track and layout, the title of the
+  focused window (focused output) or of the active workspace's remembered
+  focus, unpinned scratchpads plus pinned ones open there. Next to it,
+  `SystemState` (clock, clock instances showing their alternate format,
+  battery, volume, network, tray items, MPRIS, script lines by instance,
+  bar texts) is the same on every output; providers change it only
+  through `SystemState::apply(SystemUpdate) -> bool`, which bumps
+  `generation` on a real change. A surface records `(OutputView, width,
+  scale, generation)` of its committed buffer and redraws when any
+  differs: an idle session commits only on clock ticks.
+- **Widget = pure view.** `trait Widget { measure; paint; hit(view, x,
+  button) -> Vec<Click>; scroll(view, x, steps) -> Vec<Click>; shrinkable;
+  style }` over `View { output, system }`, enum-dispatched (`AnyWidget`).
+  The one-line system widgets implement `Label` (text and colour, click
+  commands, built-in click and wheel) and get `Widget` from it. `Click =
+  Wm(Action) | Volume(ToggleMute | Adjust {delta, max}) | Mpris {player,
+  PlayPause | Next | Previous} | Tray {item, Activate | SecondaryActivate
+  | ContextMenu {x, y} | Scroll(steps)} | TrayMenu {item, x, width} |
+  ToggleClock(instance)`. A left click
+  on workspace → `FocusWorkspace(n)`, minimap segment → `FocusWindow(id)`,
+  scratchpad → `ToggleScratchpad`, layout → `CycleLayout`, volume →
+  mute, MPRIS → play/pause, clock → its alternate format, tray item →
+  `Activate` (middle `SecondaryActivate`); the right button, or the left
+  on `ItemIsMenu`, opens the item's menu: `TrayMenu` when it exports a
+  `dbusmenu`, else `ContextMenu` at the item's bar-surface position. The wheel walks workspaces, the track over the
+  minimap, the volume by `step` up to `max`, MPRIS tracks, or scrolls a
+  tray item (smooth scrolling: one step per 15 px). A configured
+  `ClickCommands` entry replaces a button's built-in action with
+  `Wm(Spawn(cmd))`, so programs open on the clicked output with the
+  compositor's environment. When the clicks hold a `Wm` and the bar's
+  output is not focused, `FocusOutput(name)` comes first. Compositor
+  actions go over IPC one request at a time, in order; the rest go to
+  their provider.
+- **Tray menus.** `TrayMenu` asks the D-Bus thread to follow the item's
+  `com.canonical.dbusmenu` (`providers/dbus/menu.rs`): `AboutToShow(0)`,
+  `GetLayout(0, -1)` parsed into `Menu { items: [MenuItem { id, label
+  (mnemonic `_` removed), enabled, visible, toggle: None | Check(on) |
+  Radio(on), separator, children }] }`, re-read on `LayoutUpdated` and
+  `ItemsPropertiesUpdated` until closed, sent back as
+  `SystemUpdate::Menu`. The transport (`transport/layer_shell/menu.rs`)
+  opens the first level as an `xdg_popup` of the bar's layer surface
+  (`get_popup`), anchored under the item, with a grab on the click's
+  serial, and each open submenu as a child popup beside its row. The
+  engine measures and paints a level (`engine/menu.rs`: rows of the bar's
+  height, thin separators, check/radio marks, a `>` for submenus, dim
+  disabled rows, the selection tinted with the accent) and `MenuNav`
+  moves through it: Up/Down skip separators, disabled and hidden rows and
+  wrap, Right/Enter open a submenu, Enter or a click chooses a leaf
+  (`Event(id, "clicked")`, the menu closes), Left/Esc close one level,
+  Esc on the root or the compositor's `popup_done` close it all; the
+  pointer selects on hover. Keys arrive on a raw `wl_keyboard` (evdev
+  codes, no xkb).
+- **Formats.** Every system text widget takes `{placeholder}` formats
+  (`{{`/`}}` escape; one parser in `locus_config::format`, rendering in
+  `engine/format.rs`); validation rejects unknown placeholders. Icon
+  placeholders pick from `icons` lists in equal bands of the level
+  (charge, volume over `0..=max`, wifi strength); defaults are ASCII
+  (`BAT`, `VOL`, `MUTE`, `WIFI`, `ETH`, `OFF`). Clock formats are `jiff`
+  strftime with an optional time zone (offset or IANA name; names are
+  resolved at bar start, `bar_config` when unknown).
+- **Layout and style.** Left from the left edge, right from the right,
+  center centred and shifted clear of both; on overflow the title (else
+  the last left widget) shrinks with `…`, then widgets are hidden.
+  `BarConfig.style: BarStyle` (colours, padding, spacing, margin,
+  `Decoration { None, Pill, Box, Powerline }`; accent and urgent default
+  to the border colours) and `BarConfig.widgets: WidgetOptions` (per-kind
+  options and `WidgetStyle` overrides), all `#[serde(default)]`. Fonts:
+  the first installed family of a stack, missing ones warned once, none
+  at all → `font`; `LOCUS_BAR_FONTS` replaces system fonts (tests).
+- **Rendering is transport-agnostic:** the engine paints into a CPU
+  `Pixmap`. Moving the bar in-process later would only mean a new transport
+  that hands the pixmap to `locus-render`, with no widget changes.
+- **Providers.** Started only for configured kinds. Clock: a calloop
+  timer re-armed each tick to the next wall-clock boundary of the finest
+  unit its formats show (second for `%S %T %s %r %X %c`, else minute).
+  Battery: `/sys/class/power_supply` system batteries (`scope = Device`
+  skipped, `device` selects one) combined by energy, re-read every 30 s
+  and on `NETLINK_KOBJECT_UEVENT` datagrams of `SUBSYSTEM=power_supply`;
+  a failed read keeps the last value; no battery hides it. Volume
+  (feature `pipewire`): the PipeWire loop's fd is a calloop `Generic`
+  source, each wakeup one `iterate(0)`; follows the `default` metadata's
+  `default.audio.sink` node's `Props` (`channelVolumes`, `mute`), shown
+  as the cube root of the loudest channel; commands write `Props`
+  keeping the channel balance; daemon gone → hidden, reconnect after 1 s
+  doubling to 30 s. Scripts: `std::process::Command` children (stdin
+  null, stderr shared), stdout a calloop source read once per wakeup
+  through a `LineSplitter` (1 KiB lines); continuous scripts show each
+  line and restart on failure with `Backoff` (1 s doubling to 30 s, reset
+  after 60 s alive), interval scripts show the last line of each run and
+  skip ticks while a run is alive; a child whose stdout closed is reaped
+  without blocking (killed after 2 s); children die with their runner.
+  IPC text: the provider asks `bar_texts` after `state` and applies
+  `bar_text_changed`; a disconnect clears the texts.
+- **No polling shell-outs** for core widgets: battery reads sysfs on uevent/
+  timer, volume listens to PipeWire, the tray, MPRIS and network listen on
+  D-Bus. Only `custom_script` spawns processes, from the bar itself so
+  they inherit its environment; click commands go through the compositor.
+- **D-Bus thread** (feature `dbus`, started only for network, MPRIS or
+  tray): `zbus` 5 on `async-io`, connections built with
+  `internal_executor(false)` and ticked by the thread's `LocalExecutor`,
+  so zbus starts no thread of its own (`async-io` keeps its idle reactor
+  helper thread). Updates go out over `calloop::channel`, commands come in
+  over `async-channel`. Addresses come from `DbusAddresses::from_env` in
+  the bar (tests pass a private bus). A bus that cannot be reached hides
+  its widgets, is warned about once and retried every 30 s. Network: any
+  `PropertiesChanged` from NetworkManager or its name changing hands
+  re-reads `PrimaryConnection` → `Type`, `Id`, wifi access point `Ssid`
+  and `Strength`. MPRIS: players from `ListNames` and `NameOwnerChanged`
+  (`ignore` by short name), refreshed on their `PropertiesChanged`; shown
+  is the last to switch to `Playing` among those playing, else the last
+  to play, else the newest. Tray: owns `org.kde.StatusNotifierWatcher`
+  when free and serves it, else follows the running watcher (and starts
+  over when it changes hands); registers `StatusNotifierHost-<pid>`;
+  items refetched (`GetAll`, including their `Menu` path) on their
+  signals and dropped with their bus name. Icons are resolved on this thread: `IconPixmap` ARGB32 (the
+  smallest size at least the icon's, else the largest) to premultiplied
+  RGBA; `IconName` in `IconThemePath`, then the `tray.icon_theme` through
+  `freedesktop-icons`, PNG by `tiny-skia`, SVG by `resvg`; attention
+  icons while `NeedsAttention`; by-name cache cleared past 128 entries.
+  Icon size: bar height − 2 × padding at the largest output scale.
+  Tokio stays out of this crate too.
+- **Features.** `pipewire` and `dbus`, both default. Without one its
+  widgets are hidden and the bar says so once at `info`. CI lints
+  `--all-features` and `locus-bar --no-default-features`.
+- **Minimap:** the workspaces widget draws, for the active workspace, a thin
+  second line split into one segment per column. Segment widths are
+  proportional to the column widths; the viewport is highlighted and the
+  focused column marked. It comes from the snapshot's `track`, so the
+  first state already has it.

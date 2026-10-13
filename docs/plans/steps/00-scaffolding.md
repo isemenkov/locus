@@ -1,8 +1,8 @@
 # Step 0 Implementation Plan — Scaffolding
 
 Detailed plan for the workspace scaffolding step per
-[implementation-plan.md](implementation-plan.md). Background:
-[ARCHITECTURE.md](ARCHITECTURE.md) sections 2 (workspace layout, DAG,
+[roadmap.md](../../roadmap.md). Background:
+[README.md](../../architecture/README.md) sections 2 (workspace layout, DAG,
 workspace-wide settings), 13 (errors), 14 (testing) and 17 (build order).
 
 ## Scope recap

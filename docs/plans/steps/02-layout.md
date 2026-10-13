@@ -1,8 +1,8 @@
 # Step 2 Implementation Plan — Layout
 
 Detailed plan for the `locus-layout` step per
-[implementation-plan.md](implementation-plan.md). Background:
-[ARCHITECTURE.md](ARCHITECTURE.md) sections 1 (scroll track, layouts), 3
+[roadmap.md](../../roadmap.md). Background:
+[README.md](../../architecture/README.md) sections 1 (scroll track, layouts), 3
 (core data model, invariants), 4 (layout engine), 13 (errors) and 14
 (testing).
 
