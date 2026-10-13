@@ -446,6 +446,8 @@ pub(crate) struct ClientData {
     advertised: Vec<(u32, String, u32)>,
     /// Free-form events a test binary's own dispatchers record.
     pub(crate) log: Vec<String>,
+    /// Surfaces on at least one output: entered and not left as often.
+    pub(crate) on_output: Vec<wayland_client::backend::ObjectId>,
     /// Mime types offered so far, by offer object.
     pub(crate) offered: Vec<(wayland_client::backend::ObjectId, String)>,
     pub(crate) primary_offer: Option<
@@ -573,9 +575,26 @@ impl Client {
         let _ = self.conn.flush();
     }
 
-    /// A toplevel set up with `setup` (app id first) and committed without
-    /// a buffer: the compositor maps it and sends the first configure.
+    /// A toplevel set up with `setup` (app id first) that draws its first
+    /// buffer at the size of the first configure (100 for a dimension left
+    /// to the client): the compositor places it.
     pub(crate) fn toplevel_with(
+        &mut self,
+        comp: &mut Compositor,
+        app_id: &str,
+        setup: impl FnOnce(&XdgToplevel),
+    ) -> Toplevel {
+        let toplevel = self.pending_toplevel_with(comp, app_id, setup);
+        let (w, h) = self.last_configure(&toplevel).size;
+        let or = |v: i32| if v > 0 { v } else { 100 };
+        self.draw(comp, &toplevel.surface.clone(), or(w), or(h));
+        toplevel
+    }
+
+    /// A toplevel set up with `setup` (app id first) and committed without
+    /// a buffer: the compositor sends the first configure but does not place
+    /// it until it draws.
+    pub(crate) fn pending_toplevel_with(
         &mut self,
         comp: &mut Compositor,
         app_id: &str,
@@ -788,6 +807,10 @@ impl Client {
 
     pub(crate) fn toplevel(&mut self, comp: &mut Compositor, app_id: &str) -> Toplevel {
         self.toplevel_with(comp, app_id, |_| {})
+    }
+
+    pub(crate) fn pending_toplevel(&mut self, comp: &mut Compositor, app_id: &str) -> Toplevel {
+        self.pending_toplevel_with(comp, app_id, |_| {})
     }
 
     /// Attaches a `width`×`height` shm buffer and commits.
@@ -1149,7 +1172,32 @@ impl Dispatch<WlKeyboard, ()> for ClientData {
 }
 
 delegate_noop!(ClientData: ignore WlCompositor);
-delegate_noop!(ClientData: ignore WlSurface);
+impl Dispatch<WlSurface, ()> for ClientData {
+    fn event(
+        state: &mut Self,
+        surface: &WlSurface,
+        event: wayland_client::protocol::wl_surface::Event,
+        (): &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+        use wayland_client::protocol::wl_surface::Event;
+        match event {
+            Event::Enter { .. } => state.on_output.push(wayland_client::Proxy::id(surface)),
+            Event::Leave { .. } => {
+                if let Some(i) = state
+                    .on_output
+                    .iter()
+                    .position(|id| *id == wayland_client::Proxy::id(surface))
+                {
+                    state.on_output.remove(i);
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
 delegate_noop!(ClientData: ignore WlShm);
 delegate_noop!(ClientData: ignore WlShmPool);
 delegate_noop!(ClientData: ignore WlBuffer);

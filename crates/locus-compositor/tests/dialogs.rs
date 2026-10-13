@@ -12,19 +12,26 @@ fn child_with_parent_is_an_overlay_sized_by_the_client() {
     let mut client = h.client();
     let parent = client.toplevel(&mut h.comp, "app");
     client.draw(&mut h.comp, &parent.surface, 1920, 1080);
-    let dialog = client.toplevel_with(&mut h.comp, "app-dialog", |t| {
+    let dialog = client.pending_toplevel_with(&mut h.comp, "app-dialog", |t| {
         t.set_parent(Some(&parent.role));
     });
     assert_eq!(client.last_configure(&dialog).size, (0, 0));
     let id = h.id("app-dialog");
+    assert!(h.snapshot().overlays.is_empty(), "placed when it draws");
+
+    client.draw(&mut h.comp, &dialog.surface, 400, 300);
     let snapshot = h.snapshot();
     assert_eq!(snapshot.overlays.len(), 1);
     assert_eq!(snapshot.overlays[0].window, id);
     assert_eq!(snapshot.focused_window, Some(id));
-
-    client.draw(&mut h.comp, &dialog.surface, 400, 300);
     assert_eq!(client.last_configure(&dialog).size, (400, 300));
     let frame = h.frame(OUTPUT);
+    assert!(
+        frame
+            .iter()
+            .all(|layer| !matches!(layer, Layer::Solid { .. })),
+        "never a solid: {frame:#?}"
+    );
     assert_eq!(
         frame.last().unwrap(),
         &Layer::Surface {
@@ -44,11 +51,12 @@ fn fixed_size_toplevel_is_a_dialog() {
     let mut h = Harness::new(config().build());
     let mut client = h.client();
     client.toplevel(&mut h.comp, "app");
-    let fixed = client.toplevel_with(&mut h.comp, "picker", |t| {
+    let fixed = client.pending_toplevel_with(&mut h.comp, "picker", |t| {
         t.set_min_size(300, 200);
         t.set_max_size(300, 200);
     });
     assert_eq!(client.last_configure(&fixed).size, (0, 0));
+    client.draw(&mut h.comp, &fixed.surface, 300, 200);
     let snapshot = h.snapshot();
     assert_eq!(snapshot.overlays.len(), 1);
     assert_eq!(snapshot.overlays[0].window, h.id("picker"));

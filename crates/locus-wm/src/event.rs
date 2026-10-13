@@ -6,6 +6,12 @@ use serde::{Deserialize, Serialize};
 #[serde(tag = "type", content = "args", rename_all = "snake_case")]
 pub enum Event {
     Action(Action),
+    /// A window that has not drawn yet: it is configured at the size and
+    /// visibility it will get but not placed until [`Event::WindowMapped`].
+    WindowPending {
+        id: WindowId,
+        props: WindowProps,
+    },
     WindowMapped {
         id: WindowId,
         props: WindowProps,
@@ -46,6 +52,7 @@ impl Event {
     pub fn kind(&self) -> &'static str {
         match self {
             Self::Action(_) => "action",
+            Self::WindowPending { .. } => "window_pending",
             Self::WindowMapped { .. } => "window_mapped",
             Self::WindowUnmapped(_) => "window_unmapped",
             Self::WindowPropsChanged { .. } => "window_props_changed",
@@ -76,6 +83,10 @@ mod tests {
         let area = Rect::new(Point::new(0.0, 32.0), Size::new(1920.0, 1048.0));
         let events = [
             Event::Action(Action::ResizeColumn(WidthDelta::Pixels(-40))),
+            Event::WindowPending {
+                id: window,
+                props: WindowProps::toplevel("foot"),
+            },
             Event::WindowMapped {
                 id: window,
                 props: WindowProps::toplevel("foot").with_title("shell"),

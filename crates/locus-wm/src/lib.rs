@@ -13,6 +13,9 @@
 //! - **No wrap.** Focus and workspace navigation stop at the ends; an action
 //!   with nothing to do returns no effects.
 //! - **Append at end.** New windows open as the last column of their track.
+//! - **Map on the first buffer.** [`Event::WindowPending`] only configures a
+//!   window at the size and visibility it would get if it mapped now;
+//!   [`Event::WindowMapped`] places it.
 //! - **Rules at map only.** [`RuleSet`](locus_rules::RuleSet) placement is
 //!   resolved once when a window maps; later property changes never move it.
 //! - **Close is a request.** [`Action::Close`](locus_core::Action::Close)

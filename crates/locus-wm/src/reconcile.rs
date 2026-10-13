@@ -48,8 +48,14 @@ impl State {
     /// clamped scroll and records each window's configured size (the
     /// content inside the border) and visibility; the keyboard focus stops
     /// being urgent. While no output
-    /// is connected, configured state stays as it was.
+    /// is connected, configured state stays as it was. Pending windows are
+    /// predicted last, against the settled model.
     pub(crate) fn settle(&mut self) {
+        self.settle_mapped();
+        self.predict();
+    }
+
+    fn settle_mapped(&mut self) {
         if let Some(focus) = self.keyboard_focus() {
             self.urgent.remove(&focus);
         }
@@ -162,6 +168,11 @@ impl State {
                 .windows
                 .iter()
                 .filter_map(|(&id, entry)| Some((id, entry.configured?)))
+                .chain(
+                    self.pending
+                        .iter()
+                        .filter_map(|(&id, pending)| Some((id, pending.landing.configured?))),
+                )
                 .collect(),
             keyboard_focus,
             focused_workspace: focused.workspace_id(focused.active),
@@ -325,7 +336,8 @@ impl State {
     }
 
     /// Track windows by output, workspace and track order, then dialogs in
-    /// map order, then scratchpad windows in configuration order.
+    /// map order, then scratchpad windows in configuration order, then
+    /// pending windows by id.
     fn configure_order(&self) -> Vec<WindowId> {
         self.pools
             .iter()
@@ -333,6 +345,7 @@ impl State {
             .flat_map(|workspace| workspace.columns.iter().map(|column| column.window))
             .chain(self.dialogs.iter().copied())
             .chain(self.pads.iter().filter_map(|pad| pad.state.window()))
+            .chain(self.pending.keys().copied())
             .collect()
     }
 

@@ -7,6 +7,7 @@ pub struct State { /* outputs, workspace pools, scratchpads, overlays, focus, ..
 
 pub enum Event {
     Action(Action),
+    WindowPending { id: WindowId, props: WindowProps },   // before the first buffer
     WindowMapped { id: WindowId, props: WindowProps },
     WindowUnmapped(WindowId),
     WindowPropsChanged { id: WindowId, props: WindowProps },
@@ -127,6 +128,21 @@ impl State {
   workspace and focus as before. A window mapping elsewhere never switches
   workspace or output focus. `WindowPropsChanged` only updates props and
   broadcasts the title.
+- **Pending windows.** `WindowPending` (initial commit, no buffer yet)
+  records the window apart from the model. After every settle, each
+  pending window is mapped alone on a copy of the model, and the copy's
+  configured size and visibility are what the window gets
+  (`Configure`), so the first configure is the mapped one by
+  construction; `State::pending_output` names the output it would be
+  drawn on. Nothing else changes: no layout, scene, focus, broadcast or
+  animation. The prediction follows layout and output changes and
+  `WindowPropsChanged` while pending. `WindowMapped` then places it as
+  above with the props it has then, so rules, `focus_new` and a dialog's
+  owner see the state at the first buffer, not at the initial commit.
+  `WindowUnmapped` on a pending id drops it; `FocusWindow`, `Urgent` and
+  `WindowSizeChanged` ignore it. A `WindowMapped` without a prior
+  `WindowPending` (older logs) places the window directly. Pending
+  windows are in no snapshot or IPC reply.
 - **Outputs.** One pool of `workspaces` per connected output, in
   connection order; the oldest is primary. A new output gets a fresh pool
   and does not take focus. `State::new` creates one parked pool; the first
@@ -163,7 +179,8 @@ impl State {
   `Effect::Spawn` and marks the pad *pending*. The next `WindowMapped` whose
   resolved placement names that pad claims it (shown if pending, hidden
   otherwise; a pad that has a window ignores further claimants). A pending
-  pad returns to closed on the first `Tick` after `scratchpad_timeout`.
+  pad returns to closed on the first `Tick` after `scratchpad_timeout`,
+  unless a pending window would claim it.
   Toggling shows a hidden pad on its pinned output (if connected) or the
   focused one and focuses that output; hides a pad open on the focused
   output; moves a global pad open elsewhere to the focused output. One open

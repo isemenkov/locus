@@ -1,12 +1,13 @@
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::sync::Arc;
 use std::time::Instant;
 
 use locus_anim::AnimationConfig;
-use locus_core::{Action, Clock, OutputInfo, TrackDirection, WindowId, WorkspaceId};
+use locus_core::{Action, Clock, OutputId, OutputInfo, TrackDirection, WindowId, WorkspaceId};
 use locus_layout::Arrangement;
 use locus_rules::RuleSet;
 
-use crate::model::{OutputSlot, Pad, PadState, Pool, WindowEntry};
+use crate::model::{OutputSlot, Pad, PadState, PendingWindow, Pool, WindowEntry};
 use crate::reconcile::Outbox;
 use crate::{Effect, Event, WmConfig, invariants};
 
@@ -19,7 +20,7 @@ use crate::{Effect, Event, WmConfig, invariants};
 #[derive(Debug)]
 pub struct State {
     pub(crate) config: WmConfig,
-    pub(crate) rules: RuleSet,
+    pub(crate) rules: Arc<RuleSet>,
     /// In output connection order; `pools[0]` is the primary output. While
     /// no output is connected there is exactly one, parked, pool.
     pub(crate) pools: Vec<Pool>,
@@ -31,6 +32,8 @@ pub struct State {
     /// In configuration order.
     pub(crate) pads: Vec<Pad>,
     pub(crate) urgent: BTreeSet<WindowId>,
+    /// Windows that have not drawn yet, disjoint from `windows`.
+    pub(crate) pending: BTreeMap<WindowId, PendingWindow>,
 }
 
 impl State {
@@ -51,13 +54,14 @@ impl State {
         }
         Self {
             config: config.clone(),
-            rules,
+            rules: Arc::new(rules),
             pools: vec![Pool::new(config, None)],
             focused: 0,
             windows: HashMap::new(),
             dialogs: Vec::new(),
             pads,
             urgent: BTreeSet::new(),
+            pending: BTreeMap::new(),
         }
     }
 
@@ -94,6 +98,15 @@ impl State {
             .workspaces
             .get(usize::from(ws.number.get().get()) - 1)?;
         Some(workspace.arrange(&self.config.style, area))
+    }
+
+    /// The output a pending window will be drawn on, or for a window landing
+    /// out of view the output its track belongs to. `None` for an unknown
+    /// or mapped window and for one landing in a hidden scratchpad or as a
+    /// dialog that is not drawn.
+    #[must_use]
+    pub fn pending_output(&self, id: WindowId) -> Option<OutputId> {
+        self.pending.get(&id)?.landing.output
     }
 
     /// What the compositor passes to `AnimationSet::animate` with every
@@ -136,11 +149,21 @@ impl State {
     fn dispatch(&mut self, event: Event, now: Instant, outbox: &mut Outbox) {
         match event {
             Event::Action(action) => self.act(action, now, outbox),
-            Event::WindowMapped { id, props } => self.map_window(id, props),
-            Event::WindowUnmapped(id) => self.unmap_window(id),
+            Event::WindowPending { id, props } => self.pend_window(id, props),
+            Event::WindowMapped { id, props } => {
+                self.pending.remove(&id);
+                self.map_window(id, props);
+            }
+            Event::WindowUnmapped(id) => {
+                if self.pending.remove(&id).is_none() {
+                    self.unmap_window(id);
+                }
+            }
             Event::WindowPropsChanged { id, props } => {
                 if let Some(entry) = self.windows.get_mut(&id) {
                     entry.props = props;
+                } else if let Some(pending) = self.pending.get_mut(&id) {
+                    pending.props = props;
                 }
             }
             Event::WindowSizeChanged { id, size } => self.size_changed(id, size),

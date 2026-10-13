@@ -43,12 +43,14 @@ impl State {
         }
     }
 
-    /// Pending pads whose window did not map in time count as closed again.
+    /// Pending pads whose window did not map in time count as closed again,
+    /// unless a window that has not drawn yet would claim them.
     pub(crate) fn expire_pending(&mut self, now: Instant) {
         let timeout = self.config.scratchpad_timeout;
-        for pad in &mut self.pads {
+        for (i, pad) in self.pads.iter_mut().enumerate() {
             if let PadState::Pending { since } = pad.state
                 && now.saturating_duration_since(since) >= timeout
+                && !self.pending.values().any(|p| p.landing.pad == Some(i))
             {
                 pad.state = PadState::Empty;
             }

@@ -11,6 +11,7 @@
 mod common;
 
 use std::io::{ErrorKind, Write};
+use std::os::fd::AsFd;
 use std::os::unix::net::UnixStream;
 use std::path::Path;
 use std::process::{Child, Stdio};
@@ -27,8 +28,8 @@ use locus_compositor::{
 use locus_config::{BarConfig, ClickCommands, Config, KeyboardConfig, WidgetConfig, WidgetStyle};
 use locus_core::{Action, Command, OutputName, WorkspaceNumber, WorkspaceRef};
 use wayland_client::protocol::{
-    wl_callback::WlCallback, wl_compositor::WlCompositor, wl_registry::WlRegistry,
-    wl_surface::WlSurface,
+    wl_buffer::WlBuffer, wl_callback::WlCallback, wl_compositor::WlCompositor,
+    wl_registry::WlRegistry, wl_shm::WlShm, wl_shm_pool::WlShmPool, wl_surface::WlSurface,
 };
 use wayland_client::{Connection, Dispatch, EventQueue, QueueHandle, delegate_noop};
 use wayland_protocols::xdg::shell::client::{
@@ -217,7 +218,7 @@ fn spawn_bar(wayland: &Path, ipc: &Path, handoff: &BarHandoff) -> Child {
     child
 }
 
-/// A client mapping toplevels without buffers, in this thread.
+/// A client mapping toplevels with blank buffers, in this thread.
 struct Windows {
     conn: Connection,
     queue: EventQueue<WindowsData>,
@@ -228,6 +229,8 @@ struct Windows {
 struct WindowsData {
     compositor: Option<WlCompositor>,
     wm_base: Option<XdgWmBase>,
+    shm: Option<WlShm>,
+    size: (i32, i32),
     toplevels: Vec<(WlSurface, XdgSurface, XdgToplevel)>,
 }
 
@@ -291,8 +294,39 @@ impl Windows {
         toplevel.set_app_id(app_id.into());
         toplevel.set_title(app_id.into());
         surface.commit();
+        self.roundtrip(comp);
+        let (width, height) = (self.data.size.0.max(1), self.data.size.1.max(1));
+        let buffer = self.buffer(width, height);
+        surface.attach(Some(&buffer), 0, 0);
+        surface.damage_buffer(0, 0, width, height);
+        surface.commit();
         self.data.toplevels.push((surface, xdg, toplevel));
         self.roundtrip(comp);
+    }
+
+    fn buffer(&self, width: i32, height: i32) -> WlBuffer {
+        let qh = self.queue.handle();
+        let stride = width * 4;
+        let len = stride * height;
+        let file = tempfile::tempfile().unwrap();
+        file.set_len(u64::try_from(len).unwrap()).unwrap();
+        let pool = self
+            .data
+            .shm
+            .as_ref()
+            .unwrap()
+            .create_pool(file.as_fd(), len, &qh, ());
+        let buffer = pool.create_buffer(
+            0,
+            width,
+            height,
+            stride,
+            wayland_client::protocol::wl_shm::Format::Argb8888,
+            &qh,
+            (),
+        );
+        pool.destroy();
+        buffer
     }
 }
 
@@ -312,6 +346,7 @@ impl Dispatch<WlRegistry, ()> for WindowsData {
             match interface.as_str() {
                 "wl_compositor" => state.compositor = Some(registry.bind(name, 4, qh, ())),
                 "xdg_wm_base" => state.wm_base = Some(registry.bind(name, 2, qh, ())),
+                "wl_shm" => state.shm = Some(registry.bind(name, 1, qh, ())),
                 _ => {}
             }
         }
@@ -365,7 +400,29 @@ impl Dispatch<XdgSurface, ()> for WindowsData {
 
 delegate_noop!(WindowsData: ignore WlCompositor);
 delegate_noop!(WindowsData: ignore WlSurface);
-delegate_noop!(WindowsData: ignore XdgToplevel);
+impl Dispatch<XdgToplevel, ()> for WindowsData {
+    fn event(
+        state: &mut Self,
+        _: &XdgToplevel,
+        event: wayland_protocols::xdg::shell::client::xdg_toplevel::Event,
+        (): &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+        if let wayland_protocols::xdg::shell::client::xdg_toplevel::Event::Configure {
+            width,
+            height,
+            ..
+        } = event
+        {
+            state.size = (width, height);
+        }
+    }
+}
+
+delegate_noop!(WindowsData: ignore WlShm);
+delegate_noop!(WindowsData: ignore WlShmPool);
+delegate_noop!(WindowsData: ignore WlBuffer);
 
 #[test]
 fn the_bar_maps_per_output_and_its_clicks_act() {

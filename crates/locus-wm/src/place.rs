@@ -1,10 +1,80 @@
+use std::collections::BTreeMap;
+
 use locus_core::{Logical, Size, WindowId, WindowProps, WindowRole};
 use locus_layout::Column;
 
 use crate::State;
-use crate::model::{Location, Owner, PadState, WindowEntry};
+use crate::model::{Home, Landing, Location, Owner, PadState, PendingWindow, WindowEntry};
 
 impl State {
+    /// Remembers a window that has not drawn yet; [`State::settle`] predicts
+    /// where it lands.
+    pub(crate) fn pend_window(&mut self, id: WindowId, props: WindowProps) {
+        let duplicate = self.windows.contains_key(&id) || self.pending.contains_key(&id);
+        debug_assert!(!duplicate, "window {id} pending twice");
+        if !duplicate {
+            self.pending.insert(
+                id,
+                PendingWindow {
+                    props,
+                    landing: Landing::default(),
+                },
+            );
+        }
+    }
+
+    /// Re-predicts every pending window by mapping it, alone, on a copy of
+    /// the model, so the prediction is what [`State::map_window`] would do.
+    pub(crate) fn predict(&mut self) {
+        let landings: Vec<(WindowId, Landing)> = self
+            .pending
+            .iter()
+            .map(|(&id, pending)| (id, self.landing(id, pending.props.clone())))
+            .collect();
+        for (id, landing) in landings {
+            if let Some(pending) = self.pending.get_mut(&id) {
+                pending.landing = landing;
+            }
+        }
+    }
+
+    fn landing(&self, id: WindowId, props: WindowProps) -> Landing {
+        let mut model = Self {
+            config: self.config.clone(),
+            rules: self.rules.clone(),
+            pools: self.pools.clone(),
+            focused: self.focused,
+            windows: self.windows.clone(),
+            dialogs: self.dialogs.clone(),
+            pads: self.pads.clone(),
+            urgent: self.urgent.clone(),
+            pending: BTreeMap::new(),
+        };
+        model.map_window(id, props);
+        model.settle();
+        let Some(entry) = model.windows.get(&id) else {
+            return Landing::default();
+        };
+        let pool =
+            model
+                .frame()
+                .drawn
+                .get(&id)
+                .map(|&(pool, _)| pool)
+                .or(match model.home_of(id) {
+                    Some(Home::Track { pool, .. }) => Some(pool),
+                    _ => None,
+                });
+        Landing {
+            configured: entry.configured,
+            output: pool.and_then(|p| Some(model.pools[p].output.as_ref()?.id)),
+            pad: match entry.location {
+                Location::Scratchpad { pad } => Some(pad),
+                Location::Track { .. } | Location::Overlay { .. } => None,
+            },
+        }
+    }
+
     /// Resolves rules once and places the window, in this order: a rule
     /// `scratchpad` naming a defined pad without a window claims it; a
     /// dialog (rule `as_dialog`, else role, parent or fixed size) joins the

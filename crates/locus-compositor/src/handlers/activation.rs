@@ -6,7 +6,8 @@
 //!
 //! A fresh token focuses the window through `wm`; any other known token
 //! only marks it urgent, so nothing steals the keyboard while typing.
-//! Unknown tokens are ignored, and each token works once.
+//! Unknown tokens are ignored, and each token works once. A window that has
+//! not drawn yet is activated when it does.
 
 use std::time::{Duration, Instant};
 
@@ -103,6 +104,12 @@ impl XdgActivationHandler for LocusState {
             }
         });
         debug!(window = %id, fresh, "activation requested");
+        if let Some(entry) = self.windows.by_id_mut(id)
+            && !entry.has_buffer
+        {
+            entry.activation = Some(fresh || entry.activation == Some(true));
+            return;
+        }
         if fresh {
             self.handle(Event::Action(Action::FocusWindow(id)));
         } else {

@@ -6,6 +6,7 @@ use std::path::Path;
 use std::time::Duration;
 
 use common::{Harness, OUTPUT, config, key};
+use locus_compositor::Layer;
 use locus_config::{Key, Modifiers, Scratchpad, cmd};
 use locus_core::ScratchpadStatus;
 
@@ -47,8 +48,21 @@ fn a_window_with_the_pad_app_id_is_claimed_and_drawn_on_top() {
     let mut client = h.client();
     client.toplevel(&mut h.comp, "a");
     h.press(&[key::LEFTMETA, key::GRAVE]);
-    let pad = client.toplevel(&mut h.comp, "scratch-term");
+    let pad = client.pending_toplevel(&mut h.comp, "scratch-term");
     let id = h.id("scratch-term");
+    assert_eq!(client.last_configure(&pad).size, (1920, 1080));
+    assert_eq!(
+        h.snapshot().scratchpads[0].status,
+        ScratchpadStatus::Pending
+    );
+    h.idle();
+    assert!(
+        h.frame(OUTPUT)
+            .iter()
+            .all(|layer| layer.window() != Some(id)),
+        "nothing drawn before its first buffer"
+    );
+    client.draw(&mut h.comp, &pad.surface.clone(), 1920, 1080);
     let snapshot = h.snapshot();
     assert_eq!(snapshot.scratchpads[0].status, ScratchpadStatus::Open);
     assert_eq!(snapshot.scratchpads[0].window, Some(id));
@@ -57,7 +71,10 @@ fn a_window_with_the_pad_app_id_is_claimed_and_drawn_on_top() {
     h.clock.advance(Duration::from_secs(1));
     h.idle();
     let frame = h.frame(OUTPUT);
-    assert_eq!(frame.last().unwrap().window(), Some(id));
+    assert!(
+        matches!(frame.last().unwrap(), Layer::Surface { window, .. } if *window == id),
+        "{frame:#?}"
+    );
 
     h.press(&[key::LEFTMETA, key::GRAVE]);
     client.roundtrip(&mut h.comp);

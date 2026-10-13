@@ -174,6 +174,7 @@ is added with status `planned` and updated when the change lands.
 | 002 | Documentation reorganization: `docs/` by kind, architecture split per section, root README, one process doc | [002-docs-reorg](plans/changes/002-docs-reorg.md) | done |
 | 003 | Release test passes between releases: `this_checkout_names_one_tag` checks the template against the last released version | [003-release-test-between-releases](plans/changes/003-release-test-between-releases.md) | done |
 | 004 | Keyboard LEDs follow Num/Caps/Scroll Lock on udev; `keyboard.numlock` turns Num Lock on at start | [004-keyboard-leds](plans/changes/004-keyboard-leds.md) | done; manual checks pending |
+| 005 | New windows join the layout on their first buffer: configured at their future size on the initial commit, no border-colour placeholder | [005-map-on-first-buffer](plans/changes/005-map-on-first-buffer.md) | done; manual checks pending |
 | 006 | Every change bumps the version and gets a changelog section; features and breaking changes are tagged automatically by CI | [006-version-per-change](plans/changes/006-version-per-change.md) | done; first auto-tag pending |
 
 ## Dependency notes

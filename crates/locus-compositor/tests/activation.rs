@@ -165,6 +165,41 @@ fn spawned_child_gets_a_token_that_focuses_its_window() {
 }
 
 #[test]
+fn an_activation_before_the_first_buffer_runs_when_the_window_draws() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut h, token) = spawned_token(dir.path());
+    let mut other = h.client();
+    window(&mut h, &mut other, "other");
+    let mut app = h.client();
+    let target = app.pending_toplevel(&mut h.comp, "app");
+    activate(&mut h, &mut app, token, &target);
+    assert_eq!(h.snapshot().focused_window, Some(h.id("other")));
+
+    let (w, hh) = app.last_configure(&target).size;
+    app.draw(&mut h.comp, &target.surface.clone(), w, hh);
+    h.idle();
+    assert_eq!(h.snapshot().focused_window, Some(h.id("app")));
+}
+
+#[test]
+fn a_stale_activation_before_the_first_buffer_marks_urgent_when_it_draws() {
+    let mut h = Harness::new(config().default_width(0.5).focus_new(false).build());
+    let mut terminal = h.client();
+    window(&mut h, &mut terminal, "foot");
+    let mut chat = h.client();
+    let target = chat.pending_toplevel(&mut h.comp, "chat");
+    let token = token(&mut h, &mut chat, None);
+    activate(&mut h, &mut chat, token, &target);
+    assert!(!urgent(&h, "chat"), "not before it draws");
+
+    let (w, hh) = chat.last_configure(&target).size;
+    chat.draw(&mut h.comp, &target.surface.clone(), w, hh);
+    h.idle();
+    assert_eq!(h.snapshot().focused_window, Some(h.id("foot")));
+    assert!(urgent(&h, "chat"));
+}
+
+#[test]
 fn expired_spawn_token_only_marks_urgent() {
     let dir = tempfile::tempdir().unwrap();
     let (mut h, token) = spawned_token(dir.path());

@@ -11,7 +11,9 @@ replaces one module.
   the compositor's `LayerMap`). `ShellLevel::Lock` never reaches the
   planner: a locked output's frame is built by the compositor as one
   `Shell` item of that level (its lock surface) over the background. The scene's layers are `Surface { window, content, clip_radius }`
-  (or `Solid` in the border colour until the window has a buffer), then
+  (or `Solid` in the border colour for a window without a buffer, a
+  fallback the compositor never hits since windows map on their first
+  buffer), then
   `Border { frame, width, radius, color }` per window, and one `Scrim`
   over the output area right below the lowest dialog (`appearance.scrim`,
   alpha `0` disables it). Windows sit at their animated frame when their

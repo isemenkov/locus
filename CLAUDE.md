@@ -26,6 +26,12 @@ Only exception: config-only changes, which edit configuration values alone
 and touch no Rust code in `crates/`, `xtask/` or the `locus-config` schema.
 If a config change turns out to need code, write the plan before the code.
 
+## Build and test only in the dev container
+
+Never run `cargo` on the host. Use `make build|test|lint|fmt|ci`, or
+`docker compose run --rm dev <command>` for anything narrower (e.g.
+`docker compose run --rm dev cargo test -p locus-wm --test pending`).
+
 ## Commit messages are short and plain
 
 - Subject: imperative, capitalized, no period, at most 50 characters.

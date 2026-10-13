@@ -26,6 +26,21 @@ pub(crate) fn check(state: &State) -> Result<(), String> {
         return Err(format!("window {id} was never configured"));
     }
     if let Some(id) = state
+        .pending
+        .keys()
+        .find(|id| state.windows.contains_key(id))
+    {
+        return Err(format!("window {id} is both pending and mapped"));
+    }
+    if state.pools.iter().any(|pool| pool.output.is_some())
+        && let Some(id) = state
+            .pending
+            .iter()
+            .find_map(|(&id, p)| p.landing.configured.is_none().then_some(id))
+    {
+        return Err(format!("pending window {id} was never configured"));
+    }
+    if let Some(id) = state
         .urgent
         .iter()
         .find(|id| !state.windows.contains_key(id))

@@ -404,7 +404,9 @@ impl Log {
             match &mut line {
                 LogLine::Event {
                     event:
-                        Event::WindowMapped { id, props } | Event::WindowPropsChanged { id, props },
+                        Event::WindowPending { id, props }
+                        | Event::WindowMapped { id, props }
+                        | Event::WindowPropsChanged { id, props },
                     ..
                 } => rename(&mut props.title, *id),
                 LogLine::Checkpoint { snapshot, .. } => {

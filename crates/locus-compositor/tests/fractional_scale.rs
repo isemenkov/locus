@@ -7,7 +7,7 @@ use locus_compositor::OutputSpec;
 use locus_config::{Key, Modifiers};
 use locus_core::{Action, OutputRef};
 use wayland_client::protocol::wl_surface::WlSurface;
-use wayland_client::{Connection, Dispatch, QueueHandle};
+use wayland_client::{Connection, Dispatch, Proxy, QueueHandle};
 use wayland_protocols::wp::fractional_scale::v1::client::{
     wp_fractional_scale_manager_v1::WpFractionalScaleManagerV1,
     wp_fractional_scale_v1::{self, WpFractionalScaleV1},
@@ -59,6 +59,28 @@ fn preferred_scale_on_enter_and_on_change() {
     h.idle();
     client.roundtrip(&mut h.comp);
     assert_eq!(scales(&client).last(), Some(&240));
+}
+
+#[test]
+fn a_window_knows_its_output_and_scale_before_its_first_buffer() {
+    let mut h = Harness::with_outputs(
+        config().build(),
+        vec![OutputSpec::new(OUTPUT, 1280, 720).scale(1.5)],
+    );
+    let mut client = h.client();
+    let a = client.pending_toplevel(&mut h.comp, "a");
+    let _scale = follow(&mut client, &a.surface);
+    h.idle();
+    client.roundtrip(&mut h.comp);
+    assert_eq!(client.data.on_output, [a.surface.id()], "entered");
+    assert_eq!(scales(&client).last(), Some(&180));
+
+    let (w, hh) = client.last_configure(&a).size;
+    client.draw(&mut h.comp, &a.surface.clone(), w, hh);
+    h.idle();
+    client.roundtrip(&mut h.comp);
+    assert_eq!(client.data.on_output, [a.surface.id()], "still there");
+    assert_eq!(scales(&client).last(), Some(&180));
 }
 
 #[test]

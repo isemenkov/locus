@@ -7,6 +7,21 @@ pins one release through its `tag`; `locus-bar` and `locus-wallpaper` must
 come from the same one. Every change has its own version; versions marked
 `(untagged)` have no tag and are reached only through a branch or commit.
 
+## [0.1.3] - 2026-10-13 (untagged)
+
+### Fixed
+
+- A new window no longer shows as a block in its border colour before its
+  first frame: it joins the layout when it first draws, and its neighbours
+  resize in that same frame. Its first configure already carries its final
+  size, and it gets its output's scale before drawing, so the first frame
+  is sharp.
+
+### Changed
+
+- Event logs record a `window_pending` event for each window's initial
+  commit; the log format stays version 1 and older logs replay unchanged.
+
 ## [0.1.2] - 2026-10-13 (untagged)
 
 ### Changed

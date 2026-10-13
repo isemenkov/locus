@@ -68,6 +68,8 @@ fn rule_set() -> RuleSet {
 #[derive(Clone, Debug)]
 enum Op {
     Map(usize),
+    Pend(usize),
+    MapPending(Index),
     MapDialog(usize, Option<Index>, bool, bool),
     Size(Index, f64, f64),
     Advance(u64),
@@ -164,6 +166,8 @@ fn origin() -> impl Strategy<Value = f64> {
 fn op() -> impl Strategy<Value = Op> {
     prop_oneof![
         6 => (0..APPS.len()).prop_map(Op::Map),
+        3 => (0..APPS.len()).prop_map(Op::Pend),
+        3 => any::<Index>().prop_map(Op::MapPending),
         2 => (0..APPS.len(), prop::option::of(any::<Index>()), any::<bool>(), any::<bool>())
             .prop_map(|(app, parent, role, fixed)| Op::MapDialog(app, parent, role, fixed)),
         2 => (any::<Index>(), dimension(), dimension()).prop_map(|(i, w, h)| Op::Size(i, w, h)),
@@ -227,6 +231,15 @@ fn pick(live: &[WindowId], index: Index) -> Option<WindowId> {
 fn run(s: &mut Scenario, live: &mut Vec<WindowId>, op: Op) {
     match op {
         Op::Map(app) => live.push(s.map(APPS[app])),
+        Op::Pend(app) => {
+            s.pend(APPS[app]);
+        }
+        Op::MapPending(i) => {
+            if let Some(id) = pick(&s.pending(), i) {
+                s.map_pending(id);
+                live.push(id);
+            }
+        }
         Op::MapDialog(app, parent, role, fixed) => {
             let mut props = WindowProps::toplevel(APPS[app]);
             if role {
@@ -247,7 +260,8 @@ fn run(s: &mut Scenario, live: &mut Vec<WindowId>, op: Op) {
             s.tick();
         }
         Op::Unmap(i) => {
-            if let Some(id) = pick(live, i) {
+            let known: Vec<WindowId> = live.iter().copied().chain(s.pending()).collect();
+            if let Some(id) = pick(&known, i) {
                 live.retain(|&w| w != id);
                 s.unmap(id);
             }
@@ -256,10 +270,11 @@ fn run(s: &mut Scenario, live: &mut Vec<WindowId>, op: Op) {
             s.unmap(window(1_000_000 + n));
         }
         Op::Props(i, app, title) => {
-            if let Some(id) = pick(live, i) {
+            let known: Vec<WindowId> = live.iter().copied().chain(s.pending()).collect();
+            if let Some(id) = pick(&known, i) {
                 let mut props = WindowProps::toplevel(APPS[app]);
                 props.title = TITLES[title].map(str::to_owned);
-                s.send("props", Event::WindowPropsChanged { id, props });
+                s.change_props(id, props);
             }
         }
         Op::Urgent(i) => {

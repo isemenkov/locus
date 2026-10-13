@@ -9,7 +9,9 @@ use smithay::utils;
 use smithay::wayland::compositor::with_states;
 use smithay::wayland::shell::xdg::{SurfaceCachedState, ToplevelSurface, XdgToplevelSurfaceData};
 
-/// One `xdg_toplevel`. It has an id only while `wm` knows it as mapped.
+/// One `xdg_toplevel`. It has an id from its initial commit until it
+/// unmaps; `wm` places it on its first buffer and sees it as pending
+/// before that.
 #[derive(Debug)]
 pub(crate) struct WindowEntry {
     pub(crate) window: Window,
@@ -20,6 +22,9 @@ pub(crate) struct WindowEntry {
     pub(crate) has_buffer: bool,
     /// Outputs the surface was sent `wl_surface.enter` for.
     pub(crate) outputs: HashSet<OutputId>,
+    /// An activation asked for before the first buffer: `true` if its
+    /// token was fresh.
+    pub(crate) activation: Option<bool>,
 }
 
 impl WindowEntry {
@@ -50,6 +55,7 @@ impl Windows {
                 size: None,
                 has_buffer: false,
                 outputs: HashSet::new(),
+                activation: None,
             },
         );
     }
@@ -95,6 +101,7 @@ impl Windows {
             entry.id = Some(id);
             entry.props = Some(props);
             entry.size = None;
+            entry.activation = None;
             self.ids.insert(id, surface.clone());
         }
         Ok(id)
@@ -107,6 +114,7 @@ impl Windows {
         entry.props = None;
         entry.size = None;
         entry.has_buffer = false;
+        entry.activation = None;
         self.ids.remove(&id);
         Some(id)
     }

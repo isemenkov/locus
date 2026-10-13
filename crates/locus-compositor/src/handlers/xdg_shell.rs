@@ -127,8 +127,10 @@ impl XdgShellHandler for LocusState {
 delegate_xdg_shell!(LocusState);
 
 impl LocusState {
-    /// Maps a toplevel on its initial commit (before any buffer), unmaps it
-    /// on a null-buffer commit, and reports property and size changes.
+    /// Announces a toplevel as pending on its initial commit, so its first
+    /// configure carries the size it will get; maps it on its first buffer
+    /// and unmaps it on a null-buffer commit. Reports property and size
+    /// changes.
     pub(crate) fn toplevel_commit(&mut self, surface: &WlSurface) {
         let Some(entry) = self.windows.get_mut(surface) else {
             return;
@@ -152,7 +154,7 @@ impl LocusState {
                     debug!("toplevel mapped without app_id; rules see none");
                 }
                 match self.windows.map(surface, props.clone()) {
-                    Ok(id) => self.handle(Event::WindowMapped { id, props }),
+                    Ok(id) => self.handle(Event::WindowPending { id, props }),
                     Err(err) => error!(%err, "toplevel not mapped"),
                 }
                 if !toplevel.is_initial_configure_sent() {
@@ -166,13 +168,18 @@ impl LocusState {
                     self.schedule_all_frames();
                     return;
                 }
+                let first = !entry.has_buffer && has_buffer;
                 entry.has_buffer = has_buffer;
                 let size = has_buffer.then(|| entry.window.geometry().size);
                 let size_changed = size.is_some() && size != entry.size;
                 if size_changed {
                     entry.size = size;
                 }
-                self.props_changed(&toplevel);
+                if first {
+                    self.first_buffer(&toplevel, id);
+                } else {
+                    self.props_changed(&toplevel);
+                }
                 if let (true, Some(size)) = (size_changed, size) {
                     self.handle(Event::WindowSizeChanged {
                         id,
@@ -181,6 +188,23 @@ impl LocusState {
                 }
                 self.schedule_all_frames();
             }
+        }
+    }
+
+    /// Places the window with its current properties, then runs an
+    /// activation it asked for before it drew.
+    fn first_buffer(&mut self, toplevel: &ToplevelSurface, id: locus_core::WindowId) {
+        let props = self.windows.props(toplevel);
+        let Some(entry) = self.windows.get_mut(toplevel.wl_surface()) else {
+            return;
+        };
+        entry.props = Some(props.clone());
+        let activation = entry.activation.take();
+        self.handle(Event::WindowMapped { id, props });
+        match activation {
+            Some(true) => self.handle(Event::Action(locus_core::Action::FocusWindow(id))),
+            Some(false) => self.handle(Event::Urgent(id)),
+            None => {}
         }
     }
 

@@ -330,13 +330,15 @@ fn xterm_maps_as_a_tile() {
     let mut ipc = h.ipc();
     let spawn = Action::Spawn(cmd(["xterm"]));
     ipc.request(&mut h.comp, json!({"type": "action", "action": spawn}));
-    h.wait_for("an XTerm window", |h| {
+    h.wait_for("an XTerm window that drew", |h| {
         h.comp.tick();
         assert!(
             h.comp.satellite_spawns() == 0 || h.comp.satellite_pid().is_some(),
             "xwayland-satellite exited; its stderr above names what it missed"
         );
-        h.comp.window("XTerm").is_some()
+        h.comp
+            .window("XTerm")
+            .is_some_and(|id| h.snapshot().focused_window == Some(id))
     });
     let reply = ipc.request(&mut h.comp, json!({"type": "state"}));
     assert_eq!(reply["xwayland"]["running"], true);

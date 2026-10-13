@@ -199,6 +199,63 @@ fn layout_switching_under_animation_replays() {
 }
 
 #[test]
+fn windows_drawing_late_replay() {
+    let log = SharedLog::default();
+    let mut h = Harness::recording(
+        config()
+            .scratchpad(Scratchpad::new("term", cmd(["true"])).app_id("scratch-term"))
+            .rule(
+                RuleBuilder::app_id("mail")
+                    .workspace(2)
+                    .example_match("mail"),
+            )
+            .build(),
+        vec![OutputSpec::new(OUTPUT, 1920, 1080)],
+        Box::new(log.clone()),
+    );
+    let mut ipc = h.ipc();
+    let mut client = h.client();
+    let mut open = Vec::new();
+    for round in 0..10 {
+        let late = client.pending_toplevel(&mut h.comp, &format!("late-{round}"));
+        let quick = client.toplevel(&mut h.comp, &format!("quick-{round}"));
+        late.role.set_title(format!("late {round}"));
+        if round % 2 == 0 {
+            late.role.set_app_id("mail".to_owned());
+        }
+        late.surface.commit();
+        client.flush();
+        h.idle();
+        let gone = client.pending_toplevel(&mut h.comp, &format!("gone-{round}"));
+        action(&mut h, &mut ipc, &json!({"type": "focus_prev"}));
+        client.destroy(&mut h.comp, &gone);
+        if round % 3 == 0 {
+            action(
+                &mut h,
+                &mut ipc,
+                &json!({"type": "toggle_scratchpad", "args": "term"}),
+            );
+            let pad = client.pending_toplevel(&mut h.comp, "scratch-term");
+            step(&mut h, Duration::from_secs(11));
+            let (w, hh) = client.last_configure(&pad).size;
+            client.draw(&mut h.comp, &pad.surface, w, hh);
+            step(&mut h, Duration::from_millis(250));
+            client.destroy(&mut h.comp, &pad);
+        }
+        let (w, hh) = client.last_configure(&late).size;
+        client.draw(&mut h.comp, &late.surface, w.max(1), hh.max(1));
+        step(&mut h, Duration::from_millis(300));
+        open.push(late);
+        open.push(quick);
+        if open.len() > 6 {
+            let closing = open.remove(0);
+            client.destroy(&mut h.comp, &closing);
+        }
+    }
+    check(h, &log, "pending-windows");
+}
+
+#[test]
 fn a_full_disk_stops_recording_and_not_the_session() {
     let full = std::fs::OpenOptions::new()
         .write(true)

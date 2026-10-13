@@ -1,0 +1,302 @@
+---
+source: crates/locus-wm/tests/replay.rs
+expression: "serde_json::json!({\n    \"events\": replay.events, \"checkpoints\": replay.checkpoints, \"effects\":\n    replay.effects, \"state\": replay.state.snapshot(),\n})"
+---
+{
+  "checkpoints": 2,
+  "effects": {
+    "broadcast": 82,
+    "configure": 71,
+    "redraw": 35,
+    "set_keyboard_focus": 32,
+    "spawn": 4,
+    "start_animation": 151
+  },
+  "events": 151,
+  "state": {
+    "focused_output": 1,
+    "focused_window": 31,
+    "outputs": [
+      {
+        "active_workspace": 1,
+        "area": {
+          "origin": [
+            0.0,
+            0.0
+          ],
+          "size": [
+            1920.0,
+            1080.0
+          ]
+        },
+        "focused": true,
+        "id": 1,
+        "name": "HDMI-A-1"
+      }
+    ],
+    "overlays": [],
+    "scratchpads": [
+      {
+        "app_id": null,
+        "name": "term",
+        "output": null,
+        "status": "closed",
+        "title": null,
+        "window": null
+      }
+    ],
+    "workspaces": [
+      {
+        "active": true,
+        "columns": [
+          {
+            "app_id": "quick-3",
+            "title": null,
+            "width": {
+              "proportion": 1.0
+            },
+            "window": 12
+          },
+          {
+            "app_id": "quick-4",
+            "title": null,
+            "width": {
+              "proportion": 1.0
+            },
+            "window": 16
+          },
+          {
+            "app_id": "quick-5",
+            "title": null,
+            "width": {
+              "proportion": 1.0
+            },
+            "window": 19
+          },
+          {
+            "app_id": "late-5",
+            "title": "late 5",
+            "width": {
+              "proportion": 1.0
+            },
+            "window": 18
+          },
+          {
+            "app_id": "quick-6",
+            "title": null,
+            "width": {
+              "proportion": 1.0
+            },
+            "window": 22
+          },
+          {
+            "app_id": "quick-7",
+            "title": null,
+            "width": {
+              "proportion": 1.0
+            },
+            "window": 26
+          },
+          {
+            "app_id": "late-7",
+            "title": "late 7",
+            "width": {
+              "proportion": 1.0
+            },
+            "window": 25
+          },
+          {
+            "app_id": "quick-8",
+            "title": null,
+            "width": {
+              "proportion": 1.0
+            },
+            "window": 29
+          },
+          {
+            "app_id": "quick-9",
+            "title": null,
+            "width": {
+              "proportion": 1.0
+            },
+            "window": 32
+          },
+          {
+            "app_id": "late-9",
+            "title": "late 9",
+            "width": {
+              "proportion": 1.0
+            },
+            "window": 31
+          }
+        ],
+        "focus": 31,
+        "layout": "scroll",
+        "number": 1,
+        "output": 1,
+        "scroll": 17280.0,
+        "track": {
+          "columns": [
+            {
+              "width": 1920.0,
+              "window": 12
+            },
+            {
+              "width": 1920.0,
+              "window": 16
+            },
+            {
+              "width": 1920.0,
+              "window": 19
+            },
+            {
+              "width": 1920.0,
+              "window": 18
+            },
+            {
+              "width": 1920.0,
+              "window": 22
+            },
+            {
+              "width": 1920.0,
+              "window": 26
+            },
+            {
+              "width": 1920.0,
+              "window": 25
+            },
+            {
+              "width": 1920.0,
+              "window": 29
+            },
+            {
+              "width": 1920.0,
+              "window": 32
+            },
+            {
+              "width": 1920.0,
+              "window": 31
+            }
+          ],
+          "focused": 31,
+          "scroll": 17280.0,
+          "viewport_width": 1920.0
+        },
+        "urgent": false
+      },
+      {
+        "active": false,
+        "columns": [
+          {
+            "app_id": "mail",
+            "title": "late 4",
+            "width": {
+              "proportion": 1.0
+            },
+            "window": 15
+          },
+          {
+            "app_id": "mail",
+            "title": "late 6",
+            "width": {
+              "proportion": 1.0
+            },
+            "window": 21
+          },
+          {
+            "app_id": "mail",
+            "title": "late 8",
+            "width": {
+              "proportion": 1.0
+            },
+            "window": 28
+          }
+        ],
+        "focus": 15,
+        "layout": "scroll",
+        "number": 2,
+        "output": 1,
+        "scroll": 0.0,
+        "track": null,
+        "urgent": false
+      },
+      {
+        "active": false,
+        "columns": [],
+        "focus": null,
+        "layout": "scroll",
+        "number": 3,
+        "output": 1,
+        "scroll": 0.0,
+        "track": null,
+        "urgent": false
+      },
+      {
+        "active": false,
+        "columns": [],
+        "focus": null,
+        "layout": "scroll",
+        "number": 4,
+        "output": 1,
+        "scroll": 0.0,
+        "track": null,
+        "urgent": false
+      },
+      {
+        "active": false,
+        "columns": [],
+        "focus": null,
+        "layout": "scroll",
+        "number": 5,
+        "output": 1,
+        "scroll": 0.0,
+        "track": null,
+        "urgent": false
+      },
+      {
+        "active": false,
+        "columns": [],
+        "focus": null,
+        "layout": "scroll",
+        "number": 6,
+        "output": 1,
+        "scroll": 0.0,
+        "track": null,
+        "urgent": false
+      },
+      {
+        "active": false,
+        "columns": [],
+        "focus": null,
+        "layout": "scroll",
+        "number": 7,
+        "output": 1,
+        "scroll": 0.0,
+        "track": null,
+        "urgent": false
+      },
+      {
+        "active": false,
+        "columns": [],
+        "focus": null,
+        "layout": "scroll",
+        "number": 8,
+        "output": 1,
+        "scroll": 0.0,
+        "track": null,
+        "urgent": false
+      },
+      {
+        "active": false,
+        "columns": [],
+        "focus": null,
+        "layout": "scroll",
+        "number": 9,
+        "output": 1,
+        "scroll": 0.0,
+        "track": null,
+        "urgent": false
+      }
+    ]
+  }
+}

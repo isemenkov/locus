@@ -124,6 +124,22 @@ pub(crate) struct WindowEntry {
     pub(crate) configured: Option<(Size<Logical>, bool)>,
 }
 
+/// A window known before its first buffer, and where it would land if it
+/// mapped now.
+#[derive(Clone, Debug)]
+pub(crate) struct PendingWindow {
+    pub(crate) props: WindowProps,
+    pub(crate) landing: Landing,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub(crate) struct Landing {
+    pub(crate) configured: Option<(Size<Logical>, bool)>,
+    pub(crate) output: Option<OutputId>,
+    /// The scratchpad it would claim.
+    pub(crate) pad: Option<usize>,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Location {
     Track {

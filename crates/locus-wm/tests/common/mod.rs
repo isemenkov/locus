@@ -144,6 +144,9 @@ pub(crate) struct FakeCompositor {
     pub(crate) power: Option<bool>,
     /// The config's border width, to derive content from frames.
     pub(crate) border: f64,
+    /// Windows sent `WindowPending` and not mapped or unmapped since:
+    /// configured, but in no model or scene.
+    pub(crate) pending: BTreeSet<WindowId>,
 }
 
 impl FakeCompositor {
@@ -241,6 +244,7 @@ impl FakeCompositor {
             .flat_map(|ws| ws.columns.iter().map(|c| c.window))
             .chain(snapshot.overlays.iter().map(|o| o.window))
             .chain(snapshot.scratchpads.iter().filter_map(|p| p.window))
+            .chain(self.pending.iter().copied())
             .collect();
         assert_eq!(
             self.windows.keys().copied().collect::<BTreeSet<_>>(),
@@ -250,6 +254,7 @@ impl FakeCompositor {
         let visible: BTreeSet<WindowId> = self
             .windows
             .iter()
+            .filter(|(id, _)| !self.pending.contains(id))
             .filter_map(|(&id, &(_, visible))| visible.then_some(id))
             .collect();
         assert_eq!(visible, drawn, "configured visible = drawn by a scene");
@@ -300,6 +305,7 @@ pub(crate) struct Scenario {
     default_layout: LayoutKind,
     last: Vec<Effect>,
     log: String,
+    pending: BTreeMap<WindowId, WindowProps>,
 }
 
 impl Scenario {
@@ -317,6 +323,7 @@ impl Scenario {
             default_layout: config.default_layout,
             last: Vec::new(),
             log: String::new(),
+            pending: BTreeMap::new(),
         }
     }
 
@@ -398,6 +405,48 @@ impl Scenario {
         self.map_props(WindowProps::toplevel(app_id))
     }
 
+    /// Sends `WindowPending` for a new window; [`Scenario::map_pending`]
+    /// maps it.
+    pub(crate) fn pend(&mut self, app_id: &str) -> WindowId {
+        self.pend_props(WindowProps::toplevel(app_id))
+    }
+
+    pub(crate) fn pend_props(&mut self, props: WindowProps) -> WindowId {
+        let id = window(self.next_window);
+        self.next_window += 1;
+        let label = format!(
+            "pend #{id} {}",
+            props.app_id.as_deref().unwrap_or("(no app id)")
+        );
+        self.fake.pending.insert(id);
+        self.pending.insert(id, props.clone());
+        self.send(&label, Event::WindowPending { id, props });
+        id
+    }
+
+    /// Windows sent `WindowPending` and not mapped or unmapped since.
+    pub(crate) fn pending(&self) -> Vec<WindowId> {
+        self.pending.keys().copied().collect()
+    }
+
+    /// Maps a pending window with its latest props, as on its first buffer.
+    pub(crate) fn map_pending(&mut self, id: WindowId) -> Vec<Effect> {
+        let props = self.pending.remove(&id).unwrap();
+        self.fake.pending.remove(&id);
+        self.send(&format!("map #{id}"), Event::WindowMapped { id, props })
+    }
+
+    /// A props change on a pending or mapped window.
+    pub(crate) fn change_props(&mut self, id: WindowId, props: WindowProps) -> Vec<Effect> {
+        if let Some(pending) = self.pending.get_mut(&id) {
+            pending.clone_from(&props);
+        }
+        self.send(
+            &format!("props #{id}"),
+            Event::WindowPropsChanged { id, props },
+        )
+    }
+
     pub(crate) fn map_props(&mut self, props: WindowProps) -> WindowId {
         let id = window(self.next_window);
         self.next_window += 1;
@@ -419,6 +468,8 @@ impl Scenario {
 
     pub(crate) fn unmap(&mut self, id: WindowId) -> Vec<Effect> {
         self.fake.windows.remove(&id);
+        self.fake.pending.remove(&id);
+        self.pending.remove(&id);
         self.send(&format!("unmap #{id}"), Event::WindowUnmapped(id))
     }
 

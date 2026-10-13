@@ -296,9 +296,10 @@ fn a_client_vanishing_before_acking_its_first_configure() {
     surface.commit();
     client.flush();
     h.idle();
-    assert_eq!(h.snapshot().workspaces[0].columns.len(), 1);
+    assert!(h.comp.window("unacked").is_some(), "pending");
     drop(client);
     h.idle();
+    assert_eq!(h.comp.window("unacked"), None);
     assert_eq!(h.snapshot().workspaces[0].columns.len(), 0);
     still_serving(&mut h);
 }
@@ -408,7 +409,7 @@ fn a_thousand_map_unmap_cycles() {
     let mut h = Harness::new(config().build());
     let mut client = h.client();
     for n in 0..1000 {
-        let window = client.toplevel(&mut h.comp, &format!("cycle-{}", n % 7));
+        let window = client.pending_toplevel(&mut h.comp, &format!("cycle-{}", n % 7));
         if n % 3 == 0 {
             client.draw(&mut h.comp, &window.surface.clone(), 640, 480);
             client.unmap(&mut h.comp, &window.surface.clone());

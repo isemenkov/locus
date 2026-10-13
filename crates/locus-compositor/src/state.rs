@@ -405,6 +405,34 @@ impl LocusState {
             self.stop_recording(&err);
         }
         self.apply(effects);
+        self.enter_pending_outputs();
+    }
+
+    /// A window that has not drawn yet is on the output `wm` predicts for
+    /// it, else the focused one, so its first buffer has that output's
+    /// scale.
+    fn enter_pending_outputs(&mut self) {
+        let fallback = self.focused_output().map(|entry| entry.id);
+        for entry in self.windows.mapped_mut() {
+            let Some(id) = entry.id.filter(|_| !entry.has_buffer) else {
+                continue;
+            };
+            let Some(surface) = entry.toplevel().map(|t| t.wl_surface().clone()) else {
+                continue;
+            };
+            let target = self.wm.pending_output(id).or(fallback);
+            for output in &self.outputs {
+                if Some(output.id) == target {
+                    if entry.outputs.insert(output.id) {
+                        output.output.enter(&surface);
+                        self.scales_stale = true;
+                    }
+                } else if entry.outputs.remove(&output.id) {
+                    output.output.leave(&surface);
+                    self.scales_stale = true;
+                }
+            }
+        }
     }
 
     /// Starts the event log on `out`; `wm` must not have seen an event yet.
@@ -711,7 +739,8 @@ impl LocusState {
                 "frame rendered"
             );
             for entry in self.windows.mapped_mut() {
-                if entry.id.is_some_and(|w| !frame.plan.windows.contains(&w))
+                if entry.has_buffer
+                    && entry.id.is_some_and(|w| !frame.plan.windows.contains(&w))
                     && entry.outputs.remove(&id)
                     && let Some(toplevel) = entry.window.toplevel()
                 {

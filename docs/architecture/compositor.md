@@ -255,12 +255,18 @@ locus-compositor/src/
   restarts wait 1 s doubling to 30 s, reset after 60 s alive; exit code
   3 or a failed spawn stops that client's supervision. Times come from
   the compositor clock.
-- **Windows.** A toplevel maps (`WindowMapped`) on its initial commit,
-  before any buffer, with props from `xdg_toplevel` (`app_id`, `title`,
-  `parent` resolved to a mapped `WindowId`, min/max size where both
-  dimensions are set); the first configure then carries the tile size.
+- **Windows.** A toplevel is announced (`WindowPending`) on its initial
+  commit, before any buffer, with props from `xdg_toplevel` (`app_id`,
+  `title`, `parent` resolved to a known `WindowId`, min/max size where
+  both dimensions are set); the first configure carries the size it will
+  get. It enters the output `wm` predicts for it (else the focused one)
+  and gets that output's preferred scale, so its first buffer is drawn
+  sharp. It maps (`WindowMapped`, with the props it has then) on its
+  first buffer commit: layout, focus and content change in one frame, and
+  no placeholder is drawn. An xdg-activation request before the first
+  buffer is kept on the entry and sent right after `WindowMapped`.
   It unmaps on destroy or a null-buffer commit; a later initial commit
-  maps it again under a fresh id (ids are never reused). Title, app id
+  announces it again under a fresh id (ids are never reused). Title, app id
   and parent changes and committed min/max changes send
   `WindowPropsChanged`; each new committed geometry size sends
   `WindowSizeChanged`. Popups are tracked by Smithay's `PopupManager`,

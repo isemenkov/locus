@@ -2,8 +2,11 @@
 
 mod common;
 
+use std::time::Duration;
+
 use common::{Harness, OUTPUT, ToplevelState, config};
 use locus_compositor::Layer;
+use locus_core::{LayoutKind, Point, Rect, Size};
 
 #[test]
 fn globals_are_advertised() {
@@ -31,7 +34,7 @@ fn globals_are_advertised() {
 fn first_configure_carries_the_tile_size() {
     let mut h = Harness::new(config().default_width(0.5).build());
     let mut client = h.client();
-    let a = client.toplevel(&mut h.comp, "a");
+    let a = client.pending_toplevel(&mut h.comp, "a");
     let configure = client.last_configure(&a);
     assert_eq!(configure.size, (960, 1080));
     for state in [
@@ -39,7 +42,6 @@ fn first_configure_carries_the_tile_size() {
         ToplevelState::TiledRight,
         ToplevelState::TiledTop,
         ToplevelState::TiledBottom,
-        ToplevelState::Activated,
     ] {
         assert!(
             configure.states.contains(&state),
@@ -51,15 +53,28 @@ fn first_configure_carries_the_tile_size() {
         1,
         "one configure per batch"
     );
+
+    client.draw(&mut h.comp, &a.surface, 960, 1080);
+    let configure = client.last_configure(&a);
+    assert_eq!(configure.size, (960, 1080));
+    assert!(configure.states.contains(&ToplevelState::Activated));
 }
 
 #[test]
-fn second_window_appends_and_takes_focus() {
+fn second_window_appends_and_takes_focus_when_it_draws() {
     let mut h = Harness::new(config().default_width(0.5).build());
     let mut client = h.client();
     let a = client.toplevel(&mut h.comp, "a");
-    let b = client.toplevel(&mut h.comp, "b");
+    let b = client.pending_toplevel(&mut h.comp, "b");
     let (a_id, b_id) = (h.id("a"), h.id("b"));
+    assert_eq!(
+        h.snapshot().focused_window,
+        Some(a_id),
+        "not before it draws"
+    );
+    assert_eq!(client.data.focus.last(), Some(&Some(a.index)));
+
+    client.draw(&mut h.comp, &b.surface, 960, 1080);
     let snapshot = h.snapshot();
     let columns: Vec<_> = snapshot.workspaces[0]
         .columns
@@ -85,36 +100,43 @@ fn second_window_appends_and_takes_focus() {
 }
 
 #[test]
-fn windows_draw_as_rects_until_they_have_a_buffer() {
-    let mut h = Harness::new(config().default_width(0.5).build());
+fn a_window_joins_the_layout_in_the_frame_of_its_first_buffer() {
+    let mut h = Harness::new(config().layout(LayoutKind::Grid).build());
     let mut client = h.client();
     let a = client.toplevel(&mut h.comp, "a");
-    let id = h.id("a");
-    let scene = h
-        .comp
-        .wm()
-        .scene(h.comp.output_id(OUTPUT).unwrap())
-        .unwrap();
-    let content = scene.items[0].content;
-    let frame = h.frame(OUTPUT);
+    let a_id = h.id("a");
+    let full = Rect::new(Point::new(0.0, 0.0), Size::new(1920.0, 1080.0));
+    let half = |x| Rect::new(Point::new(x, 0.0), Size::new(960.0, 1080.0));
+    let a_configures = client.window(&a).configures.len();
+
+    let b = client.pending_toplevel(&mut h.comp, "b");
+    let b_id = h.id("b");
+    assert_eq!(client.last_configure(&b).size, (960, 1080));
     assert_eq!(
-        frame,
-        [Layer::Solid {
-            window: id,
-            rect: content,
-            color: locus_config::Color::hex("#7aa2f7").unwrap(),
-        }],
-        "the focused window's border colour"
+        client.window(&a).configures.len(),
+        a_configures,
+        "the neighbour waits"
+    );
+    h.idle();
+    assert_eq!(
+        common::drawn(&h.frame(OUTPUT)),
+        [(a_id, full)],
+        "no placeholder"
     );
 
-    client.draw(&mut h.comp, &a.surface, 960, 1080);
+    client.draw(&mut h.comp, &b.surface, 960, 1080);
+    assert_eq!(client.last_configure(&a).size, (960, 1080));
+    h.clock.advance(Duration::from_secs(1));
+    h.idle();
     assert_eq!(
-        h.frame(OUTPUT),
-        [Layer::Surface {
-            window: id,
-            content,
-            clip_radius: 8.0,
-        }]
+        common::drawn(&h.frame(OUTPUT)),
+        [(a_id, half(0.0)), (b_id, half(960.0))]
+    );
+    assert!(
+        h.frame(OUTPUT)
+            .iter()
+            .all(|layer| !matches!(layer, Layer::Solid { .. })),
+        "never a solid"
     );
 }
 

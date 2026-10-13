@@ -28,6 +28,14 @@ to need code gets a plan at that point, before the code.
 Steps 0–16 followed the same discipline; their plans are in
 [plans/steps/](plans/steps/).
 
+## Building and testing
+
+Every build, test, lint and `cargo` command runs in the dev container,
+never on the host: `make build`, `make test`, `make lint`, `make fmt`,
+`make ci`, or `docker compose run --rm dev <command>` for anything else
+(one test binary, one crate). The container pins the toolchain and
+system libraries CI uses.
+
 ## Plan format
 
 The morphly step-plan format, as in
