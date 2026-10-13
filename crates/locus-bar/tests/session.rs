@@ -53,9 +53,12 @@ fn config() -> Config {
             ..KeyboardConfig::default()
         })
         .bar(BarConfig {
-            left: vec![WidgetConfig::Workspaces, WidgetConfig::Title],
+            left: vec![
+                WidgetConfig::Workspaces(locus_config::WorkspacesOptions::default()),
+                WidgetConfig::Title(locus_config::TitleOptions::default()),
+            ],
             center: Vec::new(),
-            right: vec![WidgetConfig::Layout],
+            right: vec![WidgetConfig::Layout(locus_config::LayoutOptions::default())],
             ..BarConfig::default()
         })
         .build()

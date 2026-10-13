@@ -1,4 +1,4 @@
-use locus_config::{BarHandoff, Color, WidgetStyle};
+use locus_config::{BarHandoff, Color, TrayOptions, WidgetStyle};
 use tiny_skia::{FilterQuality, Pixmap, PixmapPaint, PixmapRef, Rect, Transform};
 
 use super::{Cx, Widget, command_click, command_scroll};
@@ -11,8 +11,10 @@ use crate::model::{TrayItem, TrayStatus, View};
 const ATTENTION_LINE: f32 = 2.0;
 
 /// `StatusNotifierItem` icons in registration order.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct Tray;
+#[derive(Clone, Debug, PartialEq)]
+pub struct Tray {
+    pub options: TrayOptions,
+}
 
 /// Logical pixels of an icon: the bar's height less its padding on both
 /// sides, at least 1.
@@ -24,8 +26,8 @@ pub fn tray_icon_size(handoff: &BarHandoff) -> f32 {
 }
 
 impl Tray {
-    fn items<'v>(view: View<'v>, cx: &Cx<'_>) -> impl Iterator<Item = &'v TrayItem> {
-        let show_passive = cx.handoff.bar.widgets.tray.show_passive;
+    fn items<'v>(&self, view: View<'v>) -> impl Iterator<Item = &'v TrayItem> + use<'v> {
+        let show_passive = self.options.show_passive;
         view.system
             .tray
             .iter()
@@ -33,11 +35,11 @@ impl Tray {
     }
 
     /// Each shown item with its span's left edge from the widget's.
-    fn layout<'v>(view: View<'v>, cx: &Cx<'_>) -> Vec<(&'v TrayItem, f32)> {
+    fn layout<'v>(&self, view: View<'v>, cx: &Cx<'_>) -> Vec<(&'v TrayItem, f32)> {
         let size = tray_icon_size(cx.handoff);
         let padding = cx.padding();
         let mut x = padding;
-        Self::items(view, cx)
+        self.items(view)
             .map(|item| {
                 let at = x;
                 x += size + padding;
@@ -47,10 +49,16 @@ impl Tray {
     }
 
     /// The item at `x` and its left edge from the widget's.
-    fn item_at<'v>(view: View<'v>, cx: &Cx<'_>, span: Span, x: f32) -> Option<(&'v TrayItem, f32)> {
+    fn item_at<'v>(
+        &self,
+        view: View<'v>,
+        cx: &Cx<'_>,
+        span: Span,
+        x: f32,
+    ) -> Option<(&'v TrayItem, f32)> {
         let size = tray_icon_size(cx.handoff);
         let half = cx.padding() / 2.0;
-        Self::layout(view, cx).into_iter().find(|(_, at)| {
+        self.layout(view, cx).into_iter().find(|(_, at)| {
             Span {
                 x: span.x + at - half,
                 width: size + 2.0 * half,
@@ -62,7 +70,7 @@ impl Tray {
 
 impl Widget for Tray {
     fn measure(&self, view: View<'_>, cx: &mut Cx<'_>) -> f32 {
-        let count = Self::items(view, cx).count();
+        let count = self.items(view).count();
         if count == 0 {
             return 0.0;
         }
@@ -75,9 +83,9 @@ impl Widget for Tray {
     fn paint(&self, view: View<'_>, cx: &mut Cx<'_>, span: Span, pixmap: &mut Pixmap) {
         let size = tray_icon_size(cx.handoff);
         let y = (cx.height - size) / 2.0;
-        let look = cx.resolve(&cx.handoff.bar.widgets.tray.style);
+        let look = cx.resolve(&self.options.style);
         let urgent = cx.urgent();
-        for (item, at) in Self::layout(view, cx) {
+        for (item, at) in self.layout(view, cx) {
             let x = span.x + at;
             if let Some(icon) = &item.icon {
                 draw_icon(pixmap, icon, (x, y, size), cx.scale);
@@ -106,10 +114,10 @@ impl Widget for Tray {
         x: f32,
         button: Button,
     ) -> Vec<Click> {
-        if let Some(clicks) = command_click(&cx.handoff.bar.widgets.tray.commands, button) {
+        if let Some(clicks) = command_click(&self.options.commands, button) {
             return clicks;
         }
-        let Some((item, at)) = Self::item_at(view, cx, span, x) else {
+        let Some((item, at)) = self.item_at(view, cx, span, x) else {
             return Vec::new();
         };
         let menu = button == Button::Right || (button == Button::Left && item.item_is_menu);
@@ -146,10 +154,10 @@ impl Widget for Tray {
         x: f32,
         steps: i32,
     ) -> Vec<Click> {
-        if let Some(clicks) = command_scroll(&cx.handoff.bar.widgets.tray.commands, steps) {
+        if let Some(clicks) = command_scroll(&self.options.commands, steps) {
             return clicks;
         }
-        Self::item_at(view, cx, span, x)
+        self.item_at(view, cx, span, x)
             .map(|(item, _)| {
                 vec![Click::Tray(TrayCommand {
                     item: item.id.clone(),
@@ -159,8 +167,8 @@ impl Widget for Tray {
             .unwrap_or_default()
     }
 
-    fn style<'a>(&'a self, handoff: &'a BarHandoff) -> Option<&'a WidgetStyle> {
-        Some(&handoff.bar.widgets.tray.style)
+    fn style<'a>(&'a self, _: &'a BarHandoff) -> Option<&'a WidgetStyle> {
+        Some(&self.options.style)
     }
 }
 

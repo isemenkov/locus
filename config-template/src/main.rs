@@ -194,7 +194,7 @@ fn right(background: &str) -> WidgetStyle {
 }
 
 fn bar() -> BarConfig {
-    let mut bar = BarConfig {
+    BarConfig {
         height: 24,
         font: vec![
             "Roboto".into(),
@@ -202,24 +202,92 @@ fn bar() -> BarConfig {
             "monospace".into(),
         ],
         left: vec![
-            WidgetConfig::Workspaces,
-            WidgetConfig::Tray,
-            WidgetConfig::Layout,
-            WidgetConfig::Title,
+            WidgetConfig::Workspaces(WorkspacesOptions {
+                show_empty: false,
+                minimap: false,
+                style: segment(GRAY1, PowerlineDirection::Right),
+                ..Default::default()
+            }),
+            WidgetConfig::Tray(TrayOptions {
+                style: segment(GRAY5, PowerlineDirection::Right),
+                ..Default::default()
+            }),
+            WidgetConfig::Layout(LayoutOptions {
+                style: segment(GRAY2, PowerlineDirection::Right),
+            }),
+            WidgetConfig::Title(TitleOptions {
+                max_chars: 80,
+                ..Default::default()
+            }),
         ],
         center: vec![],
         right: vec![
-            WidgetConfig::Network,
-            WidgetConfig::NetSpeed,
-            WidgetConfig::Bluetooth,
-            WidgetConfig::Volume,
-            WidgetConfig::Microphone,
-            WidgetConfig::Temperature,
-            WidgetConfig::Cpu,
-            WidgetConfig::Memory,
-            WidgetConfig::Battery,
-            WidgetConfig::Date,
-            WidgetConfig::Clock,
+            WidgetConfig::Network(NetworkOptions {
+                style: right(GRAY1),
+                icons: vec!["\u{f1eb}".into()],
+                format_wifi: "{icon}".into(),
+                format_ethernet: "\u{f0200}".into(),
+                format_other: "\u{f099d}".into(),
+                format_disconnected: "\u{f0319}".into(),
+                ..Default::default()
+            }),
+            WidgetConfig::NetSpeed(NetSpeedOptions {
+                style: right(GRAY1),
+                ..Default::default()
+            }),
+            WidgetConfig::Bluetooth(BluetoothOptions {
+                style: right(GRAY4),
+                format: "\u{f00af} {devices}".into(),
+                format_none: "\u{f00af} None".into(),
+                format_off: "\u{f00b2} Off".into(),
+                ..Default::default()
+            }),
+            WidgetConfig::Volume(VolumeOptions {
+                style: right(GRAY3),
+                icons: vec!["\u{f028}".into()],
+                format_muted: "\u{f075f}".into(),
+                ..Default::default()
+            }),
+            WidgetConfig::Microphone(VolumeOptions {
+                style: right(GRAY2),
+                icons: vec!["\u{f036c}".into()],
+                format_muted: "\u{f036d}".into(),
+                ..VolumeOptions::microphone()
+            }),
+            WidgetConfig::Temperature(TemperatureOptions {
+                style: right(GRAY5),
+                sensors: vec!["Package id 0".into(), "Composite".into()],
+                icons: vec!["\u{f0238}".into()],
+                format: "{icon} {temps}".into(),
+                ..Default::default()
+            }),
+            WidgetConfig::Cpu(CpuOptions {
+                style: right(GRAY4),
+                format: "\u{f0ee0} {usage} %".into(),
+                ..Default::default()
+            }),
+            WidgetConfig::Memory(MemoryOptions {
+                style: right(GRAY3),
+                format: "\u{f035b} {used} % / {swap} %".into(),
+                ..Default::default()
+            }),
+            WidgetConfig::Battery(BatteryOptions {
+                style: right(GRAY5),
+                icons: vec!["\u{f12a3}".into()],
+                format: "{icon} {percent}%".into(),
+                format_charging: "{icon} {percent}%".into(),
+                ..Default::default()
+            }),
+            WidgetConfig::Clock(ClockOptions {
+                style: right(GRAY4),
+                format: "\u{f0e18} %a, %d %b %y".into(),
+                ..Default::default()
+            }),
+            WidgetConfig::Clock(ClockOptions {
+                style: right(GRAY5),
+                format: "\u{f0150} %H:%M:%S".into(),
+                ..Default::default()
+            }),
         ],
         style: BarStyle {
             background: color(BACKGROUND).unwrap_or(BarStyle::default().background),
@@ -233,48 +301,7 @@ fn bar() -> BarConfig {
             decoration: Decoration::None,
         },
         ..BarConfig::default()
-    };
-    let w = &mut bar.widgets;
-    w.workspaces.show_empty = false;
-    w.workspaces.minimap = false;
-    w.workspaces.style = segment(GRAY1, PowerlineDirection::Right);
-    w.tray.style = segment(GRAY5, PowerlineDirection::Right);
-    w.layout.style = segment(GRAY2, PowerlineDirection::Right);
-    w.network.style = right(GRAY1);
-    w.network.icons = vec!["\u{f1eb}".into()];
-    w.network.format_wifi = "{icon}".into();
-    w.network.format_ethernet = "\u{f0200}".into();
-    w.network.format_other = "\u{f099d}".into();
-    w.network.format_disconnected = "\u{f0319}".into();
-    w.net_speed.style = right(GRAY1);
-    w.bluetooth.style = right(GRAY4);
-    w.bluetooth.format = "\u{f00af} {devices}".into();
-    w.bluetooth.format_none = "\u{f00af} None".into();
-    w.bluetooth.format_off = "\u{f00b2} Off".into();
-    w.volume.style = right(GRAY3);
-    w.volume.icons = vec!["\u{f028}".into()];
-    w.volume.format_muted = "\u{f075f}".into();
-    w.microphone.style = right(GRAY2);
-    w.microphone.icons = vec!["\u{f036c}".into()];
-    w.microphone.format_muted = "\u{f036d}".into();
-    w.temperature.style = right(GRAY5);
-    w.temperature.sensors = vec!["Package id 0".into(), "Composite".into()];
-    w.temperature.icons = vec!["\u{f0238}".into()];
-    w.temperature.format = "{icon} {temps}".into();
-    w.cpu.style = right(GRAY4);
-    w.cpu.format = "\u{f0ee0} {usage} %".into();
-    w.memory.style = right(GRAY3);
-    w.memory.format = "\u{f035b} {used} % / {swap} %".into();
-    w.battery.style = right(GRAY5);
-    w.battery.icons = vec!["\u{f12a3}".into()];
-    w.battery.format = "{icon} {percent}%".into();
-    w.battery.format_charging = "{icon} {percent}%".into();
-    w.date.style = right(GRAY4);
-    w.date.format = "\u{f0e18} %a, %d %b %y".into();
-    w.clock.style = right(GRAY5);
-    w.clock.format = "\u{f0150} %H:%M:%S".into();
-    w.title.max_chars = 80;
-    bar
+    }
 }
 
 #[test]

@@ -1,9 +1,10 @@
 #![allow(clippy::unwrap_used, reason = "test fixtures")]
 
 use locus_config::{
-    BarConfig, BarHandoff, BarPosition, BarStyle, Binding, ClickCommands, ClockOptions, Color,
-    Config, Decoration, Key, Modifiers, VolumeOptions, Wallpaper, WallpaperHandoff, WallpaperMode,
-    WidgetConfig, WidgetOptions, WidgetStyle, WorkspaceDef, cmd,
+    BarConfig, BarHandoff, BarPosition, BarStyle, BatteryOptions, Binding, ClickCommands,
+    ClockOptions, Color, Config, CpuOptions, Decoration, Key, Modifiers, TitleOptions,
+    VolumeOptions, Wallpaper, WallpaperHandoff, WallpaperMode, WidgetConfig, WidgetStyle,
+    WorkspaceDef, WorkspacesOptions, cmd,
 };
 use locus_core::{Action, LayoutKind, WorkspaceNumber};
 use proptest::prelude::*;
@@ -67,22 +68,45 @@ fn unknown_widget_kind_is_rejected() {
 
 fn widget() -> impl Strategy<Value = WidgetConfig> {
     prop_oneof![
-        Just(WidgetConfig::Workspaces),
-        Just(WidgetConfig::Layout),
-        Just(WidgetConfig::Title),
-        Just(WidgetConfig::Clock),
-        Just(WidgetConfig::Date),
-        Just(WidgetConfig::Battery),
-        Just(WidgetConfig::Volume),
-        Just(WidgetConfig::Microphone),
-        Just(WidgetConfig::Network),
-        Just(WidgetConfig::NetSpeed),
-        Just(WidgetConfig::Bluetooth),
-        Just(WidgetConfig::Temperature),
-        Just(WidgetConfig::Cpu),
-        Just(WidgetConfig::Memory),
-        Just(WidgetConfig::Tray),
-        Just(WidgetConfig::Mpris),
+        prop::sample::select(vec![
+            "workspaces",
+            "layout",
+            "title",
+            "clock",
+            "battery",
+            "volume",
+            "microphone",
+            "network",
+            "net_speed",
+            "bluetooth",
+            "temperature",
+            "cpu",
+            "memory",
+            "tray",
+            "mpris",
+        ])
+        .prop_map(|kind| WidgetConfig::with_defaults(kind).unwrap()),
+        ("[a-z%: ]{1,8}", proptest::option::of(any::<[u8; 3]>())).prop_map(|(format, rgb)| {
+            WidgetConfig::Clock(ClockOptions {
+                format,
+                style: WidgetStyle {
+                    background: rgb.map(|[r, g, b]| Color::rgb(r, g, b)),
+                    ..WidgetStyle::default()
+                },
+                ..ClockOptions::default()
+            })
+        }),
+        (1u32..100).prop_map(|step| {
+            WidgetConfig::Microphone(VolumeOptions {
+                step,
+                max: step * 2,
+                ..VolumeOptions::microphone()
+            })
+        }),
+        (1u32..10_000).prop_map(|interval_ms| WidgetConfig::Cpu(CpuOptions {
+            interval_ms,
+            ..CpuOptions::default()
+        })),
         (
             "[a-z]{1,8}",
             proptest::option::of(1u32..10_000),
@@ -167,8 +191,8 @@ fn step_11_widget_forms_still_parse() {
     assert_eq!(
         widgets,
         [
-            WidgetConfig::Clock,
-            WidgetConfig::Battery,
+            WidgetConfig::Clock(ClockOptions::default()),
+            WidgetConfig::Battery(BatteryOptions::default()),
             WidgetConfig::script(cmd(["date"]), None),
             WidgetConfig::script(cmd(["date"]), Some(500)),
             WidgetConfig::ipc_text("mode"),
@@ -179,22 +203,34 @@ fn step_11_widget_forms_still_parse() {
 #[test]
 fn system_widget_options_take_defaults() {
     let bar: BarConfig = serde_json::from_str(
-        r#"{"widgets": {"volume": {"step": 2, "commands": {"right": ["pavucontrol"]}},
-            "clock": {"format": "%H:%M:%S"}}}"#,
+        r#"{"right": [{"volume": {"step": 2, "commands": {"right": ["pavucontrol"]}}},
+            {"clock": {"format": "%H:%M:%S"}}, "battery", {"microphone": {}},
+            {"clock": {"format": "%d.%m."}}]}"#,
     )
     .unwrap();
-    let defaults = WidgetOptions::default();
-    assert_eq!(bar.widgets.volume.step, 2);
-    assert_eq!(bar.widgets.volume.max, defaults.volume.max);
     assert_eq!(
-        bar.widgets.volume.commands.right,
-        Some(cmd(["pavucontrol"]))
+        bar.right,
+        [
+            WidgetConfig::Volume(VolumeOptions {
+                step: 2,
+                commands: ClickCommands {
+                    right: Some(cmd(["pavucontrol"])),
+                    ..ClickCommands::default()
+                },
+                ..VolumeOptions::default()
+            }),
+            WidgetConfig::Clock(ClockOptions {
+                format: "%H:%M:%S".into(),
+                ..ClockOptions::default()
+            }),
+            WidgetConfig::Battery(BatteryOptions::default()),
+            WidgetConfig::Microphone(VolumeOptions::microphone()),
+            WidgetConfig::Clock(ClockOptions {
+                format: "%d.%m.".into(),
+                ..ClockOptions::default()
+            }),
+        ]
     );
-    assert_eq!(bar.widgets.volume.commands.left, None);
-    assert_eq!(bar.widgets.clock.format, "%H:%M:%S");
-    assert_eq!(bar.widgets.battery, defaults.battery);
-    assert_eq!(bar.widgets.microphone, VolumeOptions::microphone());
-    assert_eq!(bar.widgets.date, ClockOptions::date());
 }
 
 #[test]
@@ -203,22 +239,30 @@ fn default_bar_wire_format() {
 }
 
 #[test]
-fn bar_without_style_or_widgets_takes_defaults() {
+fn bar_without_style_or_options_takes_defaults() {
     let bar: BarConfig =
         serde_json::from_str(r#"{"height": 30, "left": ["workspaces"], "font": ["Inter"]}"#)
             .unwrap();
     assert_eq!(bar.style, BarStyle::default());
-    assert_eq!(bar.widgets, WidgetOptions::default());
+    assert_eq!(
+        bar.left,
+        [WidgetConfig::Workspaces(WorkspacesOptions::default())]
+    );
     let bar: BarConfig = serde_json::from_str(
         r##"{"style": {"accent": "#ff0000", "decoration": {"pill": {"radius": 6.0}}},
-            "widgets": {"title": {"max_chars": 20}}}"##,
+            "left": [{"title": {"max_chars": 20}}]}"##,
     )
     .unwrap();
     assert_eq!(bar.style.accent, Some(Color::rgb(0xff, 0, 0)));
     assert_eq!(bar.style.decoration, Decoration::Pill { radius: 6.0 });
     assert_eq!(bar.style.padding, BarStyle::default().padding);
-    assert_eq!(bar.widgets.title.max_chars, 20);
-    assert!(bar.widgets.workspaces.minimap);
+    assert_eq!(
+        bar.left,
+        [WidgetConfig::Title(TitleOptions {
+            max_chars: 20,
+            ..TitleOptions::default()
+        })]
+    );
 }
 
 #[test]

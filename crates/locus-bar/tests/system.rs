@@ -10,9 +10,12 @@ use locus_bar::engine::{
 };
 use locus_bar::model::{BluetoothState, SystemState, SystemUpdate, View, VolumeState};
 use locus_bar::widgets::{
-    Bluetooth, Clock, Cpu, Cx, Label, Memory, Microphone, NetSpeedWidget, Temperature,
+    Bluetooth, Clock, Cpu, Cx, Label, Memory, Microphone, NetSpeedWidget, Sources, Temperature,
 };
-use locus_config::{BarConfig, BarHandoff, Color, WidgetConfig};
+use locus_config::{
+    BarConfig, BarHandoff, BluetoothOptions, ClockOptions, Color, CpuOptions, MemoryOptions,
+    NetSpeedOptions, TemperatureOptions, VolumeOptions, WidgetConfig,
+};
 use locus_core::{Action, Command, OutputRef};
 
 const WIDTH: f32 = 1920.0;
@@ -72,7 +75,9 @@ fn mpv(action: MprisAction) -> Click {
 #[test]
 fn volume_mutes_on_click_and_steps_on_the_wheel() {
     let f = Fixture::new();
-    let mut engine = engine(right(vec![WidgetConfig::Volume]));
+    let mut engine = engine(right(vec![WidgetConfig::Volume(
+        locus_config::VolumeOptions::default(),
+    )]));
     let x = middle(&mut engine, f.edp(), 0);
     assert_eq!(
         engine.click(f.edp(), WIDTH, x, Button::Left, 1.0),
@@ -99,7 +104,9 @@ fn volume_mutes_on_click_and_steps_on_the_wheel() {
 #[test]
 fn mpris_plays_and_skips() {
     let f = Fixture::new();
-    let mut engine = engine(right(vec![WidgetConfig::Mpris]));
+    let mut engine = engine(right(vec![WidgetConfig::Mpris(
+        locus_config::MprisOptions::default(),
+    )]));
     let x = middle(&mut engine, f.edp(), 0);
     assert_eq!(
         engine.click(f.edp(), WIDTH, x, Button::Left, 1.0),
@@ -118,7 +125,9 @@ fn mpris_plays_and_skips() {
 #[test]
 fn tray_buttons_reach_the_item_under_the_pointer() {
     let f = Fixture::new();
-    let config = right(vec![WidgetConfig::Tray]);
+    let config = right(vec![WidgetConfig::Tray(
+        locus_config::TrayOptions::default(),
+    )]);
     let size = locus_bar::widgets::tray_icon_size(&common::handoff(config.clone()));
     let padding = config.style.padding;
     let config_height = i32::try_from(config.height).unwrap();
@@ -188,9 +197,12 @@ fn tray_buttons_reach_the_item_under_the_pointer() {
 #[test]
 fn microphone_mutes_on_click_and_steps_on_the_wheel() {
     let mut f = Fixture::new();
-    let mut config = right(vec![WidgetConfig::Volume, WidgetConfig::Microphone]);
-    config.widgets.microphone.step = 2;
-    config.widgets.microphone.max = 150;
+    let mut config = right(vec![
+        WidgetConfig::Volume(locus_config::VolumeOptions::default()),
+        WidgetConfig::Microphone(VolumeOptions::microphone()),
+    ]);
+    widget!(config, Microphone).step = 2;
+    widget!(config, Microphone).max = 150;
     let mut engine = engine(config);
     let x = middle(&mut engine, f.edp(), 1);
     assert_eq!(
@@ -233,54 +245,89 @@ fn shows(widget: &impl Label, config: BarConfig, system: &SystemState) -> Option
 #[test]
 fn native_widgets_fill_their_placeholders() {
     let system = system();
-    let mut config = bar();
-    let w = &mut config.widgets;
-    w.net_speed.format = "{down} | {up}".into();
-    w.temperature.format = "{icon} {temp} [{temps}]".into();
-    w.cpu.format = "{icon} {usage}%".into();
-    w.memory.format = "{used}% {swap}% {used_gib}/{total_gib}".into();
-    w.bluetooth.format = "{icon} {count}: {devices}".into();
-    w.microphone.format = "{icon} {percent}%".into();
-    w.date.format = "%d.%m.%Y".into();
-    assert_eq!(
-        shows(&NetSpeedWidget, config.clone(), &system).as_deref(),
-        Some("1.50 MB/s | 2.00 kB/s")
-    );
-    assert_eq!(
-        shows(&Temperature, config.clone(), &system).as_deref(),
-        Some("TEMP 52°C [52°C / 41°C]")
-    );
-    assert_eq!(
-        shows(&Cpu, config.clone(), &system).as_deref(),
-        Some("CPU 12.3%")
-    );
-    assert_eq!(
-        shows(&Memory, config.clone(), &system).as_deref(),
-        Some("37.5% 25.0% 6.0/16.0")
-    );
-    assert_eq!(
-        shows(&Bluetooth, config.clone(), &system).as_deref(),
-        Some("BT 2: Buds, Keyboard")
-    );
-    assert_eq!(
-        shows(&Microphone, config.clone(), &system).as_deref(),
-        Some("MIC 65%")
-    );
-    let date = Clock {
+    let config = bar();
+    let net_speed = NetSpeedWidget {
         index: 0,
-        date: true,
+        options: NetSpeedOptions {
+            format: "{down} | {up}".into(),
+            ..NetSpeedOptions::default()
+        },
     };
     assert_eq!(
-        shows(&date, config.clone(), &system).as_deref(),
+        shows(&net_speed, config.clone(), &system).as_deref(),
+        Some("1.50 MB/s | 2.00 kB/s")
+    );
+    let temperature = Temperature {
+        index: 0,
+        options: TemperatureOptions {
+            format: "{icon} {temp} [{temps}]".into(),
+            ..TemperatureOptions::default()
+        },
+    };
+    assert_eq!(
+        shows(&temperature, config.clone(), &system).as_deref(),
+        Some("TEMP 52°C [52°C / 41°C]")
+    );
+    let cpu = Cpu {
+        index: 0,
+        options: CpuOptions {
+            format: "{icon} {usage}%".into(),
+            ..CpuOptions::default()
+        },
+    };
+    assert_eq!(
+        shows(&cpu, config.clone(), &system).as_deref(),
+        Some("CPU 12.3%")
+    );
+    let memory = Memory {
+        index: 0,
+        options: MemoryOptions {
+            format: "{used}% {swap}% {used_gib}/{total_gib}".into(),
+            ..MemoryOptions::default()
+        },
+    };
+    assert_eq!(
+        shows(&memory, config.clone(), &system).as_deref(),
+        Some("37.5% 25.0% 6.0/16.0")
+    );
+    let bluetooth = Bluetooth {
+        options: BluetoothOptions {
+            format: "{icon} {count}: {devices}".into(),
+            ..BluetoothOptions::default()
+        },
+    };
+    assert_eq!(
+        shows(&bluetooth, config.clone(), &system).as_deref(),
+        Some("BT 2: Buds, Keyboard")
+    );
+    let microphone = Microphone {
+        options: VolumeOptions {
+            format: "{icon} {percent}%".into(),
+            ..VolumeOptions::microphone()
+        },
+    };
+    assert_eq!(
+        shows(&microphone, config.clone(), &system).as_deref(),
+        Some("MIC 65%")
+    );
+    let date = |format: &str| Clock {
+        index: 1,
+        options: ClockOptions {
+            format: format.into(),
+            ..ClockOptions::date()
+        },
+    };
+    assert_eq!(
+        shows(&date("%d.%m.%Y"), config.clone(), &system).as_deref(),
         Some("09.10.2026")
     );
     assert_eq!(
-        shows(&date, bar(), &system).as_deref(),
+        shows(&date("%a, %d %b %y"), config.clone(), &system).as_deref(),
         Some("Fri, 09 Oct 26")
     );
     let clock = Clock {
         index: 0,
-        date: false,
+        options: ClockOptions::default(),
     };
     assert_eq!(
         shows(&clock, config, &system).as_deref(),
@@ -289,30 +336,95 @@ fn native_widgets_fill_their_placeholders() {
 }
 
 #[test]
+fn instances_of_a_kind_show_their_own_state() {
+    let mut system = system();
+    system.temperature.insert(1, vec![70.0]);
+    system.cpu.insert(1, 99.0);
+    let temperature = |index| Temperature {
+        index,
+        options: TemperatureOptions {
+            format: "{temp}".into(),
+            ..TemperatureOptions::default()
+        },
+    };
+    assert_eq!(
+        shows(&temperature(0), bar(), &system).as_deref(),
+        Some("52°C")
+    );
+    assert_eq!(
+        shows(&temperature(1), bar(), &system).as_deref(),
+        Some("70°C")
+    );
+    let cpu = |index, format: &str| Cpu {
+        index,
+        options: CpuOptions {
+            format: format.into(),
+            ..CpuOptions::default()
+        },
+    };
+    assert_eq!(
+        shows(&cpu(0, "{usage}"), bar(), &system).as_deref(),
+        Some("12.3")
+    );
+    assert_eq!(
+        shows(&cpu(1, "load {usage}"), bar(), &system).as_deref(),
+        Some("load 99.0")
+    );
+    assert_eq!(shows(&cpu(2, "{usage}"), bar(), &system), None);
+}
+
+#[test]
 fn native_widgets_hide_without_state() {
     let empty = SystemState::default();
-    assert_eq!(shows(&NetSpeedWidget, bar(), &empty), None);
-    assert_eq!(shows(&Temperature, bar(), &empty), None);
-    assert_eq!(shows(&Cpu, bar(), &empty), None);
-    assert_eq!(shows(&Memory, bar(), &empty), None);
-    assert_eq!(shows(&Bluetooth, bar(), &empty), None);
-    assert_eq!(shows(&Microphone, bar(), &empty), None);
+    let net_speed = NetSpeedWidget {
+        index: 0,
+        options: NetSpeedOptions::default(),
+    };
+    let temperature = Temperature {
+        index: 0,
+        options: TemperatureOptions::default(),
+    };
+    let cpu = Cpu {
+        index: 0,
+        options: CpuOptions::default(),
+    };
+    let memory = Memory {
+        index: 0,
+        options: MemoryOptions::default(),
+    };
+    let bluetooth = Bluetooth {
+        options: BluetoothOptions::default(),
+    };
+    let microphone = Microphone {
+        options: VolumeOptions::microphone(),
+    };
     let date = Clock {
         index: 0,
-        date: true,
+        options: ClockOptions::date(),
     };
+    assert_eq!(shows(&net_speed, bar(), &empty), None);
+    assert_eq!(shows(&temperature, bar(), &empty), None);
+    assert_eq!(shows(&cpu, bar(), &empty), None);
+    assert_eq!(shows(&memory, bar(), &empty), None);
+    assert_eq!(shows(&bluetooth, bar(), &empty), None);
+    assert_eq!(shows(&microphone, bar(), &empty), None);
     assert_eq!(shows(&date, bar(), &empty), None);
     let mut temps = system();
-    temps.temperature = Some(Vec::new());
-    assert_eq!(shows(&Temperature, bar(), &temps), None);
+    temps.temperature.insert(0, Vec::new());
+    assert_eq!(shows(&temperature, bar(), &temps), None);
 }
 
 #[test]
 fn bluetooth_formats_follow_power_and_devices() {
-    let mut config = bar();
-    config.widgets.bluetooth.format_none = "{icon} none".into();
-    config.widgets.bluetooth.format_off = "off".into();
-    config.widgets.bluetooth.icons = vec!["0".into(), "1".into(), "2+".into()];
+    let config = bar();
+    let bluetooth = Bluetooth {
+        options: BluetoothOptions {
+            format_none: "{icon} none".into(),
+            format_off: "off".into(),
+            icons: vec!["0".into(), "1".into(), "2+".into()],
+            ..BluetoothOptions::default()
+        },
+    };
     let with = |powered, devices: &[&str]| {
         let mut system = system();
         system.bluetooth = Some(BluetoothState {
@@ -321,7 +433,7 @@ fn bluetooth_formats_follow_power_and_devices() {
         });
         system
     };
-    let at = |system: &SystemState| shows(&Bluetooth, config.clone(), system);
+    let at = |system: &SystemState| shows(&bluetooth, config.clone(), system);
     assert_eq!(at(&with(false, &[])).as_deref(), Some("off"));
     assert_eq!(at(&with(true, &[])).as_deref(), Some("0 none"));
     assert_eq!(at(&with(true, &["A"])).as_deref(), Some("1 A"));
@@ -329,7 +441,7 @@ fn bluetooth_formats_follow_power_and_devices() {
         at(&with(true, &["A", "B", "C"])).as_deref(),
         Some("2+ A, B, C")
     );
-    let (_, off) = label(&Bluetooth, config.clone(), &with(false, &[])).unwrap();
+    let (_, off) = label(&bluetooth, config.clone(), &with(false, &[])).unwrap();
     assert_eq!(off, config.style.dim);
 }
 
@@ -341,8 +453,12 @@ fn temperature_and_microphone_colours() {
     let urgent = handoff.bar.style.urgent(&handoff.appearance);
     let colour = |temps: Vec<f64>| {
         let mut system = system();
-        system.temperature = Some(temps);
-        label(&Temperature, config.clone(), &system).unwrap().1
+        system.temperature.insert(0, temps);
+        let temperature = Temperature {
+            index: 0,
+            options: TemperatureOptions::default(),
+        };
+        label(&temperature, config.clone(), &system).unwrap().1
     };
     assert_eq!(colour(vec![40.0]), config.style.foreground);
     assert_eq!(colour(vec![40.0, 80.0]), accent);
@@ -354,16 +470,25 @@ fn temperature_and_microphone_colours() {
         muted: true,
     });
     assert_eq!(
-        label(&Microphone, config.clone(), &system),
+        label(
+            &Microphone {
+                options: VolumeOptions::microphone()
+            },
+            config.clone(),
+            &system
+        ),
         Some(("MIC OFF".to_owned(), config.style.dim))
     );
 }
 
 #[test]
-fn dates_and_clocks_share_toggle_indexes() {
+fn toggle_indexes_count_every_clock() {
     let f = Fixture::new();
-    let mut config = right(vec![WidgetConfig::Clock, WidgetConfig::Date]);
-    config.widgets.date.alt_format = Some("%Y".into());
+    let mut config = right(vec![
+        WidgetConfig::Clock(locus_config::ClockOptions::default()),
+        WidgetConfig::Clock(locus_config::ClockOptions::date()),
+    ]);
+    widget!(config, Clock, 1).alt_format = Some("%Y".into());
     let mut engine = engine(config);
     let clock = middle(&mut engine, f.edp(), 0);
     let date = middle(&mut engine, f.edp(), 1);
@@ -377,12 +502,18 @@ fn dates_and_clocks_share_toggle_indexes() {
 #[test]
 fn clock_toggles_only_with_an_alternate_format() {
     let f = Fixture::new();
-    let mut engine_plain = engine(right(vec![WidgetConfig::Clock]));
+    let mut engine_plain = engine(right(vec![WidgetConfig::Clock(
+        locus_config::ClockOptions::default(),
+    )]));
     let x = middle(&mut engine_plain, f.edp(), 0);
     assert_eq!(engine_plain.click(f.edp(), WIDTH, x, Button::Left, 1.0), []);
 
-    let mut config = right(vec![WidgetConfig::Clock, WidgetConfig::Clock]);
-    config.widgets.clock.alt_format = Some("%Y-%m-%d".into());
+    let mut config = right(vec![
+        WidgetConfig::Clock(locus_config::ClockOptions::default()),
+        WidgetConfig::Clock(locus_config::ClockOptions::default()),
+    ]);
+    widget!(config, Clock).alt_format = Some("%Y-%m-%d".into());
+    widget!(config, Clock, 1).alt_format = Some("%Y".into());
     let mut engine = engine(config);
     let first = middle(&mut engine, f.edp(), 0);
     let second = middle(&mut engine, f.edp(), 1);
@@ -399,9 +530,11 @@ fn clock_toggles_only_with_an_alternate_format() {
 #[test]
 fn a_configured_command_replaces_the_button_and_focuses_the_output() {
     let f = Fixture::new();
-    let mut config = right(vec![WidgetConfig::Volume]);
+    let mut config = right(vec![WidgetConfig::Volume(
+        locus_config::VolumeOptions::default(),
+    )]);
     let pavucontrol = Command::new(["pavucontrol"]).unwrap();
-    config.widgets.volume.commands.right = Some(pavucontrol.clone());
+    widget!(config, Volume).commands.right = Some(pavucontrol.clone());
     let mut engine = engine(config);
     let x = middle(&mut engine, f.dp(), 0);
     let spawn = Click::Wm(Action::Spawn(pavucontrol));
@@ -467,18 +600,18 @@ fn navigator_widgets_ignore_middle_and_right() {
 fn hidden_widgets_take_no_room() {
     let mut f = Fixture::new();
     let config = right(vec![
-        WidgetConfig::Battery,
-        WidgetConfig::Volume,
-        WidgetConfig::Network,
-        WidgetConfig::Mpris,
-        WidgetConfig::Tray,
-        WidgetConfig::Microphone,
-        WidgetConfig::NetSpeed,
-        WidgetConfig::Bluetooth,
-        WidgetConfig::Temperature,
-        WidgetConfig::Cpu,
-        WidgetConfig::Memory,
-        WidgetConfig::Date,
+        WidgetConfig::Battery(locus_config::BatteryOptions::default()),
+        WidgetConfig::Volume(locus_config::VolumeOptions::default()),
+        WidgetConfig::Network(locus_config::NetworkOptions::default()),
+        WidgetConfig::Mpris(locus_config::MprisOptions::default()),
+        WidgetConfig::Tray(locus_config::TrayOptions::default()),
+        WidgetConfig::Microphone(VolumeOptions::microphone()),
+        WidgetConfig::NetSpeed(locus_config::NetSpeedOptions::default()),
+        WidgetConfig::Bluetooth(locus_config::BluetoothOptions::default()),
+        WidgetConfig::Temperature(locus_config::TemperatureOptions::default()),
+        WidgetConfig::Cpu(locus_config::CpuOptions::default()),
+        WidgetConfig::Memory(locus_config::MemoryOptions::default()),
+        WidgetConfig::Clock(locus_config::ClockOptions::date()),
         WidgetConfig::script(Command::new(["x"]).unwrap(), None),
         WidgetConfig::ipc_text("unset"),
     ]);
@@ -514,17 +647,50 @@ fn apply_counts_real_changes_only() {
         [("mode".to_owned(), "x".to_owned())].into()
     )));
     assert!(state.apply(SystemUpdate::Texts(std::collections::BTreeMap::default())));
-    assert!(state.apply(SystemUpdate::Clock(common::now())));
-    assert!(!state.apply(SystemUpdate::Clock(common::now())));
+    assert!(state.apply(SystemUpdate::Clock(0, common::now())));
+    assert!(!state.apply(SystemUpdate::Clock(0, common::now())));
     assert!(state.apply(SystemUpdate::ToggleClock(0)));
     assert!(state.clock_alt.contains(&0));
     assert!(state.apply(SystemUpdate::ToggleClock(0)));
     assert!(state.clock_alt.is_empty());
     assert!(!state.apply(SystemUpdate::Volume(None)));
-    assert!(state.apply(SystemUpdate::Cpu(Some(5.0))));
-    assert!(!state.apply(SystemUpdate::Cpu(Some(5.0))));
-    assert!(state.apply(SystemUpdate::Date(common::now())));
+    assert!(state.apply(SystemUpdate::Cpu(0, Some(5.0))));
+    assert!(!state.apply(SystemUpdate::Cpu(0, Some(5.0))));
+    assert!(state.apply(SystemUpdate::Clock(1, common::now())));
     assert!(!state.apply(SystemUpdate::Microphone(None)));
-    assert!(state.apply(SystemUpdate::Temperature(Some(vec![50.0]))));
-    assert_eq!(state.generation, 9);
+    assert!(state.apply(SystemUpdate::Temperature(0, Some(vec![50.0]))));
+    assert!(state.apply(SystemUpdate::Cpu(1, Some(5.0))));
+    assert!(state.apply(SystemUpdate::Cpu(0, None)));
+    assert!(!state.apply(SystemUpdate::Cpu(0, None)));
+    assert_eq!(state.cpu.len(), 1);
+    assert_eq!(state.generation, 11);
+}
+
+#[test]
+fn sources_index_instances_like_the_widgets() {
+    let cpu = |interval_ms| {
+        WidgetConfig::Cpu(CpuOptions {
+            interval_ms,
+            ..CpuOptions::default()
+        })
+    };
+    let config = BarConfig {
+        left: vec![cpu(500), WidgetConfig::Clock(ClockOptions::date())],
+        center: vec![WidgetConfig::Volume(VolumeOptions::default())],
+        right: vec![
+            cpu(3000),
+            WidgetConfig::Clock(ClockOptions::default()),
+            WidgetConfig::Tray(locus_config::TrayOptions::default()),
+        ],
+        ..bar()
+    };
+    let sources = Sources::of(&handoff(config));
+    let intervals: Vec<u32> = sources.cpus.iter().map(|c| c.interval_ms).collect();
+    assert_eq!(intervals, [500, 3000]);
+    assert_eq!(
+        sources.clocks,
+        [ClockOptions::date(), ClockOptions::default()]
+    );
+    assert!(sources.volume && !sources.microphone);
+    assert!(sources.tray.is_some() && sources.mpris.is_none());
 }

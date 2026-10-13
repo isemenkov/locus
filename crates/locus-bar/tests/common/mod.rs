@@ -3,6 +3,7 @@
     reason = "each test binary uses a different part of the fixtures"
 )]
 
+use std::collections::BTreeMap;
 use std::num::{NonZeroU32, NonZeroU64};
 
 use std::sync::Arc;
@@ -52,9 +53,9 @@ pub(crate) fn bar() -> BarConfig {
     BarConfig {
         font: vec!["JetBrains Mono".into()],
         left: vec![
-            WidgetConfig::Workspaces,
-            WidgetConfig::Layout,
-            WidgetConfig::Title,
+            WidgetConfig::Workspaces(locus_config::WorkspacesOptions::default()),
+            WidgetConfig::Layout(locus_config::LayoutOptions::default()),
+            WidgetConfig::Title(locus_config::TitleOptions::default()),
         ],
         center: Vec::new(),
         right: Vec::new(),
@@ -275,33 +276,41 @@ pub(crate) fn tray_item(
 /// Every system widget with something to show.
 pub(crate) fn system() -> SystemState {
     SystemState {
-        clock: Some(now()),
-        date: Some(now()),
+        clock: BTreeMap::from([(0, now()), (1, now())]),
         microphone: Some(VolumeState {
             percent: 65,
             muted: false,
         }),
-        net_speed: Some(NetSpeed {
-            down: 1_572_864.0,
-            up: 2048.0,
-        }),
+        net_speed: BTreeMap::from([(
+            0,
+            NetSpeed {
+                down: 1_572_864.0,
+                up: 2048.0,
+            },
+        )]),
         bluetooth: Some(BluetoothState {
             powered: true,
             devices: vec!["Buds".into(), "Keyboard".into()],
         }),
-        temperature: Some(vec![52.4, 40.9]),
-        cpu: Some(12.34),
-        memory: Some(MemoryState {
-            used: 6 << 30,
-            total: 16 << 30,
-            swap_used: 1 << 30,
-            swap_total: 4 << 30,
-        }),
-        battery: Some(BatteryState {
-            percent: 80,
-            status: BatteryStatus::Discharging,
-            minutes: Some(200),
-        }),
+        temperature: BTreeMap::from([(0, vec![52.4, 40.9])]),
+        cpu: BTreeMap::from([(0, 12.34)]),
+        memory: BTreeMap::from([(
+            0,
+            MemoryState {
+                used: 6 << 30,
+                total: 16 << 30,
+                swap_used: 1 << 30,
+                swap_total: 4 << 30,
+            },
+        )]),
+        battery: BTreeMap::from([(
+            0,
+            BatteryState {
+                percent: 80,
+                status: BatteryStatus::Discharging,
+                minutes: Some(200),
+            },
+        )]),
         volume: Some(VolumeState {
             percent: 40,
             muted: false,
@@ -347,4 +356,25 @@ pub(crate) fn system() -> SystemState {
         texts: [("mode".to_owned(), "resize".to_owned())].into(),
         ..SystemState::default()
     }
+}
+
+/// The options of the `n`th (default first) listed widget of `variant`.
+#[macro_export]
+macro_rules! widget {
+    ($bar:expr, $variant:ident) => {
+        $crate::widget!($bar, $variant, 0)
+    };
+    ($bar:expr, $variant:ident, $n:expr) => {{
+        let bar: &mut locus_config::BarConfig = &mut $bar;
+        bar.left
+            .iter_mut()
+            .chain(bar.center.iter_mut())
+            .chain(bar.right.iter_mut())
+            .filter_map(|w| match w {
+                locus_config::WidgetConfig::$variant(options) => Some(options),
+                _ => None,
+            })
+            .nth($n)
+            .expect(concat!("a listed ", stringify!($variant), " widget"))
+    }};
 }

@@ -1,4 +1,4 @@
-use locus_config::{BarHandoff, Color, WidgetStyle};
+use locus_config::{BarHandoff, Color, WidgetStyle, WorkspacesOptions};
 use locus_core::{Action, ScratchpadName, ScratchpadStatus, TrackSnapshot, WorkspaceRef};
 use tiny_skia::{Paint, PathBuilder, Pixmap, Rect, Stroke, Transform};
 
@@ -16,8 +16,10 @@ const MINIMAP_MIN_WIDTH: f32 = 36.0;
 
 /// Workspace numbers (or labels, or icons), the active track's minimap
 /// under the active one, then the scratchpad zone.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct Workspaces;
+#[derive(Clone, Debug, PartialEq)]
+pub struct Workspaces {
+    pub options: WorkspacesOptions,
+}
 
 #[derive(Clone, Debug, PartialEq)]
 enum Target {
@@ -38,15 +40,15 @@ struct Item {
 }
 
 impl Workspaces {
-    fn look(cx: &Cx<'_>) -> Look {
-        cx.resolve(&cx.handoff.bar.widgets.workspaces.style)
+    fn look(&self, cx: &Cx<'_>) -> Look {
+        cx.resolve(&self.options.style)
     }
 
     /// Every item with its offset; the total width is the last item's end
     /// plus padding.
-    fn items(view: &OutputView, cx: &mut Cx<'_>) -> (Vec<Item>, f32) {
-        let options = cx.handoff.bar.widgets.workspaces.clone();
-        let look = Self::look(cx);
+    fn items(&self, view: &OutputView, cx: &mut Cx<'_>) -> (Vec<Item>, f32) {
+        let options = &self.options;
+        let look = self.look(cx);
         let style = &cx.handoff.bar.style;
         let (dim, accent, urgent) = (style.dim, cx.accent(), cx.urgent());
         let padding = cx.padding();
@@ -119,8 +121,8 @@ impl Workspaces {
         (items, total)
     }
 
-    fn item_at(view: &OutputView, cx: &mut Cx<'_>, span: Span, x: f32) -> Option<Item> {
-        let (items, _) = Self::items(view, cx);
+    fn item_at(&self, view: &OutputView, cx: &mut Cx<'_>, span: Span, x: f32) -> Option<Item> {
+        let (items, _) = self.items(view, cx);
         items.into_iter().find(|item| {
             Span {
                 x: span.x + item.x,
@@ -162,12 +164,12 @@ fn minimap(track: &TrackSnapshot, width: f32) -> (Vec<(f32, f32)>, (f32, f32)) {
 
 impl Widget for Workspaces {
     fn measure(&self, view: View<'_>, cx: &mut Cx<'_>) -> f32 {
-        Self::items(view.output, cx).1
+        self.items(view.output, cx).1
     }
 
     fn paint(&self, view: View<'_>, cx: &mut Cx<'_>, span: Span, pixmap: &mut Pixmap) {
-        let (items, _) = Self::items(view.output, cx);
-        let look = Self::look(cx);
+        let (items, _) = self.items(view.output, cx);
+        let look = self.look(cx);
         let accent = cx.accent();
         let dim = cx.handoff.bar.style.dim;
         let (height, scale) = (cx.height, cx.scale);
@@ -214,7 +216,7 @@ impl Widget for Workspaces {
         if button != Button::Left {
             return Vec::new();
         }
-        let Some(item) = Self::item_at(view.output, cx, span, x) else {
+        let Some(item) = self.item_at(view.output, cx, span, x) else {
             return Vec::new();
         };
         if let Some(track) = &item.track {
@@ -250,8 +252,9 @@ impl Widget for Workspaces {
         x: f32,
         steps: i32,
     ) -> Vec<Click> {
-        let on_minimap =
-            Self::item_at(view.output, cx, span, x).is_some_and(|item| item.track.is_some());
+        let on_minimap = self
+            .item_at(view.output, cx, span, x)
+            .is_some_and(|item| item.track.is_some());
         let action = match (on_minimap, steps > 0) {
             (true, true) => Action::FocusNext,
             (true, false) => Action::FocusPrev,
@@ -262,8 +265,8 @@ impl Widget for Workspaces {
         vec![Click::Wm(action); count]
     }
 
-    fn style<'a>(&'a self, handoff: &'a BarHandoff) -> Option<&'a WidgetStyle> {
-        Some(&handoff.bar.widgets.workspaces.style)
+    fn style<'a>(&'a self, _: &'a BarHandoff) -> Option<&'a WidgetStyle> {
+        Some(&self.options.style)
     }
 }
 

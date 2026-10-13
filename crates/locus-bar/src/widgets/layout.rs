@@ -1,4 +1,4 @@
-use locus_config::{BarHandoff, WidgetStyle};
+use locus_config::{BarHandoff, LayoutOptions, WidgetStyle};
 use locus_core::{Action, LayoutKind};
 use tiny_skia::Pixmap;
 
@@ -8,8 +8,10 @@ use crate::engine::{Button, Click};
 use crate::model::View;
 
 /// The active workspace's layout; a click cycles it.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct LayoutWidget;
+#[derive(Clone, Debug, PartialEq)]
+pub struct LayoutWidget {
+    pub options: LayoutOptions,
+}
 
 fn name(layout: LayoutKind) -> &'static str {
     match layout {
@@ -24,7 +26,7 @@ impl Widget for LayoutWidget {
         let Some(layout) = view.output.layout else {
             return 0.0;
         };
-        let look = cx.resolve(&cx.handoff.bar.widgets.layout.style);
+        let look = cx.resolve(&self.options.style);
         cx.measure(&look, name(layout)) + 2.0 * cx.padding()
     }
 
@@ -32,7 +34,7 @@ impl Widget for LayoutWidget {
         let Some(layout) = view.output.layout else {
             return;
         };
-        let look = cx.resolve(&cx.handoff.bar.widgets.layout.style);
+        let look = cx.resolve(&self.options.style);
         let x = span.x + cx.padding();
         cx.draw(pixmap, &look, name(layout), x, None, look.foreground);
     }
@@ -49,7 +51,7 @@ impl Widget for LayoutWidget {
         Vec::new()
     }
 
-    fn style<'a>(&'a self, handoff: &'a BarHandoff) -> Option<&'a WidgetStyle> {
-        Some(&handoff.bar.widgets.layout.style)
+    fn style<'a>(&'a self, _: &'a BarHandoff) -> Option<&'a WidgetStyle> {
+        Some(&self.options.style)
     }
 }

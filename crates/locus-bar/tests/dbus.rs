@@ -1251,9 +1251,11 @@ fn tray_menu_opens_on_the_bar_and_keys_choose() {
             ..KeyboardConfig::default()
         })
         .bar(BarConfig {
-            left: vec![WidgetConfig::Workspaces],
+            left: vec![WidgetConfig::Workspaces(
+                locus_config::WorkspacesOptions::default(),
+            )],
             center: Vec::new(),
-            right: vec![WidgetConfig::Tray],
+            right: vec![WidgetConfig::Tray(locus_config::TrayOptions::default())],
             ..BarConfig::default()
         })
         .build();

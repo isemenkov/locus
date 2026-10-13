@@ -210,8 +210,8 @@ fn uevent_socket() -> io::Result<OwnedFd> {
     Ok(fd)
 }
 
-/// Applies the battery now, every [`PERIOD`] and after each power-supply
-/// uevent. Without a uevent socket only the timer runs.
+/// Applies battery widget `index`'s state every [`PERIOD`] and after each
+/// power-supply uevent. Without a uevent socket only the timer runs.
 ///
 /// # Errors
 ///
@@ -219,6 +219,7 @@ fn uevent_socket() -> io::Result<OwnedFd> {
 pub fn start<D: 'static>(
     handle: &LoopHandle<'static, D>,
     reader: BatteryReader,
+    index: usize,
     apply: fn(&mut D, SystemUpdate),
 ) -> Result<Option<BatteryState>, BarError> {
     let reader = std::rc::Rc::new(std::cell::RefCell::new(reader));
@@ -227,7 +228,7 @@ pub fn start<D: 'static>(
     handle
         .insert_source(Timer::from_duration(PERIOD), move |_, (), data| {
             let state = timer_reader.borrow_mut().refresh();
-            apply(data, SystemUpdate::Battery(state));
+            apply(data, SystemUpdate::Battery(index, state));
             TimeoutAction::ToDuration(PERIOD)
         })
         .map_err(|err| BarError::io("battery timer", io::Error::other(err.to_string())))?;
@@ -255,7 +256,7 @@ pub fn start<D: 'static>(
         }
         if relevant {
             let state = reader.borrow_mut().refresh();
-            apply(data, SystemUpdate::Battery(state));
+            apply(data, SystemUpdate::Battery(index, state));
         }
         Ok(PostAction::Continue)
     });

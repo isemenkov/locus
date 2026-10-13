@@ -17,7 +17,6 @@ pub struct BarConfig {
     pub center: Vec<WidgetConfig>,
     pub right: Vec<WidgetConfig>,
     pub style: BarStyle,
-    pub widgets: WidgetOptions,
 }
 
 impl Default for BarConfig {
@@ -27,15 +26,17 @@ impl Default for BarConfig {
             position: BarPosition::Top,
             height: 28,
             font: vec!["monospace".to_owned()],
-            left: vec![WidgetConfig::Workspaces, WidgetConfig::Title],
-            center: vec![WidgetConfig::Clock],
+            left: vec![
+                WidgetConfig::Workspaces(WorkspacesOptions::default()),
+                WidgetConfig::Title(TitleOptions::default()),
+            ],
+            center: vec![WidgetConfig::Clock(ClockOptions::default())],
             right: vec![
-                WidgetConfig::Tray,
-                WidgetConfig::Volume,
-                WidgetConfig::Battery,
+                WidgetConfig::Tray(TrayOptions::default()),
+                WidgetConfig::Volume(VolumeOptions::default()),
+                WidgetConfig::Battery(BatteryOptions::default()),
             ],
             style: BarStyle::default(),
-            widgets: WidgetOptions::default(),
         }
     }
 }
@@ -110,53 +111,6 @@ pub enum PowerlineDirection {
     Left,
     #[default]
     Right,
-}
-
-/// Per-kind widget options; every field has a default.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
-pub struct WidgetOptions {
-    pub workspaces: WorkspacesOptions,
-    pub layout: LayoutOptions,
-    pub title: TitleOptions,
-    pub clock: ClockOptions,
-    /// A second clock, for a date in its own segment.
-    pub date: ClockOptions,
-    pub battery: BatteryOptions,
-    pub volume: VolumeOptions,
-    /// The default source, with the options of `volume`.
-    pub microphone: VolumeOptions,
-    pub network: NetworkOptions,
-    pub net_speed: NetSpeedOptions,
-    pub bluetooth: BluetoothOptions,
-    pub temperature: TemperatureOptions,
-    pub cpu: CpuOptions,
-    pub memory: MemoryOptions,
-    pub tray: TrayOptions,
-    pub mpris: MprisOptions,
-}
-
-impl Default for WidgetOptions {
-    fn default() -> Self {
-        Self {
-            workspaces: WorkspacesOptions::default(),
-            layout: LayoutOptions::default(),
-            title: TitleOptions::default(),
-            clock: ClockOptions::default(),
-            date: ClockOptions::date(),
-            battery: BatteryOptions::default(),
-            volume: VolumeOptions::default(),
-            microphone: VolumeOptions::microphone(),
-            network: NetworkOptions::default(),
-            net_speed: NetSpeedOptions::default(),
-            bluetooth: BluetoothOptions::default(),
-            temperature: TemperatureOptions::default(),
-            cpu: CpuOptions::default(),
-            memory: MemoryOptions::default(),
-            tray: TrayOptions::default(),
-            mpris: MprisOptions::default(),
-        }
-    }
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -257,7 +211,7 @@ impl Default for ClockOptions {
 }
 
 impl ClockOptions {
-    /// The defaults of the `date` widget.
+    /// A date instead of the time.
     #[must_use]
     pub fn date() -> Self {
         Self {
@@ -661,28 +615,32 @@ pub enum BarPosition {
     Bottom,
 }
 
+/// One widget of a bar group, with its options. On the wire a bare kind
+/// name (`"clock"`) also reads as that kind with default options.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
+#[serde(remote = "Self", rename_all = "snake_case")]
 #[non_exhaustive]
 pub enum WidgetConfig {
     /// Workspace numbers or labels, the active track's minimap and the
     /// scratchpad zone.
-    Workspaces,
-    Layout,
-    Title,
-    Clock,
-    Date,
-    Battery,
-    Volume,
-    Microphone,
-    Network,
-    NetSpeed,
-    Bluetooth,
-    Temperature,
-    Cpu,
-    Memory,
-    Tray,
-    Mpris,
+    Workspaces(WorkspacesOptions),
+    Layout(LayoutOptions),
+    Title(TitleOptions),
+    Clock(ClockOptions),
+    Battery(BatteryOptions),
+    Volume(VolumeOptions),
+    /// The default source, with the options of `volume`.
+    Microphone(#[serde(deserialize_with = "MicrophoneOptions::deserialize")] VolumeOptions),
+    Network(NetworkOptions),
+    NetSpeed(NetSpeedOptions),
+    Bluetooth(BluetoothOptions),
+    Temperature(TemperatureOptions),
+    Cpu(CpuOptions),
+    Memory(MemoryOptions),
+    /// At most one per bar.
+    Tray(TrayOptions),
+    /// At most one per bar.
+    Mpris(MprisOptions),
     /// Shows the last line `command` printed. With `interval_ms` it is
     /// re-run on that period, otherwise it runs once and every stdout line
     /// is an update.
@@ -706,7 +664,94 @@ pub enum WidgetConfig {
     },
 }
 
+/// `VolumeOptions` read with the microphone's defaults.
+#[derive(Deserialize)]
+#[serde(remote = "VolumeOptions", default = "VolumeOptions::microphone")]
+struct MicrophoneOptions {
+    format: String,
+    format_muted: String,
+    icons: Vec<String>,
+    step: u32,
+    max: u32,
+    commands: ClickCommands,
+    style: WidgetStyle,
+}
+
+impl Serialize for WidgetConfig {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        Self::serialize(self, serializer)
+    }
+}
+
+impl<'de> Deserialize<'de> for WidgetConfig {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        deserializer.deserialize_any(WidgetVisitor)
+    }
+}
+
+struct WidgetVisitor;
+
+impl<'de> serde::de::Visitor<'de> for WidgetVisitor {
+    type Value = WidgetConfig;
+
+    fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("a widget kind or a map of one kind to its options")
+    }
+
+    fn visit_str<E: serde::de::Error>(self, kind: &str) -> Result<Self::Value, E> {
+        WidgetConfig::with_defaults(kind).ok_or_else(|| E::unknown_variant(kind, WIDGET_KINDS))
+    }
+
+    fn visit_map<A: serde::de::MapAccess<'de>>(self, map: A) -> Result<Self::Value, A::Error> {
+        WidgetConfig::deserialize(serde::de::value::MapAccessDeserializer::new(map))
+    }
+}
+
+const WIDGET_KINDS: &[&str] = &[
+    "workspaces",
+    "layout",
+    "title",
+    "clock",
+    "battery",
+    "volume",
+    "microphone",
+    "network",
+    "net_speed",
+    "bluetooth",
+    "temperature",
+    "cpu",
+    "memory",
+    "tray",
+    "mpris",
+    "custom_script",
+    "ipc_text",
+];
+
 impl WidgetConfig {
+    /// `kind` with its default options; `None` for an unknown kind and for
+    /// `custom_script` and `ipc_text`, which have required fields.
+    #[must_use]
+    pub fn with_defaults(kind: &str) -> Option<Self> {
+        Some(match kind {
+            "workspaces" => Self::Workspaces(WorkspacesOptions::default()),
+            "layout" => Self::Layout(LayoutOptions::default()),
+            "title" => Self::Title(TitleOptions::default()),
+            "clock" => Self::Clock(ClockOptions::default()),
+            "battery" => Self::Battery(BatteryOptions::default()),
+            "volume" => Self::Volume(VolumeOptions::default()),
+            "microphone" => Self::Microphone(VolumeOptions::microphone()),
+            "network" => Self::Network(NetworkOptions::default()),
+            "net_speed" => Self::NetSpeed(NetSpeedOptions::default()),
+            "bluetooth" => Self::Bluetooth(BluetoothOptions::default()),
+            "temperature" => Self::Temperature(TemperatureOptions::default()),
+            "cpu" => Self::Cpu(CpuOptions::default()),
+            "memory" => Self::Memory(MemoryOptions::default()),
+            "tray" => Self::Tray(TrayOptions::default()),
+            "mpris" => Self::Mpris(MprisOptions::default()),
+            _ => return None,
+        })
+    }
+
     /// A script widget with no style or click commands.
     #[must_use]
     pub fn script(command: Command, interval_ms: Option<u32>) -> Self {
@@ -732,24 +777,65 @@ impl WidgetConfig {
     #[must_use]
     pub fn kind(&self) -> &'static str {
         match self {
-            Self::Workspaces => "workspaces",
-            Self::Layout => "layout",
-            Self::Title => "title",
-            Self::Clock => "clock",
-            Self::Date => "date",
-            Self::Battery => "battery",
-            Self::Volume => "volume",
-            Self::Microphone => "microphone",
-            Self::Network => "network",
-            Self::NetSpeed => "net_speed",
-            Self::Bluetooth => "bluetooth",
-            Self::Temperature => "temperature",
-            Self::Cpu => "cpu",
-            Self::Memory => "memory",
-            Self::Tray => "tray",
-            Self::Mpris => "mpris",
+            Self::Workspaces(_) => "workspaces",
+            Self::Layout(_) => "layout",
+            Self::Title(_) => "title",
+            Self::Clock(_) => "clock",
+            Self::Battery(_) => "battery",
+            Self::Volume(_) => "volume",
+            Self::Microphone(_) => "microphone",
+            Self::Network(_) => "network",
+            Self::NetSpeed(_) => "net_speed",
+            Self::Bluetooth(_) => "bluetooth",
+            Self::Temperature(_) => "temperature",
+            Self::Cpu(_) => "cpu",
+            Self::Memory(_) => "memory",
+            Self::Tray(_) => "tray",
+            Self::Mpris(_) => "mpris",
             Self::CustomScript { .. } => "custom_script",
             Self::IpcText { .. } => "ipc_text",
+        }
+    }
+
+    /// Its style overrides.
+    #[must_use]
+    pub fn style(&self) -> &WidgetStyle {
+        match self {
+            Self::Workspaces(o) => &o.style,
+            Self::Layout(o) => &o.style,
+            Self::Title(o) => &o.style,
+            Self::Clock(o) => &o.style,
+            Self::Battery(o) => &o.style,
+            Self::Volume(o) | Self::Microphone(o) => &o.style,
+            Self::Network(o) => &o.style,
+            Self::NetSpeed(o) => &o.style,
+            Self::Bluetooth(o) => &o.style,
+            Self::Temperature(o) => &o.style,
+            Self::Cpu(o) => &o.style,
+            Self::Memory(o) => &o.style,
+            Self::Tray(o) => &o.style,
+            Self::Mpris(o) => &o.style,
+            Self::CustomScript { style, .. } | Self::IpcText { style, .. } => style,
+        }
+    }
+
+    /// Its click commands; `None` for kinds without them.
+    #[must_use]
+    pub fn commands(&self) -> Option<&ClickCommands> {
+        match self {
+            Self::Workspaces(_) | Self::Layout(_) | Self::Title(_) => None,
+            Self::Clock(o) => Some(&o.commands),
+            Self::Battery(o) => Some(&o.commands),
+            Self::Volume(o) | Self::Microphone(o) => Some(&o.commands),
+            Self::Network(o) => Some(&o.commands),
+            Self::NetSpeed(o) => Some(&o.commands),
+            Self::Bluetooth(o) => Some(&o.commands),
+            Self::Temperature(o) => Some(&o.commands),
+            Self::Cpu(o) => Some(&o.commands),
+            Self::Memory(o) => Some(&o.commands),
+            Self::Tray(o) => Some(&o.commands),
+            Self::Mpris(o) => Some(&o.commands),
+            Self::CustomScript { commands, .. } | Self::IpcText { commands, .. } => Some(commands),
         }
     }
 }
@@ -786,20 +872,61 @@ mod tests {
     #[test]
     fn widget_wire_forms() {
         let widgets = vec![
-            WidgetConfig::Clock,
-            WidgetConfig::NetSpeed,
+            WidgetConfig::Cpu(CpuOptions {
+                interval_ms: 500,
+                ..CpuOptions::default()
+            }),
             WidgetConfig::script(Command::new(["date"]).unwrap(), Some(1000)),
             WidgetConfig::ipc_text("mode"),
         ];
         let json = serde_json::to_string(&widgets).unwrap();
-        assert_eq!(
-            json,
-            r#"["clock","net_speed",{"custom_script":{"command":["date"],"interval_ms":1000}},{"ipc_text":{"name":"mode"}}]"#
-        );
+        assert!(json.starts_with(r#"[{"cpu":{"#), "{json}");
+        assert!(json.ends_with(
+            r#"{"custom_script":{"command":["date"],"interval_ms":1000}},{"ipc_text":{"name":"mode"}}]"#
+        ));
         assert_eq!(
             serde_json::from_str::<Vec<WidgetConfig>>(&json).unwrap(),
             widgets
         );
+    }
+
+    #[test]
+    fn bare_kinds_take_default_options() {
+        let widgets: Vec<WidgetConfig> = serde_json::from_str(
+            r#"["clock", "net_speed", "microphone", {"microphone": {"step": 2}}]"#,
+        )
+        .unwrap();
+        assert_eq!(
+            widgets,
+            vec![
+                WidgetConfig::Clock(ClockOptions::default()),
+                WidgetConfig::NetSpeed(NetSpeedOptions::default()),
+                WidgetConfig::Microphone(VolumeOptions::microphone()),
+                WidgetConfig::Microphone(VolumeOptions {
+                    step: 2,
+                    ..VolumeOptions::microphone()
+                }),
+            ]
+        );
+        for kind in WIDGET_KINDS {
+            if let Some(widget) = WidgetConfig::with_defaults(kind) {
+                assert_eq!(widget.kind(), *kind);
+            }
+        }
+    }
+
+    #[test]
+    fn unknown_or_removed_kinds_are_rejected() {
+        for json in [r#""date""#, r#"{"date": {}}"#, r#""custom_script""#] {
+            assert!(
+                serde_json::from_str::<WidgetConfig>(json).is_err(),
+                "{json}"
+            );
+        }
+    }
+
+    #[test]
+    fn styled_widgets_round_trip() {
         let styled = WidgetConfig::IpcText {
             name: "mode".into(),
             style: WidgetStyle {

@@ -12,7 +12,11 @@ mod title;
 mod tray;
 mod workspaces;
 
-use locus_config::{BarHandoff, ClickCommands, Color, Decoration, WidgetConfig, WidgetStyle};
+use locus_config::{
+    BarHandoff, BatteryOptions, ClickCommands, ClockOptions, Color, CpuOptions, Decoration,
+    MemoryOptions, MprisOptions, NetSpeedOptions, TemperatureOptions, TrayOptions, WidgetConfig,
+    WidgetStyle,
+};
 use locus_core::{Action, Command};
 use tiny_skia::Pixmap;
 
@@ -259,9 +263,20 @@ impl<T: Label> Widget for T {
 /// order the bar lists them (left, center, right).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Instances {
-    /// Clocks and dates together.
     pub clocks: usize,
+    pub batteries: usize,
+    pub net_speeds: usize,
+    pub temperatures: usize,
+    pub cpus: usize,
+    pub memories: usize,
     pub scripts: usize,
+}
+
+impl Instances {
+    fn next(count: &mut usize) -> usize {
+        *count += 1;
+        *count - 1
+    }
 }
 
 /// A `custom_script` widget's index and what to run.
@@ -272,29 +287,62 @@ pub struct ScriptSpec {
     pub interval_ms: Option<u32>,
 }
 
-/// Every `custom_script` of the bar, with the index its widget reads.
-#[must_use]
-pub fn scripts(handoff: &BarHandoff) -> Vec<ScriptSpec> {
-    let bar = &handoff.bar;
-    bar.left
-        .iter()
-        .chain(&bar.center)
-        .chain(&bar.right)
-        .filter_map(|w| match w {
-            WidgetConfig::CustomScript {
-                command,
-                interval_ms,
-                ..
-            } => Some((command.clone(), *interval_ms)),
-            _ => None,
-        })
-        .enumerate()
-        .map(|(index, (command, interval_ms))| ScriptSpec {
-            index,
-            command,
-            interval_ms,
-        })
-        .collect()
+/// What the bar's widgets need providers for: the per-instance kinds by
+/// instance index, the shared ones once.
+#[derive(Clone, Debug, Default, PartialEq)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "one flag per shared provider"
+)]
+pub struct Sources {
+    pub clocks: Vec<ClockOptions>,
+    pub batteries: Vec<BatteryOptions>,
+    pub net_speeds: Vec<NetSpeedOptions>,
+    pub temperatures: Vec<TemperatureOptions>,
+    pub cpus: Vec<CpuOptions>,
+    pub memories: Vec<MemoryOptions>,
+    pub scripts: Vec<ScriptSpec>,
+    pub volume: bool,
+    pub microphone: bool,
+    pub network: bool,
+    pub bluetooth: bool,
+    pub tray: Option<TrayOptions>,
+    pub mpris: Option<MprisOptions>,
+}
+
+impl Sources {
+    #[must_use]
+    pub fn of(handoff: &BarHandoff) -> Self {
+        let bar = &handoff.bar;
+        let mut sources = Self::default();
+        for widget in bar.left.iter().chain(&bar.center).chain(&bar.right) {
+            match widget {
+                WidgetConfig::Clock(o) => sources.clocks.push(o.clone()),
+                WidgetConfig::Battery(o) => sources.batteries.push(o.clone()),
+                WidgetConfig::NetSpeed(o) => sources.net_speeds.push(o.clone()),
+                WidgetConfig::Temperature(o) => sources.temperatures.push(o.clone()),
+                WidgetConfig::Cpu(o) => sources.cpus.push(o.clone()),
+                WidgetConfig::Memory(o) => sources.memories.push(o.clone()),
+                WidgetConfig::CustomScript {
+                    command,
+                    interval_ms,
+                    ..
+                } => sources.scripts.push(ScriptSpec {
+                    index: sources.scripts.len(),
+                    command: command.clone(),
+                    interval_ms: *interval_ms,
+                }),
+                WidgetConfig::Volume(_) => sources.volume = true,
+                WidgetConfig::Microphone(_) => sources.microphone = true,
+                WidgetConfig::Network(_) => sources.network = true,
+                WidgetConfig::Bluetooth(_) => sources.bluetooth = true,
+                WidgetConfig::Tray(o) => sources.tray = Some(o.clone()),
+                WidgetConfig::Mpris(o) => sources.mpris = Some(o.clone()),
+                _ => {}
+            }
+        }
+        sources
+    }
 }
 
 /// The configured widgets, enum-dispatched.
@@ -322,38 +370,48 @@ pub enum AnyWidget {
 impl AnyWidget {
     #[must_use]
     pub fn new(config: &WidgetConfig, instances: &mut Instances) -> Self {
+        let next = Instances::next;
         match config {
-            WidgetConfig::Workspaces => Self::Workspaces(Workspaces),
-            WidgetConfig::Layout => Self::Layout(LayoutWidget),
-            WidgetConfig::Title => Self::Title(Title),
-            WidgetConfig::Clock | WidgetConfig::Date => {
-                instances.clocks += 1;
-                Self::Clock(Clock {
-                    index: instances.clocks - 1,
-                    date: matches!(config, WidgetConfig::Date),
-                })
-            }
-            WidgetConfig::Battery => Self::Battery(Battery),
-            WidgetConfig::Volume => Self::Volume(Volume),
-            WidgetConfig::Microphone => Self::Microphone(Microphone),
-            WidgetConfig::Network => Self::Network(Network),
-            WidgetConfig::NetSpeed => Self::NetSpeed(NetSpeedWidget),
-            WidgetConfig::Bluetooth => Self::Bluetooth(Bluetooth),
-            WidgetConfig::Temperature => Self::Temperature(Temperature),
-            WidgetConfig::Cpu => Self::Cpu(Cpu),
-            WidgetConfig::Memory => Self::Memory(Memory),
-            WidgetConfig::Tray => Self::Tray(Tray),
-            WidgetConfig::Mpris => Self::Mpris(Mpris),
+            WidgetConfig::Workspaces(o) => Self::Workspaces(Workspaces { options: o.clone() }),
+            WidgetConfig::Layout(o) => Self::Layout(LayoutWidget { options: o.clone() }),
+            WidgetConfig::Title(o) => Self::Title(Title { options: o.clone() }),
+            WidgetConfig::Clock(o) => Self::Clock(Clock {
+                index: next(&mut instances.clocks),
+                options: o.clone(),
+            }),
+            WidgetConfig::Battery(o) => Self::Battery(Battery {
+                index: next(&mut instances.batteries),
+                options: o.clone(),
+            }),
+            WidgetConfig::Volume(o) => Self::Volume(Volume { options: o.clone() }),
+            WidgetConfig::Microphone(o) => Self::Microphone(Microphone { options: o.clone() }),
+            WidgetConfig::Network(o) => Self::Network(Network { options: o.clone() }),
+            WidgetConfig::NetSpeed(o) => Self::NetSpeed(NetSpeedWidget {
+                index: next(&mut instances.net_speeds),
+                options: o.clone(),
+            }),
+            WidgetConfig::Bluetooth(o) => Self::Bluetooth(Bluetooth { options: o.clone() }),
+            WidgetConfig::Temperature(o) => Self::Temperature(Temperature {
+                index: next(&mut instances.temperatures),
+                options: o.clone(),
+            }),
+            WidgetConfig::Cpu(o) => Self::Cpu(Cpu {
+                index: next(&mut instances.cpus),
+                options: o.clone(),
+            }),
+            WidgetConfig::Memory(o) => Self::Memory(Memory {
+                index: next(&mut instances.memories),
+                options: o.clone(),
+            }),
+            WidgetConfig::Tray(o) => Self::Tray(Tray { options: o.clone() }),
+            WidgetConfig::Mpris(o) => Self::Mpris(Mpris { options: o.clone() }),
             WidgetConfig::CustomScript {
                 style, commands, ..
-            } => {
-                instances.scripts += 1;
-                Self::Script(Script {
-                    index: instances.scripts - 1,
-                    style: style.clone(),
-                    commands: commands.clone(),
-                })
-            }
+            } => Self::Script(Script {
+                index: next(&mut instances.scripts),
+                style: style.clone(),
+                commands: commands.clone(),
+            }),
             WidgetConfig::IpcText {
                 name,
                 style,

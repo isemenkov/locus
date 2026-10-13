@@ -24,7 +24,7 @@ locus-bar/src/
     paint.rs        Engine: Widget → tiny-skia Pixmap; Button, Click and its commands
     menu.rs         tray menu levels: layout, paint, MenuNav (keys and pointer)
   widgets/          workspaces (+ minimap + scratchpad zone), layout, title (step 11);
-                    clock (also date), system (battery, volume, microphone, network,
+                    clock, system (battery, volume, microphone, network,
                     net_speed, bluetooth, temperature, cpu, memory, mpris, script,
                     ipc_text), tray (step 12)
   providers/        data sources:
@@ -60,10 +60,10 @@ locus-bar/src/
   output: its workspaces, active track and layout, the title of the
   focused window (focused output) or of the active workspace's remembered
   focus, unpinned scratchpads plus pinned ones open there. Next to it,
-  `SystemState` (clock, date, clock and date instances showing their
-  alternate format, battery, volume, microphone, network, network speed,
-  Bluetooth, temperatures, CPU usage, memory, tray items, MPRIS, script
-  lines by instance, bar texts) is the same on every output; providers change it only
+  `SystemState` (the time of each clock, clock instances showing their
+  alternate format, battery, network speed, temperatures, CPU usage and
+  memory by instance, volume, microphone, network, Bluetooth, tray items,
+  MPRIS, script lines by instance, bar texts) is the same on every output; providers change it only
   through `SystemState::apply(SystemUpdate) -> bool`, which bumps
   `generation` on a real change. A surface records `(OutputView, width,
   scale, generation)` of its committed buffer and redraws when any
@@ -80,7 +80,7 @@ locus-bar/src/
   ToggleClock(instance)`. A left click
   on workspace → `FocusWorkspace(n)`, minimap segment → `FocusWindow(id)`,
   scratchpad → `ToggleScratchpad`, layout → `CycleLayout`, volume and
-  microphone → mute, MPRIS → play/pause, clock and date → their
+  microphone → mute, MPRIS → play/pause, clock → its
   alternate format, tray item →
   `Activate` (middle `SecondaryActivate`); the right button, or the left
   on `ItemIsMenu`, opens the item's menu: `TrayMenu` when it exports a
@@ -121,7 +121,7 @@ locus-bar/src/
   the hottest sensor over `0..=critical`, connected Bluetooth devices);
   defaults are ASCII (`BAT`, `VOL`, `MUTE`, `MIC`, `WIFI`, `ETH`, `OFF`,
   `BT`, `TEMP`, `CPU`, `MEM`). Network speeds read `kB/s` below 1 MiB/s,
-  then `MB/s`, then `GB/s`; temperatures `52°C`. Clock and date formats
+  then `MB/s`, then `GB/s`; temperatures `52°C`. Clock formats
   are `jiff` strftime with an optional time zone (offset or IANA name;
   names are resolved at bar start, `bar_config` when unknown).
 - **Layout and style.** Left from the left edge, right from the right,
@@ -132,22 +132,28 @@ locus-bar/src/
   to the border colours; a powerline's ends follow its neighbours in the
   group: flat at the screen edge, a tip toward anything else at the
   front, a notch around the tip of a same-way powerline at the back,
-  flat otherwise) and `BarConfig.widgets: WidgetOptions` (per-kind
-  options and `WidgetStyle` overrides), all `#[serde(default)]`. Fonts:
+  flat otherwise), all `#[serde(default)]`. Each `WidgetConfig` in
+  `left`, `center` and `right` carries its own options and `WidgetStyle`
+  overrides (`Cpu(CpuOptions)`, …), so one kind may be listed several
+  times with different options; a bare kind name on the wire reads as
+  that kind with default options. At most one `tray` and one `mpris`. Fonts:
   the first installed family of a stack, missing ones warned once, none
   at all → `font`; `LOCUS_BAR_FONTS` replaces system fonts (tests).
 - **Rendering is transport-agnostic:** the engine paints into a CPU
   `Pixmap`. Moving the bar in-process later would only mean a new transport
   that hands the pixmap to `locus-render`, with no widget changes.
-- **Providers.** Started only for configured kinds. Clock: a calloop
+- **Providers.** Started only for configured kinds (`Sources::of`).
+  Clock, battery, temperature, CPU, memory and network speed run one
+  provider per listed widget, indexed per kind in list order (left,
+  center, right) as `AnyWidget::new` counts them in `Instances`; the
+  D-Bus and `PipeWire` kinds share one provider. Clock: a calloop
   timer re-armed each tick to the next wall-clock boundary of the finest
   unit its formats show (second for `%S %T %s %r %X %c`, else minute).
-  `date` is a second clock with its own options, time zone and timer.
   Battery: `/sys/class/power_supply` system batteries (`scope = Device`
   skipped, `device` selects one) combined by energy, re-read every 30 s
   and on `NETLINK_KOBJECT_UEVENT` datagrams of `SUBSYSTEM=power_supply`;
   a failed read keeps the last value; no battery hides it. Stats
-  (`providers/stats.rs`), each kind on its own `interval_ms` timer, a
+  (`providers/stats.rs`), each instance on its own `interval_ms` timer, a
   failed read keeping the last value: CPU busy share between two
   `/proc/stat` samples (idle and iowait idle), memory `MemTotal −
   MemAvailable` and swap from `/proc/meminfo`, temperatures from

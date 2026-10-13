@@ -47,21 +47,27 @@ fn background_only() {
 
 #[test]
 fn workspaces() {
-    let mut engine = engine(only(WidgetConfig::Workspaces));
+    let mut engine = engine(only(WidgetConfig::Workspaces(
+        locus_config::WorkspacesOptions::default(),
+    )));
     insta::assert_binary_snapshot!(".png", png(&mut engine, &edp(), 1));
 }
 
 #[test]
 fn workspaces_at_scale_2() {
-    let mut engine = engine(only(WidgetConfig::Workspaces));
+    let mut engine = engine(only(WidgetConfig::Workspaces(
+        locus_config::WorkspacesOptions::default(),
+    )));
     insta::assert_binary_snapshot!(".png", png(&mut engine, &edp(), 2));
 }
 
 #[test]
 fn workspaces_without_empty_ones_or_minimap() {
-    let mut config = only(WidgetConfig::Workspaces);
-    config.widgets.workspaces.show_empty = false;
-    config.widgets.workspaces.minimap = false;
+    let mut config = only(WidgetConfig::Workspaces(
+        locus_config::WorkspacesOptions::default(),
+    ));
+    widget!(config, Workspaces).show_empty = false;
+    widget!(config, Workspaces).minimap = false;
     let mut engine = engine(config);
     insta::assert_binary_snapshot!(".png", png(&mut engine, &edp(), 1));
 }
@@ -84,14 +90,19 @@ fn scratchpad_zone_in_every_status() {
         ..template.clone()
     })
     .collect();
-    let mut engine = engine(only(WidgetConfig::Workspaces));
+    let mut engine = engine(only(WidgetConfig::Workspaces(
+        locus_config::WorkspacesOptions::default(),
+    )));
     insta::assert_binary_snapshot!(".png", png(&mut engine, &view, 1));
 }
 
 #[test]
 fn layout_and_title() {
     let config = BarConfig {
-        left: vec![WidgetConfig::Layout, WidgetConfig::Title],
+        left: vec![
+            WidgetConfig::Layout(locus_config::LayoutOptions::default()),
+            WidgetConfig::Title(locus_config::TitleOptions::default()),
+        ],
         ..bar()
     };
     let mut engine = engine(config);
@@ -103,8 +114,11 @@ fn long_title_is_cut_to_fit() {
     let mut view = edp();
     view.title = Some("a very long window title that cannot possibly fit in the room the bar leaves, so it ends early".into());
     let config = BarConfig {
-        left: vec![WidgetConfig::Workspaces, WidgetConfig::Title],
-        right: vec![WidgetConfig::Layout],
+        left: vec![
+            WidgetConfig::Workspaces(locus_config::WorkspacesOptions::default()),
+            WidgetConfig::Title(locus_config::TitleOptions::default()),
+        ],
+        right: vec![WidgetConfig::Layout(locus_config::LayoutOptions::default())],
         ..bar()
     };
     let mut engine = engine(config);
@@ -118,11 +132,14 @@ fn decorated(decoration: Decoration) -> Vec<u8> {
         ..WidgetStyle::default()
     };
     let mut config = BarConfig {
-        left: vec![WidgetConfig::Workspaces, WidgetConfig::Layout],
+        left: vec![
+            WidgetConfig::Workspaces(locus_config::WorkspacesOptions::default()),
+            WidgetConfig::Layout(locus_config::LayoutOptions::default()),
+        ],
         ..bar()
     };
-    config.widgets.workspaces.style = style.clone();
-    config.widgets.layout.style = style;
+    widget!(config, Workspaces).style = style.clone();
+    widget!(config, Layout).style = style;
     let mut engine = engine(config);
     png(&mut engine, &edp(), 1)
 }
@@ -177,9 +194,14 @@ fn chain(
 ) -> Vec<u8> {
     let mut config = config;
     config.style.spacing = spacing;
-    config.widgets.workspaces.style = segment(workspaces, 0x41);
-    config.widgets.layout.style = segment(layout, 0x81);
-    config.widgets.title.style = segment(title, 0xc1);
+    for widget in config.left.iter_mut().chain(config.right.iter_mut()) {
+        match widget {
+            WidgetConfig::Workspaces(o) => o.style = segment(workspaces, 0x41),
+            WidgetConfig::Layout(o) => o.style = segment(layout, 0x81),
+            WidgetConfig::Title(o) => o.style = segment(title, 0xc1),
+            _ => {}
+        }
+    }
     let mut engine = engine(config);
     png(&mut engine, &edp(), 1)
 }
@@ -187,9 +209,9 @@ fn chain(
 fn left_group() -> BarConfig {
     BarConfig {
         left: vec![
-            WidgetConfig::Workspaces,
-            WidgetConfig::Layout,
-            WidgetConfig::Title,
+            WidgetConfig::Workspaces(locus_config::WorkspacesOptions::default()),
+            WidgetConfig::Layout(locus_config::LayoutOptions::default()),
+            WidgetConfig::Title(locus_config::TitleOptions::default()),
         ],
         ..bar()
     }
@@ -207,7 +229,10 @@ fn powerline_chain_left_group() {
 fn powerline_chain_right_group() {
     let config = BarConfig {
         left: Vec::new(),
-        right: vec![WidgetConfig::Workspaces, WidgetConfig::Layout],
+        right: vec![
+            WidgetConfig::Workspaces(locus_config::WorkspacesOptions::default()),
+            WidgetConfig::Layout(locus_config::LayoutOptions::default()),
+        ],
         ..bar()
     };
     insta::assert_binary_snapshot!(".png", chain(config, [LEFT; 3], 0.0));
@@ -227,19 +252,19 @@ fn powerline_chain_with_spacing() {
 fn powerline_skips_hidden_neighbours() {
     let mut config = BarConfig {
         left: vec![
-            WidgetConfig::Workspaces,
+            WidgetConfig::Workspaces(locus_config::WorkspacesOptions::default()),
             WidgetConfig::IpcText {
                 name: "unset".into(),
                 style: segment(RIGHT, 0xc1),
                 commands: ClickCommands::default(),
             },
-            WidgetConfig::Layout,
+            WidgetConfig::Layout(locus_config::LayoutOptions::default()),
         ],
         ..bar()
     };
     config.style.spacing = 0.0;
-    config.widgets.workspaces.style = segment(RIGHT, 0x41);
-    config.widgets.layout.style = segment(RIGHT, 0x81);
+    widget!(config, Workspaces).style = segment(RIGHT, 0x41);
+    widget!(config, Layout).style = segment(RIGHT, 0x81);
     let mut engine = engine(config);
     insta::assert_binary_snapshot!(".png", png(&mut engine, &edp(), 1));
 }
@@ -337,8 +362,8 @@ fn alone(widget: WidgetConfig) -> BarConfig {
 
 #[test]
 fn clock_formats() {
-    let mut config = alone(WidgetConfig::Clock);
-    config.widgets.clock.alt_format = Some("%Y-%m-%d %T %:z".into());
+    let mut config = alone(WidgetConfig::Clock(locus_config::ClockOptions::default()));
+    widget!(config, Clock).alt_format = Some("%Y-%m-%d %T %:z".into());
     let alt = with(|s| {
         s.clock_alt.insert(0);
     });
@@ -349,15 +374,20 @@ fn clock_formats() {
 fn battery_levels() {
     let battery = |percent, status| {
         with(|s| {
-            s.battery = Some(BatteryState {
-                percent,
-                status,
-                minutes: Some(95),
-            });
+            s.battery.insert(
+                0,
+                BatteryState {
+                    percent,
+                    status,
+                    minutes: Some(95),
+                },
+            );
         })
     };
-    let mut config = alone(WidgetConfig::Battery);
-    config.widgets.battery.format = "{icon} {percent}% {time} {status}".into();
+    let mut config = alone(WidgetConfig::Battery(
+        locus_config::BatteryOptions::default(),
+    ));
+    widget!(config, Battery).format = "{icon} {percent}% {time} {status}".into();
     let states = [
         battery(80, BatteryStatus::Discharging),
         battery(15, BatteryStatus::Discharging),
@@ -371,8 +401,8 @@ fn battery_levels() {
 #[test]
 fn volume_levels() {
     let volume = |percent, muted| with(|s| s.volume = Some(VolumeState { percent, muted }));
-    let mut config = alone(WidgetConfig::Volume);
-    config.widgets.volume.icons = vec!["v0".into(), "v1".into(), "v2".into()];
+    let mut config = alone(WidgetConfig::Volume(locus_config::VolumeOptions::default()));
+    widget!(config, Volume).icons = vec!["v0".into(), "v1".into(), "v2".into()];
     let states = [volume(40, false), volume(100, false), volume(40, true)];
     insta::assert_binary_snapshot!(".png", rows(config, &states, 1));
 }
@@ -389,8 +419,10 @@ fn network_kinds() {
             });
         })
     };
-    let mut config = alone(WidgetConfig::Network);
-    config.widgets.network.format_wifi = "{icon} {ssid} {strength}%".into();
+    let mut config = alone(WidgetConfig::Network(
+        locus_config::NetworkOptions::default(),
+    ));
+    widget!(config, Network).format_wifi = "{icon} {ssid} {strength}%".into();
     let states = [
         network(NetworkKind::Wifi, Some("home")),
         network(NetworkKind::Ethernet, None),
@@ -402,7 +434,14 @@ fn network_kinds() {
 
 #[test]
 fn tray_items() {
-    insta::assert_binary_snapshot!(".png", rows(alone(WidgetConfig::Tray), &[system()], 1));
+    insta::assert_binary_snapshot!(
+        ".png",
+        rows(
+            alone(WidgetConfig::Tray(locus_config::TrayOptions::default())),
+            &[system()],
+            1
+        )
+    );
 }
 
 #[test]
@@ -415,7 +454,14 @@ fn tray_items_at_scale_2() {
             Some(disc(32, [0x7a, 0xa2, 0xf7])),
         );
     });
-    insta::assert_binary_snapshot!(".png", rows(alone(WidgetConfig::Tray), &[state], 2));
+    insta::assert_binary_snapshot!(
+        ".png",
+        rows(
+            alone(WidgetConfig::Tray(locus_config::TrayOptions::default())),
+            &[state],
+            2
+        )
+    );
 }
 
 #[test]
@@ -429,7 +475,11 @@ fn mpris_playing_and_paused() {
     });
     insta::assert_binary_snapshot!(
         ".png",
-        rows(alone(WidgetConfig::Mpris), &[system(), paused], 1)
+        rows(
+            alone(WidgetConfig::Mpris(locus_config::MprisOptions::default())),
+            &[system(), paused],
+            1
+        )
     );
 }
 
@@ -457,9 +507,15 @@ fn script_and_ipc_text() {
 #[test]
 fn native_widgets() {
     let config = BarConfig {
-        left: vec![WidgetConfig::NetSpeed, WidgetConfig::Bluetooth],
+        left: vec![
+            WidgetConfig::NetSpeed(locus_config::NetSpeedOptions::default()),
+            WidgetConfig::Bluetooth(locus_config::BluetoothOptions::default()),
+        ],
         center: Vec::new(),
-        right: vec![WidgetConfig::Microphone, WidgetConfig::Date],
+        right: vec![
+            WidgetConfig::Microphone(locus_config::VolumeOptions::microphone()),
+            WidgetConfig::Clock(locus_config::ClockOptions::date()),
+        ],
         ..bar()
     };
     let off = with(|s| {
@@ -481,33 +537,54 @@ fn stats_widgets() {
         left: Vec::new(),
         center: Vec::new(),
         right: vec![
-            WidgetConfig::Temperature,
-            WidgetConfig::Cpu,
-            WidgetConfig::Memory,
+            WidgetConfig::Temperature(locus_config::TemperatureOptions::default()),
+            WidgetConfig::Cpu(locus_config::CpuOptions::default()),
+            WidgetConfig::Memory(locus_config::MemoryOptions::default()),
         ],
         ..bar()
     };
     let hot = with(|s| {
-        s.temperature = Some(vec![96.0]);
-        s.cpu = None;
+        s.temperature.insert(0, vec![96.0]);
+        s.cpu.clear();
     });
     insta::assert_binary_snapshot!(".png", rows(config, &[system(), hot], 1));
+}
+
+#[test]
+fn two_instances_of_a_kind_keep_their_own_options() {
+    let cpu = |format: &str, rgb| {
+        WidgetConfig::Cpu(locus_config::CpuOptions {
+            format: format.into(),
+            style: segment(PowerlineDirection::Left, rgb),
+            ..locus_config::CpuOptions::default()
+        })
+    };
+    let config = BarConfig {
+        left: Vec::new(),
+        center: Vec::new(),
+        right: vec![cpu("a {usage}", 0x41), cpu("b {usage}%", 0xc1)],
+        ..bar()
+    };
+    let busy = with(|s| {
+        s.cpu.insert(1, 87.5);
+    });
+    insta::assert_binary_snapshot!(".png", rows(config, &[busy], 1));
 }
 
 #[test]
 fn every_system_widget_and_hidden_ones_leave_no_gap() {
     let config = BarConfig {
         left: vec![
-            WidgetConfig::Mpris,
+            WidgetConfig::Mpris(locus_config::MprisOptions::default()),
             WidgetConfig::ipc_text("unset"),
             WidgetConfig::script(Command::new(["date"]).unwrap(), None),
         ],
-        center: vec![WidgetConfig::Clock],
+        center: vec![WidgetConfig::Clock(locus_config::ClockOptions::default())],
         right: vec![
-            WidgetConfig::Tray,
-            WidgetConfig::Network,
-            WidgetConfig::Volume,
-            WidgetConfig::Battery,
+            WidgetConfig::Tray(locus_config::TrayOptions::default()),
+            WidgetConfig::Network(locus_config::NetworkOptions::default()),
+            WidgetConfig::Volume(locus_config::VolumeOptions::default()),
+            WidgetConfig::Battery(locus_config::BatteryOptions::default()),
         ],
         ..bar()
     };

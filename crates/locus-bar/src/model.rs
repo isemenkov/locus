@@ -43,18 +43,17 @@ pub struct View<'a> {
 }
 
 static NO_SYSTEM: SystemState = SystemState {
-    clock: None,
-    date: None,
+    clock: BTreeMap::new(),
     clock_alt: BTreeSet::new(),
-    battery: None,
+    battery: BTreeMap::new(),
     volume: None,
     microphone: None,
     network: None,
-    net_speed: None,
+    net_speed: BTreeMap::new(),
     bluetooth: None,
-    temperature: None,
-    cpu: None,
-    memory: None,
+    temperature: BTreeMap::new(),
+    cpu: BTreeMap::new(),
+    memory: BTreeMap::new(),
     tray: Vec::new(),
     mpris: None,
     menu: None,
@@ -76,24 +75,26 @@ impl<'a> From<&'a OutputView> for View<'a> {
 /// Everything the system widgets show; `None` hides a widget.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct SystemState {
-    /// Now, in the clock's time zone.
-    pub clock: Option<jiff::Zoned>,
-    /// Now, in the date's time zone.
-    pub date: Option<jiff::Zoned>,
-    /// Clock and date instances showing their `alt_format`.
+    /// Now, in each clock's time zone, by clock index.
+    pub clock: BTreeMap<usize, jiff::Zoned>,
+    /// Clock instances showing their `alt_format`.
     pub clock_alt: BTreeSet<usize>,
-    pub battery: Option<BatteryState>,
+    /// By battery widget index.
+    pub battery: BTreeMap<usize, BatteryState>,
     pub volume: Option<VolumeState>,
     /// The default source.
     pub microphone: Option<VolumeState>,
     pub network: Option<NetworkState>,
-    pub net_speed: Option<NetSpeed>,
+    /// By `net_speed` widget index.
+    pub net_speed: BTreeMap<usize, NetSpeed>,
     pub bluetooth: Option<BluetoothState>,
-    /// °C of each picked sensor, in the configured order.
-    pub temperature: Option<Vec<f64>>,
-    /// Percent busy.
-    pub cpu: Option<f64>,
-    pub memory: Option<MemoryState>,
+    /// °C of each picked sensor, in the configured order, by temperature
+    /// widget index.
+    pub temperature: BTreeMap<usize, Vec<f64>>,
+    /// Percent busy, by CPU widget index.
+    pub cpu: BTreeMap<usize, f64>,
+    /// By memory widget index.
+    pub memory: BTreeMap<usize, MemoryState>,
     /// In registration order.
     pub tray: Vec<TrayItem>,
     pub mpris: Option<MprisState>,
@@ -109,19 +110,20 @@ pub struct SystemState {
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum SystemUpdate {
-    Clock(jiff::Zoned),
-    Date(jiff::Zoned),
-    /// Flips a clock or date instance between its formats.
+    /// The time of a clock instance.
+    Clock(usize, jiff::Zoned),
+    /// Flips a clock instance between its formats.
     ToggleClock(usize),
-    Battery(Option<BatteryState>),
+    /// The state of a battery instance; `None` clears it.
+    Battery(usize, Option<BatteryState>),
     Volume(Option<VolumeState>),
     Microphone(Option<VolumeState>),
     Network(Option<NetworkState>),
-    NetSpeed(Option<NetSpeed>),
+    NetSpeed(usize, Option<NetSpeed>),
     Bluetooth(Option<BluetoothState>),
-    Temperature(Option<Vec<f64>>),
-    Cpu(Option<f64>),
-    Memory(Option<MemoryState>),
+    Temperature(usize, Option<Vec<f64>>),
+    Cpu(usize, Option<f64>),
+    Memory(usize, Option<MemoryState>),
     Tray(Vec<TrayItem>),
     Mpris(Option<MprisState>),
     /// A tray menu read or re-read; `None` closes it.
@@ -151,24 +153,33 @@ impl SystemState {
             *slot = value;
             true
         }
+        fn put<T: PartialEq>(map: &mut BTreeMap<usize, T>, index: usize, value: Option<T>) -> bool {
+            match value {
+                Some(value) if map.get(&index) == Some(&value) => false,
+                Some(value) => {
+                    map.insert(index, value);
+                    true
+                }
+                None => map.remove(&index).is_some(),
+            }
+        }
         let changed = match update {
-            SystemUpdate::Clock(now) => set(&mut self.clock, Some(now)),
-            SystemUpdate::Date(now) => set(&mut self.date, Some(now)),
+            SystemUpdate::Clock(index, now) => put(&mut self.clock, index, Some(now)),
             SystemUpdate::ToggleClock(index) => {
                 if !self.clock_alt.remove(&index) {
                     self.clock_alt.insert(index);
                 }
                 true
             }
-            SystemUpdate::Battery(battery) => set(&mut self.battery, battery),
+            SystemUpdate::Battery(index, battery) => put(&mut self.battery, index, battery),
             SystemUpdate::Volume(volume) => set(&mut self.volume, volume),
             SystemUpdate::Microphone(volume) => set(&mut self.microphone, volume),
             SystemUpdate::Network(network) => set(&mut self.network, network),
-            SystemUpdate::NetSpeed(speed) => set(&mut self.net_speed, speed),
+            SystemUpdate::NetSpeed(index, speed) => put(&mut self.net_speed, index, speed),
             SystemUpdate::Bluetooth(bluetooth) => set(&mut self.bluetooth, bluetooth),
-            SystemUpdate::Temperature(temps) => set(&mut self.temperature, temps),
-            SystemUpdate::Cpu(usage) => set(&mut self.cpu, usage),
-            SystemUpdate::Memory(memory) => set(&mut self.memory, memory),
+            SystemUpdate::Temperature(index, temps) => put(&mut self.temperature, index, temps),
+            SystemUpdate::Cpu(index, usage) => put(&mut self.cpu, index, usage),
+            SystemUpdate::Memory(index, memory) => put(&mut self.memory, index, memory),
             SystemUpdate::Tray(items) => set(&mut self.tray, items),
             SystemUpdate::Mpris(mpris) => set(&mut self.mpris, mpris),
             SystemUpdate::Menu(menu) => set(&mut self.menu, menu),

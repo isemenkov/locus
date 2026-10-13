@@ -1,4 +1,4 @@
-use locus_config::{BarHandoff, WidgetStyle};
+use locus_config::{BarHandoff, TitleOptions, WidgetStyle};
 use tiny_skia::Pixmap;
 
 use super::{Cx, Widget};
@@ -8,33 +8,32 @@ use crate::model::{OutputView, View};
 
 /// The title of the window this output shows focused; cut with `…` to
 /// `max_chars`, then to whatever room the bar leaves.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct Title;
+#[derive(Clone, Debug, PartialEq)]
+pub struct Title {
+    pub options: TitleOptions,
+}
 
 impl Title {
-    fn text(view: &OutputView, cx: &Cx<'_>) -> Option<String> {
+    fn text(&self, view: &OutputView) -> Option<String> {
         let title = view.title.as_deref().filter(|t| !t.is_empty())?;
-        Some(crate::engine::format::clip(
-            title,
-            cx.handoff.bar.widgets.title.max_chars,
-        ))
+        Some(crate::engine::format::clip(title, self.options.max_chars))
     }
 }
 
 impl Widget for Title {
     fn measure(&self, view: View<'_>, cx: &mut Cx<'_>) -> f32 {
-        let Some(text) = Self::text(view.output, cx) else {
+        let Some(text) = self.text(view.output) else {
             return 0.0;
         };
-        let look = cx.resolve(&cx.handoff.bar.widgets.title.style);
+        let look = cx.resolve(&self.options.style);
         cx.measure(&look, &text) + 2.0 * cx.padding()
     }
 
     fn paint(&self, view: View<'_>, cx: &mut Cx<'_>, span: Span, pixmap: &mut Pixmap) {
-        let Some(text) = Self::text(view.output, cx) else {
+        let Some(text) = self.text(view.output) else {
             return;
         };
-        let look = cx.resolve(&cx.handoff.bar.widgets.title.style);
+        let look = cx.resolve(&self.options.style);
         let padding = cx.padding();
         let room = (span.width - 2.0 * padding).max(0.0);
         let limit = (cx.measure(&look, &text) > room).then_some(room);
@@ -60,7 +59,7 @@ impl Widget for Title {
         true
     }
 
-    fn style<'a>(&'a self, handoff: &'a BarHandoff) -> Option<&'a WidgetStyle> {
-        Some(&handoff.bar.widgets.title.style)
+    fn style<'a>(&'a self, _: &'a BarHandoff) -> Option<&'a WidgetStyle> {
+        Some(&self.options.style)
     }
 }

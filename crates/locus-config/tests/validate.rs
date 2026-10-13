@@ -5,13 +5,13 @@ use std::time::Duration;
 
 use locus_config::rules::{Matcher, Rule, RuleEffects, RuleExample, RuleName};
 use locus_config::{
-    Binding, ClickCommands, Config, ConfigErrors, Decoration, Key, ModeConfig, Modifiers, Output,
-    RuleBuilder, Scratchpad, ScratchpadDef, Wallpaper, WallpaperImage, WidgetConfig, WorkspaceDef,
-    cmd,
+    BatteryOptions, Binding, BluetoothOptions, ClickCommands, ClockOptions, Config, ConfigErrors,
+    CpuOptions, Decoration, Key, LayoutOptions, MemoryOptions, ModeConfig, Modifiers, MprisOptions,
+    NetSpeedOptions, NetworkOptions, Output, RuleBuilder, Scratchpad, ScratchpadDef,
+    TemperatureOptions, TitleOptions, TrayOptions, VolumeOptions, Wallpaper, WallpaperImage,
+    WidgetConfig, WidgetStyle, WorkspaceDef, cmd,
 };
 use locus_core::{Action, ScratchpadName, WindowProps, WorkspaceNumber, WorkspaceRef};
-
-type Clear = fn(&mut Config);
 
 fn errors(config: Config) -> ConfigErrors {
     config.validate().unwrap_err()
@@ -215,7 +215,7 @@ fn empty_command() {
     config.bar.right.pop();
     config.bar.right.push(WidgetConfig::IpcText {
         name: "mode".into(),
-        style: locus_config::WidgetStyle::default(),
+        style: WidgetStyle::default(),
         commands: ClickCommands {
             right: Some(cmd([""])),
             ..ClickCommands::default()
@@ -227,11 +227,17 @@ fn empty_command() {
         "bar widget right[3] `right` command",
     );
     config.bar.right.pop();
-    config.bar.widgets.volume.commands.scroll_up = Some(cmd([""]));
+    config.bar.right.push(WidgetConfig::Volume(VolumeOptions {
+        commands: ClickCommands {
+            scroll_up: Some(cmd([""])),
+            ..ClickCommands::default()
+        },
+        ..VolumeOptions::default()
+    }));
     assert_only(
         config,
         "empty_command",
-        "bar.widgets.volume `scroll_up` command",
+        "bar widget right[3] `scroll_up` command",
     );
 }
 
@@ -447,20 +453,16 @@ fn bar_style_checks() {
     config.bar.style.padding = f32::NAN;
     assert_only(config, "bar_style", "`bar.style.padding` must be finite");
 
-    let mut config = Config::default();
-    config.bar.widgets.layout.style.decoration = Some(Decoration::Pill { radius: -2.0 });
+    let config = bar_with(WidgetConfig::Layout(LayoutOptions {
+        style: WidgetStyle {
+            decoration: Some(Decoration::Pill { radius: -2.0 }),
+            ..WidgetStyle::default()
+        },
+    }));
     assert_only(
         config,
         "bar_style",
-        "`bar.widgets.layout.style.decoration.radius` must be finite and >= 0, got -2",
-    );
-
-    let mut config = Config::default();
-    config.bar.widgets.title.max_chars = 0;
-    assert_only(
-        config,
-        "bar_style",
-        "`bar.widgets.title.max_chars` must be at least 1",
+        "`bar.right[0].style.decoration.radius` must be finite and >= 0, got -2",
     );
 
     let mut config = Config::default();
@@ -469,106 +471,173 @@ fn bar_style_checks() {
     assert_eq!(errors(config).codes(), ["bar_style", "bar_style"]);
 }
 
+/// A bar with `widget` alone, at `right[0]`.
+fn bar_with(widget: WidgetConfig) -> Config {
+    let mut config = Config::default();
+    config.bar.left.clear();
+    config.bar.center.clear();
+    config.bar.right = vec![widget];
+    config
+}
+
 #[test]
 fn bar_widget_format_checks() {
-    let mut config = Config::default();
-    config.bar.widgets.battery.format = "{icon} {percent}% {watts}".into();
+    let config = bar_with(WidgetConfig::Battery(BatteryOptions {
+        format: "{icon} {percent}% {watts}".into(),
+        ..BatteryOptions::default()
+    }));
     assert_only(
         config,
         "bar_widget",
-        "bar widget battery: `format` is \"{icon} {percent}% {watts}\"; expected unknown placeholder {watts}; placeholders are {icon} {percent} {time} {status}",
+        "bar widget right[0] (battery): `format` is \"{icon} {percent}% {watts}\"; expected unknown placeholder {watts}; placeholders are {icon} {percent} {time} {status}",
     );
 
-    let mut config = Config::default();
-    config.bar.widgets.volume.format_muted = "{icon".into();
+    let config = bar_with(WidgetConfig::Volume(VolumeOptions {
+        format_muted: "{icon".into(),
+        ..VolumeOptions::default()
+    }));
     assert_only(
         config,
         "bar_widget",
         "`format_muted` is \"{icon\"; expected unbalanced brace at byte 0",
     );
 
-    let mut config = Config::default();
-    config.bar.widgets.network.format_wifi = "{{ssid}} }".into();
+    let config = bar_with(WidgetConfig::Network(NetworkOptions {
+        format_wifi: "{{ssid}} }".into(),
+        ..NetworkOptions::default()
+    }));
     assert_only(config, "bar_widget", "unbalanced brace at byte 9");
 
-    let mut config = Config::default();
-    config.bar.widgets.mpris.format = "{Title}".into();
+    let config = bar_with(WidgetConfig::Mpris(MprisOptions {
+        format: "{Title}".into(),
+        ..MprisOptions::default()
+    }));
     assert_only(config, "bar_widget", "malformed placeholder");
 
-    let mut config = Config::default();
-    config.bar.widgets.network.format_other = "{{name}} {name}".into();
-    config.bar.widgets.mpris.format = "{status} {player}: {artist} - {title}".into();
+    let mut config = bar_with(WidgetConfig::Network(NetworkOptions {
+        format_other: "{{name}} {name}".into(),
+        ..NetworkOptions::default()
+    }));
+    config.bar.left.push(WidgetConfig::Mpris(MprisOptions {
+        format: "{status} {player}: {artist} - {title}".into(),
+        ..MprisOptions::default()
+    }));
     config.validate().unwrap();
+}
+
+#[test]
+fn bar_widget_errors_name_the_instance() {
+    let mut config = bar_with(WidgetConfig::Cpu(CpuOptions::default()));
+    config.bar.right.push(WidgetConfig::Cpu(CpuOptions {
+        format: "{load}".into(),
+        ..CpuOptions::default()
+    }));
+    assert_only(config, "bar_widget", "bar widget right[1] (cpu): `format`");
+
+    for widget in [
+        WidgetConfig::Tray(TrayOptions::default()),
+        WidgetConfig::Mpris(MprisOptions::default()),
+    ] {
+        let mut config = bar_with(widget.clone());
+        config.bar.left.push(widget.clone());
+        let kind = widget.kind();
+        assert_only(
+            config,
+            "bar_widget",
+            &format!(
+                "bar widget right[0] ({kind}): `{kind}` is listed twice; expected at most one {kind} widget per bar"
+            ),
+        );
+    }
+}
+
+fn clock(edit: impl FnOnce(&mut ClockOptions)) -> Config {
+    let mut options = ClockOptions::default();
+    edit(&mut options);
+    bar_with(WidgetConfig::Clock(options))
 }
 
 #[test]
 fn bar_widget_clock_checks() {
-    let mut config = Config::default();
-    config.bar.widgets.clock.format = "%H:%M %K".into();
-    assert_only(config, "bar_widget", "bar widget clock: `format`");
+    let config = clock(|c| c.format = "%H:%M %K".into());
+    assert_only(
+        config,
+        "bar_widget",
+        "bar widget right[0] (clock): `format`",
+    );
 
-    let mut config = Config::default();
-    config.bar.widgets.clock.alt_format = Some("%".into());
+    let config = clock(|c| c.alt_format = Some("%".into()));
     assert_only(config, "bar_widget", "`alt_format`");
 
-    let mut config = Config::default();
-    config.bar.widgets.clock.timezone = Some("+99:00".into());
+    let config = clock(|c| c.timezone = Some("+99:00".into()));
     assert_only(config, "bar_widget", "`timezone`");
 
-    let mut config = Config::default();
-    config.bar.widgets.clock.timezone = Some(String::new());
+    let config = clock(|c| c.timezone = Some(String::new()));
     assert_only(config, "bar_widget", "`timezone`");
 
-    let mut config = Config::default();
-    config.bar.widgets.clock.format = "%Y-%m-%d %T %Z".into();
-    config.bar.widgets.clock.alt_format = Some("%s".into());
-    config.bar.widgets.clock.timezone = Some("+05:30".into());
-    config.clone().validate().unwrap();
-    config.bar.widgets.clock.timezone = Some("Europe/Kyiv".into());
-    config.validate().unwrap();
+    clock(|c| {
+        c.format = "%Y-%m-%d %T %Z".into();
+        c.alt_format = Some("%s".into());
+        c.timezone = Some("+05:30".into());
+    })
+    .validate()
+    .unwrap();
+    clock(|c| c.timezone = Some("Europe/Kyiv".into()))
+        .validate()
+        .unwrap();
+    bar_with(WidgetConfig::Clock(ClockOptions::date()))
+        .validate()
+        .unwrap();
 }
 
 #[test]
 fn bar_widget_number_checks() {
-    let mut config = Config::default();
-    config.bar.widgets.battery.warning = 5;
+    let config = bar_with(WidgetConfig::Battery(BatteryOptions {
+        warning: 5,
+        ..BatteryOptions::default()
+    }));
     assert_only(
         config,
         "bar_widget",
-        "bar widget battery: `warning` is 5; expected at least `critical` (10)",
+        "bar widget right[0] (battery): `warning` is 5; expected at least `critical` (10)",
     );
 
-    let mut config = Config::default();
-    config.bar.widgets.volume.step = 0;
+    let config = bar_with(WidgetConfig::Volume(VolumeOptions {
+        step: 0,
+        ..VolumeOptions::default()
+    }));
     assert_only(config, "bar_widget", "`step` is 0; expected at least 1");
 
-    let mut config = Config::default();
-    config.bar.widgets.volume.step = 10;
-    config.bar.widgets.volume.max = 5;
+    let config = bar_with(WidgetConfig::Volume(VolumeOptions {
+        step: 10,
+        max: 5,
+        ..VolumeOptions::default()
+    }));
     assert_only(
         config,
         "bar_widget",
         "`max` is 5; expected at least `step` (10)",
     );
 
-    let mut config = Config::default();
-    config.bar.widgets.mpris.max_chars = 0;
-    assert_only(config, "bar_widget", "bar widget mpris: `max_chars` is 0");
+    let config = bar_with(WidgetConfig::Mpris(MprisOptions {
+        max_chars: 0,
+        ..MprisOptions::default()
+    }));
+    assert_only(
+        config,
+        "bar_widget",
+        "bar widget right[0] (mpris): `max_chars` is 0",
+    );
 
-    let clears: [(&str, Clear); 3] = [
-        ("battery", |c| c.bar.widgets.battery.icons.clear()),
-        ("volume", |c| c.bar.widgets.volume.icons.clear()),
-        ("network", |c| c.bar.widgets.network.icons.clear()),
-    ];
-    for (kind, clear) in clears {
-        let mut config = Config::default();
-        clear(&mut config);
-        assert_only(
-            config,
-            "bar_widget",
-            &format!("bar widget {kind}: `icons` is []; expected at least one icon"),
-        );
-    }
+    let config = bar_with(WidgetConfig::Title(TitleOptions {
+        max_chars: 0,
+        ..TitleOptions::default()
+    }));
+    assert_only(
+        config,
+        "bar_widget",
+        "bar widget right[0] (title): `max_chars` is 0; expected at least 1",
+    );
 
     let mut config = Config::default();
     config
@@ -584,80 +653,148 @@ fn bar_widget_number_checks() {
 
 #[test]
 fn bar_widget_native_checks() {
-    let mut config = Config::default();
-    config.bar.widgets.cpu.format = "{icon} {load}".into();
+    let config = bar_with(WidgetConfig::Cpu(CpuOptions {
+        format: "{icon} {load}".into(),
+        ..CpuOptions::default()
+    }));
     assert_only(
         config,
         "bar_widget",
-        "bar widget cpu: `format` is \"{icon} {load}\"; expected unknown placeholder {load}; placeholders are {icon} {usage}",
+        "bar widget right[0] (cpu): `format` is \"{icon} {load}\"; expected unknown placeholder {load}; placeholders are {icon} {usage}",
     );
 
-    let mut config = Config::default();
-    config.bar.widgets.memory.format = "{used} {swap} {used_gib}/{total_gib} {icon}".into();
-    config.bar.widgets.net_speed.format = "{down} {up}".into();
-    config.bar.widgets.bluetooth.format = "{icon} {count}: {devices}".into();
-    config.bar.widgets.temperature.format = "{icon} {temp} ({temps})".into();
-    config.bar.widgets.date.format = "%d.%m.%Y".into();
+    let mut config = bar_with(WidgetConfig::Memory(MemoryOptions {
+        format: "{used} {swap} {used_gib}/{total_gib} {icon}".into(),
+        ..MemoryOptions::default()
+    }));
+    config.bar.right.extend([
+        WidgetConfig::NetSpeed(NetSpeedOptions {
+            format: "{down} {up}".into(),
+            ..NetSpeedOptions::default()
+        }),
+        WidgetConfig::Bluetooth(BluetoothOptions {
+            format: "{icon} {count}: {devices}".into(),
+            ..BluetoothOptions::default()
+        }),
+        WidgetConfig::Temperature(TemperatureOptions {
+            format: "{icon} {temp} ({temps})".into(),
+            ..TemperatureOptions::default()
+        }),
+        WidgetConfig::Clock(ClockOptions {
+            format: "%d.%m.%Y".into(),
+            ..ClockOptions::default()
+        }),
+    ]);
     config.validate().unwrap();
 
-    let mut config = Config::default();
-    config.bar.widgets.bluetooth.format_off = "{name}".into();
-    assert_only(config, "bar_widget", "bar widget bluetooth: `format_off`");
-
-    let mut config = Config::default();
-    config.bar.widgets.date.format = "%K".into();
-    assert_only(config, "bar_widget", "bar widget date: `format`");
-
-    let mut config = Config::default();
-    config.bar.widgets.microphone.step = 0;
+    let config = bar_with(WidgetConfig::Bluetooth(BluetoothOptions {
+        format_off: "{name}".into(),
+        ..BluetoothOptions::default()
+    }));
     assert_only(
         config,
         "bar_widget",
-        "bar widget microphone: `step` is 0; expected at least 1",
+        "bar widget right[0] (bluetooth): `format_off`",
     );
 
-    let mut config = Config::default();
-    config.bar.widgets.temperature.warning = 100;
+    let config = bar_with(WidgetConfig::Microphone(VolumeOptions {
+        step: 0,
+        ..VolumeOptions::microphone()
+    }));
     assert_only(
         config,
         "bar_widget",
-        "bar widget temperature: `warning` is 100; expected at most `critical` (95)",
+        "bar widget right[0] (microphone): `step` is 0; expected at least 1",
     );
 
-    let mut config = Config::default();
-    config.bar.widgets.net_speed.interface = Some("../lo".into());
-    assert_only(config, "bar_widget", "bar widget net_speed: `interface`");
+    let config = bar_with(WidgetConfig::Temperature(TemperatureOptions {
+        warning: 100,
+        ..TemperatureOptions::default()
+    }));
+    assert_only(
+        config,
+        "bar_widget",
+        "bar widget right[0] (temperature): `warning` is 100; expected at most `critical` (95)",
+    );
 
-    let intervals: [(&str, Clear); 4] = [
-        ("net_speed", |c| c.bar.widgets.net_speed.interval_ms = 0),
-        ("temperature", |c| c.bar.widgets.temperature.interval_ms = 0),
-        ("cpu", |c| c.bar.widgets.cpu.interval_ms = 0),
-        ("memory", |c| c.bar.widgets.memory.interval_ms = 0),
-    ];
-    for (kind, clear) in intervals {
-        let mut config = Config::default();
-        clear(&mut config);
+    let config = bar_with(WidgetConfig::NetSpeed(NetSpeedOptions {
+        interface: Some("../lo".into()),
+        ..NetSpeedOptions::default()
+    }));
+    assert_only(
+        config,
+        "bar_widget",
+        "bar widget right[0] (net_speed): `interface`",
+    );
+}
+
+#[test]
+fn bar_widget_native_minimums() {
+    for widget in [
+        WidgetConfig::NetSpeed(NetSpeedOptions {
+            interval_ms: 0,
+            ..NetSpeedOptions::default()
+        }),
+        WidgetConfig::Temperature(TemperatureOptions {
+            interval_ms: 0,
+            ..TemperatureOptions::default()
+        }),
+        WidgetConfig::Cpu(CpuOptions {
+            interval_ms: 0,
+            ..CpuOptions::default()
+        }),
+        WidgetConfig::Memory(MemoryOptions {
+            interval_ms: 0,
+            ..MemoryOptions::default()
+        }),
+    ] {
+        let kind = widget.kind();
         assert_only(
-            config,
+            bar_with(widget),
             "bar_widget",
-            &format!("bar widget {kind}: `interval_ms` is 0; expected at least 1"),
+            &format!("bar widget right[0] ({kind}): `interval_ms` is 0; expected at least 1"),
         );
     }
 
-    let clears: [(&str, Clear); 5] = [
-        ("microphone", |c| c.bar.widgets.microphone.icons.clear()),
-        ("bluetooth", |c| c.bar.widgets.bluetooth.icons.clear()),
-        ("temperature", |c| c.bar.widgets.temperature.icons.clear()),
-        ("cpu", |c| c.bar.widgets.cpu.icons.clear()),
-        ("memory", |c| c.bar.widgets.memory.icons.clear()),
-    ];
-    for (kind, clear) in clears {
-        let mut config = Config::default();
-        clear(&mut config);
+    for widget in [
+        WidgetConfig::Battery(BatteryOptions {
+            icons: vec![],
+            ..BatteryOptions::default()
+        }),
+        WidgetConfig::Volume(VolumeOptions {
+            icons: vec![],
+            ..VolumeOptions::default()
+        }),
+        WidgetConfig::Network(NetworkOptions {
+            icons: vec![],
+            ..NetworkOptions::default()
+        }),
+        WidgetConfig::Microphone(VolumeOptions {
+            icons: vec![],
+            ..VolumeOptions::microphone()
+        }),
+        WidgetConfig::Bluetooth(BluetoothOptions {
+            icons: vec![],
+            ..BluetoothOptions::default()
+        }),
+        WidgetConfig::Temperature(TemperatureOptions {
+            icons: vec![],
+            ..TemperatureOptions::default()
+        }),
+        WidgetConfig::Cpu(CpuOptions {
+            icons: vec![],
+            ..CpuOptions::default()
+        }),
+        WidgetConfig::Memory(MemoryOptions {
+            icons: vec![],
+            ..MemoryOptions::default()
+        }),
+    ] {
+        let kind = widget.kind();
         assert_only(
-            config,
+            bar_with(widget),
             "bar_widget",
-            &format!("bar widget {kind}: `icons` is []; expected at least one icon"),
+            &format!("bar widget right[0] ({kind}): `icons` is []; expected at least one icon"),
         );
     }
 }
@@ -697,19 +834,24 @@ fn bar_widget_ipc_text_names() {
 
 #[test]
 fn bar_widget_style_radii_are_checked() {
-    let mut config = Config::default();
-    config.bar.widgets.tray.style.decoration = Some(Decoration::Box { radius: -1.0 });
+    let config = bar_with(WidgetConfig::Tray(TrayOptions {
+        style: WidgetStyle {
+            decoration: Some(Decoration::Box { radius: -1.0 }),
+            ..WidgetStyle::default()
+        },
+        ..TrayOptions::default()
+    }));
     assert_only(
         config,
         "bar_style",
-        "`bar.widgets.tray.style.decoration.radius`",
+        "`bar.right[0].style.decoration.radius`",
     );
     let mut config = Config::default();
     config.bar.center.push(WidgetConfig::IpcText {
         name: "m".into(),
-        style: locus_config::WidgetStyle {
+        style: WidgetStyle {
             decoration: Some(Decoration::Pill { radius: f32::NAN }),
-            ..locus_config::WidgetStyle::default()
+            ..WidgetStyle::default()
         },
         commands: ClickCommands::default(),
     });

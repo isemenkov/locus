@@ -40,7 +40,7 @@ pub use bar::{
     BarConfig, BarHandoff, BarPosition, BarStyle, BatteryOptions, BluetoothOptions, ClickCommands,
     ClockOptions, CpuOptions, Decoration, LayoutOptions, MemoryOptions, MprisOptions,
     NetSpeedOptions, NetworkOptions, PowerlineDirection, TemperatureOptions, TitleOptions,
-    TrayOptions, VolumeOptions, WidgetConfig, WidgetOptions, WidgetStyle, WorkspacesOptions,
+    TrayOptions, VolumeOptions, WidgetConfig, WidgetStyle, WorkspacesOptions,
 };
 pub use builder::{ConfigBuilder, Example, RuleBuilder, Scratchpad, Width, cmd};
 pub use config::{Config, KeyboardConfig, WorkspaceDef, XwaylandConfig};

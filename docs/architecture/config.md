@@ -96,7 +96,9 @@ fn config_is_valid() {
   autostart commands; scratchpads (unique, non-empty command, claimed by
   some rule's `scratchpad` effect); rules (`RuleSet::compile`, then
   workspace range and pads defined); appearance (finite, ≥ 0); bar
-  (height ≥ 1, fonts when enabled, script commands); outputs (`output`:
+  (height ≥ 1, fonts when enabled, script commands; each listed
+  widget's options, errors naming it as `right[3] (cpu)`; at most one
+  `tray` and one `mpris`); outputs (`output`:
   duplicate names, scale non-finite, outside `0.25..=8` or not a
   multiple of 1/120 with the nearest one suggested, zero mode size or
   refresh, two outputs at one position); input (`input`: `accel_speed`

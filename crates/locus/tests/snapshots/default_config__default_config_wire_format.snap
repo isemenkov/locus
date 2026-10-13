@@ -503,16 +503,123 @@ expression: config
       "monospace"
     ],
     "left": [
-      "workspaces",
-      "title"
+      {
+        "workspaces": {
+          "minimap": true,
+          "scratchpads": true,
+          "show_empty": true,
+          "style": {
+            "font": null,
+            "foreground": null,
+            "background": null,
+            "decoration": null
+          }
+        }
+      },
+      {
+        "title": {
+          "max_chars": 80,
+          "style": {
+            "font": null,
+            "foreground": null,
+            "background": null,
+            "decoration": null
+          }
+        }
+      }
     ],
     "center": [
-      "clock"
+      {
+        "clock": {
+          "format": "%a %d %b  %H:%M",
+          "alt_format": null,
+          "timezone": null,
+          "commands": {
+            "left": null,
+            "middle": null,
+            "right": null,
+            "scroll_up": null,
+            "scroll_down": null
+          },
+          "style": {
+            "font": null,
+            "foreground": null,
+            "background": null,
+            "decoration": null
+          }
+        }
+      }
     ],
     "right": [
-      "tray",
-      "volume",
-      "battery"
+      {
+        "tray": {
+          "icon_theme": "hicolor",
+          "show_passive": false,
+          "commands": {
+            "left": null,
+            "middle": null,
+            "right": null,
+            "scroll_up": null,
+            "scroll_down": null
+          },
+          "style": {
+            "font": null,
+            "foreground": null,
+            "background": null,
+            "decoration": null
+          }
+        }
+      },
+      {
+        "volume": {
+          "format": "{icon} {percent}%",
+          "format_muted": "MUTE",
+          "icons": [
+            "VOL"
+          ],
+          "step": 5,
+          "max": 100,
+          "commands": {
+            "left": null,
+            "middle": null,
+            "right": null,
+            "scroll_up": null,
+            "scroll_down": null
+          },
+          "style": {
+            "font": null,
+            "foreground": null,
+            "background": null,
+            "decoration": null
+          }
+        }
+      },
+      {
+        "battery": {
+          "device": null,
+          "format": "{icon} {percent}%",
+          "format_charging": "{icon} {percent}% +",
+          "format_full": "{icon} full",
+          "icons": [
+            "BAT"
+          ],
+          "warning": 20,
+          "critical": 10,
+          "commands": {
+            "left": null,
+            "middle": null,
+            "right": null,
+            "scroll_up": null,
+            "scroll_down": null
+          },
+          "style": {
+            "font": null,
+            "foreground": null,
+            "background": null,
+            "decoration": null
+          }
+        }
+      }
     ],
     "style": {
       "background": "#1a1b26",
@@ -524,301 +631,6 @@ expression: config
       "spacing": 4.0,
       "margin": 4.0,
       "decoration": "none"
-    },
-    "widgets": {
-      "workspaces": {
-        "minimap": true,
-        "scratchpads": true,
-        "show_empty": true,
-        "style": {
-          "font": null,
-          "foreground": null,
-          "background": null,
-          "decoration": null
-        }
-      },
-      "layout": {
-        "style": {
-          "font": null,
-          "foreground": null,
-          "background": null,
-          "decoration": null
-        }
-      },
-      "title": {
-        "max_chars": 80,
-        "style": {
-          "font": null,
-          "foreground": null,
-          "background": null,
-          "decoration": null
-        }
-      },
-      "clock": {
-        "format": "%a %d %b  %H:%M",
-        "alt_format": null,
-        "timezone": null,
-        "commands": {
-          "left": null,
-          "middle": null,
-          "right": null,
-          "scroll_up": null,
-          "scroll_down": null
-        },
-        "style": {
-          "font": null,
-          "foreground": null,
-          "background": null,
-          "decoration": null
-        }
-      },
-      "date": {
-        "format": "%a, %d %b %y",
-        "alt_format": null,
-        "timezone": null,
-        "commands": {
-          "left": null,
-          "middle": null,
-          "right": null,
-          "scroll_up": null,
-          "scroll_down": null
-        },
-        "style": {
-          "font": null,
-          "foreground": null,
-          "background": null,
-          "decoration": null
-        }
-      },
-      "battery": {
-        "device": null,
-        "format": "{icon} {percent}%",
-        "format_charging": "{icon} {percent}% +",
-        "format_full": "{icon} full",
-        "icons": [
-          "BAT"
-        ],
-        "warning": 20,
-        "critical": 10,
-        "commands": {
-          "left": null,
-          "middle": null,
-          "right": null,
-          "scroll_up": null,
-          "scroll_down": null
-        },
-        "style": {
-          "font": null,
-          "foreground": null,
-          "background": null,
-          "decoration": null
-        }
-      },
-      "volume": {
-        "format": "{icon} {percent}%",
-        "format_muted": "MUTE",
-        "icons": [
-          "VOL"
-        ],
-        "step": 5,
-        "max": 100,
-        "commands": {
-          "left": null,
-          "middle": null,
-          "right": null,
-          "scroll_up": null,
-          "scroll_down": null
-        },
-        "style": {
-          "font": null,
-          "foreground": null,
-          "background": null,
-          "decoration": null
-        }
-      },
-      "microphone": {
-        "format": "{icon} {percent}%",
-        "format_muted": "MIC OFF",
-        "icons": [
-          "MIC"
-        ],
-        "step": 5,
-        "max": 100,
-        "commands": {
-          "left": null,
-          "middle": null,
-          "right": null,
-          "scroll_up": null,
-          "scroll_down": null
-        },
-        "style": {
-          "font": null,
-          "foreground": null,
-          "background": null,
-          "decoration": null
-        }
-      },
-      "network": {
-        "format_wifi": "{icon} {ssid}",
-        "format_ethernet": "ETH",
-        "format_other": "{name}",
-        "format_disconnected": "OFF",
-        "icons": [
-          "WIFI"
-        ],
-        "commands": {
-          "left": null,
-          "middle": null,
-          "right": null,
-          "scroll_up": null,
-          "scroll_down": null
-        },
-        "style": {
-          "font": null,
-          "foreground": null,
-          "background": null,
-          "decoration": null
-        }
-      },
-      "net_speed": {
-        "interface": null,
-        "format": "{down} ↓↑ {up}",
-        "interval_ms": 1000,
-        "commands": {
-          "left": null,
-          "middle": null,
-          "right": null,
-          "scroll_up": null,
-          "scroll_down": null
-        },
-        "style": {
-          "font": null,
-          "foreground": null,
-          "background": null,
-          "decoration": null
-        }
-      },
-      "bluetooth": {
-        "format": "{icon} {devices}",
-        "format_none": "{icon}",
-        "format_off": "BT OFF",
-        "separator": ", ",
-        "icons": [
-          "BT"
-        ],
-        "commands": {
-          "left": null,
-          "middle": null,
-          "right": null,
-          "scroll_up": null,
-          "scroll_down": null
-        },
-        "style": {
-          "font": null,
-          "foreground": null,
-          "background": null,
-          "decoration": null
-        }
-      },
-      "temperature": {
-        "sensors": [],
-        "format": "{icon} {temp}",
-        "separator": " / ",
-        "icons": [
-          "TEMP"
-        ],
-        "warning": 80,
-        "critical": 95,
-        "interval_ms": 2000,
-        "commands": {
-          "left": null,
-          "middle": null,
-          "right": null,
-          "scroll_up": null,
-          "scroll_down": null
-        },
-        "style": {
-          "font": null,
-          "foreground": null,
-          "background": null,
-          "decoration": null
-        }
-      },
-      "cpu": {
-        "format": "{icon} {usage}%",
-        "icons": [
-          "CPU"
-        ],
-        "interval_ms": 2000,
-        "commands": {
-          "left": null,
-          "middle": null,
-          "right": null,
-          "scroll_up": null,
-          "scroll_down": null
-        },
-        "style": {
-          "font": null,
-          "foreground": null,
-          "background": null,
-          "decoration": null
-        }
-      },
-      "memory": {
-        "format": "{icon} {used}%",
-        "icons": [
-          "MEM"
-        ],
-        "interval_ms": 2000,
-        "commands": {
-          "left": null,
-          "middle": null,
-          "right": null,
-          "scroll_up": null,
-          "scroll_down": null
-        },
-        "style": {
-          "font": null,
-          "foreground": null,
-          "background": null,
-          "decoration": null
-        }
-      },
-      "tray": {
-        "icon_theme": "hicolor",
-        "show_passive": false,
-        "commands": {
-          "left": null,
-          "middle": null,
-          "right": null,
-          "scroll_up": null,
-          "scroll_down": null
-        },
-        "style": {
-          "font": null,
-          "foreground": null,
-          "background": null,
-          "decoration": null
-        }
-      },
-      "mpris": {
-        "format": "{status} {artist} - {title}",
-        "max_chars": 60,
-        "ignore": [],
-        "commands": {
-          "left": null,
-          "middle": null,
-          "right": null,
-          "scroll_up": null,
-          "scroll_down": null
-        },
-        "style": {
-          "font": null,
-          "foreground": null,
-          "background": null,
-          "decoration": null
-        }
-      }
     }
   },
   "outputs": [],

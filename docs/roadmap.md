@@ -179,6 +179,7 @@ is added with status `planned` and updated when the change lands.
 | 007 | Native bar widgets replacing the template's scripts: `net_speed`, `bluetooth`, `microphone`, `temperature`, `cpu`, `memory`, `date` | [007-native-bar-widgets](plans/changes/007-native-bar-widgets.md) | done; manual checks pending |
 | 008 | Powerline decorations shape both ends from their neighbours: same-way segments nest (`>===>`), screen-edge ends are flat | [008-powerline-joints](plans/changes/008-powerline-joints.md) | done |
 | 009 | Pending scratchpads close on the event that drops their last pending claimant once the timeout has passed, not on the next tick | [009-pad-expiry-on-every-event](plans/changes/009-pad-expiry-on-every-event.md) | done |
+| 010 | Widget options move into the bar's widget lists, one set per instance; `bar.widgets` and `date` removed | [010-per-instance-widget-options](plans/changes/010-per-instance-widget-options.md) | done; manual check pending |
 
 ## Dependency notes
 Steps 1-7 are pure crates: build and test without GPU, seat or Wayland

@@ -7,6 +7,41 @@ pins one release through its `tag`; `locus-bar` and `locus-wallpaper` must
 come from the same one. Every change has its own version; versions marked
 `(untagged)` have no tag and are reached only through a branch or commit.
 
+## [0.2.0] - 2026-10-13
+
+IPC protocol version 1; event log format version 1.
+
+### Changed
+
+- **Breaking:** bar widget options moved into the widget lists. Each
+  entry of `left`, `center` and `right` carries its own options, so a
+  kind can be listed more than once with different formats, styles,
+  sensors, interfaces or time zones:
+
+  ```rust
+  right: vec![
+      WidgetConfig::Cpu(CpuOptions {
+          format: "CPU {usage}%".into(),
+          ..Default::default()
+      }),
+      WidgetConfig::Clock(ClockOptions::date()),
+      WidgetConfig::Clock(ClockOptions::default()),
+  ],
+  ```
+
+  In JSON a bare kind (`"clock"`) still means that widget with default
+  options. Validation errors name the entry (`right[3] (cpu)`). A bar
+  lists at most one `tray` and one `mpris`.
+- **Breaking:** the bar hand-off carries options per widget; `locus-bar`
+  must come from the same release as the compositor.
+
+### Removed
+
+- **Breaking:** `BarConfig::widgets` and `WidgetOptions`; set options on
+  the listed widgets instead.
+- **Breaking:** the `date` widget; list a second `clock`, for example
+  `WidgetConfig::Clock(ClockOptions::date())`.
+
 ## [0.1.6] - 2026-10-13 (untagged)
 
 ### Fixed
@@ -191,5 +226,6 @@ version 1.
   from GDM or SDDM.
 - `locusctl debug frames` reports no damage share on the udev backend.
 
+[0.2.0]: https://github.com/isemenkov/locus/releases/tag/v0.2.0
 [0.1.4]: https://github.com/isemenkov/locus/releases/tag/v0.1.4
 [0.1.0]: https://github.com/isemenkov/locus/releases/tag/v0.1.0

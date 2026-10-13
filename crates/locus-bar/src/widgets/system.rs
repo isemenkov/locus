@@ -2,7 +2,10 @@
 //! network, network speed, Bluetooth, temperature, CPU, memory, MPRIS,
 //! scripts and IPC text.
 
-use locus_config::{BarHandoff, ClickCommands, Color, VolumeOptions, WidgetStyle};
+use locus_config::{
+    BarHandoff, BatteryOptions, BluetoothOptions, ClickCommands, Color, CpuOptions, MemoryOptions,
+    MprisOptions, NetSpeedOptions, NetworkOptions, TemperatureOptions, VolumeOptions, WidgetStyle,
+};
 
 use super::{Cx, Label};
 use crate::engine::format::{clip, duration, icon, rate, render};
@@ -20,13 +23,17 @@ fn level(value: f64) -> u32 {
 }
 
 /// Charge from sysfs; hidden without a battery.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct Battery;
+#[derive(Clone, Debug, PartialEq)]
+pub struct Battery {
+    /// Among the bar's battery widgets.
+    pub index: usize,
+    pub options: BatteryOptions,
+}
 
 impl Label for Battery {
     fn label(&self, view: View<'_>, cx: &Cx<'_>) -> Option<(String, Color)> {
-        let state = view.system.battery?;
-        let options = &cx.handoff.bar.widgets.battery;
+        let state = view.system.battery.get(&self.index).copied()?;
+        let options = &self.options;
         let template = match state.status {
             BatteryStatus::Full => &options.format_full,
             BatteryStatus::Charging => &options.format_charging,
@@ -50,12 +57,12 @@ impl Label for Battery {
         Some((text, color))
     }
 
-    fn style<'a>(&'a self, handoff: &'a BarHandoff) -> &'a WidgetStyle {
-        &handoff.bar.widgets.battery.style
+    fn style<'a>(&'a self, _: &'a BarHandoff) -> &'a WidgetStyle {
+        &self.options.style
     }
 
-    fn commands<'a>(&'a self, handoff: &'a BarHandoff) -> &'a ClickCommands {
-        &handoff.bar.widgets.battery.commands
+    fn commands<'a>(&'a self, _: &'a BarHandoff) -> &'a ClickCommands {
+        &self.options.commands
     }
 }
 
@@ -108,59 +115,59 @@ fn volume_wheel(
 }
 
 /// The default sink's volume; hidden without a sound server.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct Volume;
+#[derive(Clone, Debug, PartialEq)]
+pub struct Volume {
+    pub options: VolumeOptions,
+}
 
 impl Label for Volume {
     fn label(&self, view: View<'_>, cx: &Cx<'_>) -> Option<(String, Color)> {
-        volume_label(view.system.volume, &cx.handoff.bar.widgets.volume, cx)
+        volume_label(view.system.volume, &self.options, cx)
     }
 
-    fn style<'a>(&'a self, handoff: &'a BarHandoff) -> &'a WidgetStyle {
-        &handoff.bar.widgets.volume.style
+    fn style<'a>(&'a self, _: &'a BarHandoff) -> &'a WidgetStyle {
+        &self.options.style
     }
 
-    fn commands<'a>(&'a self, handoff: &'a BarHandoff) -> &'a ClickCommands {
-        &handoff.bar.widgets.volume.commands
+    fn commands<'a>(&'a self, _: &'a BarHandoff) -> &'a ClickCommands {
+        &self.options.commands
     }
 
     fn click(&self, view: View<'_>, _: &Cx<'_>, button: Button) -> Vec<Click> {
         volume_click(view.system.volume.is_some(), button, Click::Volume)
     }
 
-    fn wheel(&self, view: View<'_>, cx: &Cx<'_>, steps: i32) -> Vec<Click> {
-        let options = &cx.handoff.bar.widgets.volume;
+    fn wheel(&self, view: View<'_>, _: &Cx<'_>, steps: i32) -> Vec<Click> {
+        let options = &self.options;
         volume_wheel(view.system.volume.is_some(), options, steps, Click::Volume)
     }
 }
 
 /// The default source's volume; hidden without a sound server or source.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct Microphone;
+#[derive(Clone, Debug, PartialEq)]
+pub struct Microphone {
+    pub options: VolumeOptions,
+}
 
 impl Label for Microphone {
     fn label(&self, view: View<'_>, cx: &Cx<'_>) -> Option<(String, Color)> {
-        volume_label(
-            view.system.microphone,
-            &cx.handoff.bar.widgets.microphone,
-            cx,
-        )
+        volume_label(view.system.microphone, &self.options, cx)
     }
 
-    fn style<'a>(&'a self, handoff: &'a BarHandoff) -> &'a WidgetStyle {
-        &handoff.bar.widgets.microphone.style
+    fn style<'a>(&'a self, _: &'a BarHandoff) -> &'a WidgetStyle {
+        &self.options.style
     }
 
-    fn commands<'a>(&'a self, handoff: &'a BarHandoff) -> &'a ClickCommands {
-        &handoff.bar.widgets.microphone.commands
+    fn commands<'a>(&'a self, _: &'a BarHandoff) -> &'a ClickCommands {
+        &self.options.commands
     }
 
     fn click(&self, view: View<'_>, _: &Cx<'_>, button: Button) -> Vec<Click> {
         volume_click(view.system.microphone.is_some(), button, Click::Microphone)
     }
 
-    fn wheel(&self, view: View<'_>, cx: &Cx<'_>, steps: i32) -> Vec<Click> {
-        let options = &cx.handoff.bar.widgets.microphone;
+    fn wheel(&self, view: View<'_>, _: &Cx<'_>, steps: i32) -> Vec<Click> {
+        let options = &self.options;
         volume_wheel(
             view.system.microphone.is_some(),
             options,
@@ -171,13 +178,15 @@ impl Label for Microphone {
 }
 
 /// `NetworkManager`'s primary connection; hidden without it.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct Network;
+#[derive(Clone, Debug, PartialEq)]
+pub struct Network {
+    pub options: NetworkOptions,
+}
 
 impl Label for Network {
     fn label(&self, view: View<'_>, cx: &Cx<'_>) -> Option<(String, Color)> {
         let state = view.system.network.as_ref()?;
-        let options = &cx.handoff.bar.widgets.network;
+        let options = &self.options;
         let template = match state.kind {
             NetworkKind::Wifi => &options.format_wifi,
             NetworkKind::Ethernet => &options.format_ethernet,
@@ -200,24 +209,28 @@ impl Label for Network {
         Some((text, color))
     }
 
-    fn style<'a>(&'a self, handoff: &'a BarHandoff) -> &'a WidgetStyle {
-        &handoff.bar.widgets.network.style
+    fn style<'a>(&'a self, _: &'a BarHandoff) -> &'a WidgetStyle {
+        &self.options.style
     }
 
-    fn commands<'a>(&'a self, handoff: &'a BarHandoff) -> &'a ClickCommands {
-        &handoff.bar.widgets.network.commands
+    fn commands<'a>(&'a self, _: &'a BarHandoff) -> &'a ClickCommands {
+        &self.options.commands
     }
 }
 
 /// Bytes per second through the watched interface; hidden until two
 /// samples.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct NetSpeedWidget;
+#[derive(Clone, Debug, PartialEq)]
+pub struct NetSpeedWidget {
+    /// Among the bar's `net_speed` widgets.
+    pub index: usize,
+    pub options: NetSpeedOptions,
+}
 
 impl Label for NetSpeedWidget {
     fn label(&self, view: View<'_>, cx: &Cx<'_>) -> Option<(String, Color)> {
-        let speed = view.system.net_speed?;
-        let options = &cx.handoff.bar.widgets.net_speed;
+        let speed = view.system.net_speed.get(&self.index).copied()?;
+        let options = &self.options;
         let text = render(&options.format, |name| match name {
             "down" => rate(speed.down),
             "up" => rate(speed.up),
@@ -226,23 +239,25 @@ impl Label for NetSpeedWidget {
         Some((text, cx.resolve(&options.style).foreground))
     }
 
-    fn style<'a>(&'a self, handoff: &'a BarHandoff) -> &'a WidgetStyle {
-        &handoff.bar.widgets.net_speed.style
+    fn style<'a>(&'a self, _: &'a BarHandoff) -> &'a WidgetStyle {
+        &self.options.style
     }
 
-    fn commands<'a>(&'a self, handoff: &'a BarHandoff) -> &'a ClickCommands {
-        &handoff.bar.widgets.net_speed.commands
+    fn commands<'a>(&'a self, _: &'a BarHandoff) -> &'a ClickCommands {
+        &self.options.commands
     }
 }
 
 /// Connected `BlueZ` devices; hidden without an adapter.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct Bluetooth;
+#[derive(Clone, Debug, PartialEq)]
+pub struct Bluetooth {
+    pub options: BluetoothOptions,
+}
 
 impl Label for Bluetooth {
     fn label(&self, view: View<'_>, cx: &Cx<'_>) -> Option<(String, Color)> {
         let state = view.system.bluetooth.as_ref()?;
-        let options = &cx.handoff.bar.widgets.bluetooth;
+        let options = &self.options;
         let template = if !state.powered {
             &options.format_off
         } else if state.devices.is_empty() {
@@ -266,24 +281,28 @@ impl Label for Bluetooth {
         Some((text, color))
     }
 
-    fn style<'a>(&'a self, handoff: &'a BarHandoff) -> &'a WidgetStyle {
-        &handoff.bar.widgets.bluetooth.style
+    fn style<'a>(&'a self, _: &'a BarHandoff) -> &'a WidgetStyle {
+        &self.options.style
     }
 
-    fn commands<'a>(&'a self, handoff: &'a BarHandoff) -> &'a ClickCommands {
-        &handoff.bar.widgets.bluetooth.commands
+    fn commands<'a>(&'a self, _: &'a BarHandoff) -> &'a ClickCommands {
+        &self.options.commands
     }
 }
 
 /// The picked hwmon sensors; hidden when none is found.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct Temperature;
+#[derive(Clone, Debug, PartialEq)]
+pub struct Temperature {
+    /// Among the bar's temperature widgets.
+    pub index: usize,
+    pub options: TemperatureOptions,
+}
 
 impl Label for Temperature {
     fn label(&self, view: View<'_>, cx: &Cx<'_>) -> Option<(String, Color)> {
-        let temps = view.system.temperature.as_ref()?;
+        let temps = view.system.temperature.get(&self.index)?;
         let hottest = temps.iter().copied().reduce(f64::max)?;
-        let options = &cx.handoff.bar.widgets.temperature;
+        let options = &self.options;
         let celsius = |t: f64| format!("{t:.0}°C");
         let text = render(&options.format, |name| match name {
             "icon" => icon(&options.icons, level(hottest), options.critical).to_owned(),
@@ -305,23 +324,27 @@ impl Label for Temperature {
         Some((text, color))
     }
 
-    fn style<'a>(&'a self, handoff: &'a BarHandoff) -> &'a WidgetStyle {
-        &handoff.bar.widgets.temperature.style
+    fn style<'a>(&'a self, _: &'a BarHandoff) -> &'a WidgetStyle {
+        &self.options.style
     }
 
-    fn commands<'a>(&'a self, handoff: &'a BarHandoff) -> &'a ClickCommands {
-        &handoff.bar.widgets.temperature.commands
+    fn commands<'a>(&'a self, _: &'a BarHandoff) -> &'a ClickCommands {
+        &self.options.commands
     }
 }
 
 /// CPU usage; hidden until two samples.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct Cpu;
+#[derive(Clone, Debug, PartialEq)]
+pub struct Cpu {
+    /// Among the bar's cpu widgets.
+    pub index: usize,
+    pub options: CpuOptions,
+}
 
 impl Label for Cpu {
     fn label(&self, view: View<'_>, cx: &Cx<'_>) -> Option<(String, Color)> {
-        let usage = view.system.cpu?;
-        let options = &cx.handoff.bar.widgets.cpu;
+        let usage = view.system.cpu.get(&self.index).copied()?;
+        let options = &self.options;
         let text = render(&options.format, |name| match name {
             "icon" => icon(&options.icons, level(usage), 100).to_owned(),
             "usage" => format!("{usage:.1}"),
@@ -330,23 +353,27 @@ impl Label for Cpu {
         Some((text, cx.resolve(&options.style).foreground))
     }
 
-    fn style<'a>(&'a self, handoff: &'a BarHandoff) -> &'a WidgetStyle {
-        &handoff.bar.widgets.cpu.style
+    fn style<'a>(&'a self, _: &'a BarHandoff) -> &'a WidgetStyle {
+        &self.options.style
     }
 
-    fn commands<'a>(&'a self, handoff: &'a BarHandoff) -> &'a ClickCommands {
-        &handoff.bar.widgets.cpu.commands
+    fn commands<'a>(&'a self, _: &'a BarHandoff) -> &'a ClickCommands {
+        &self.options.commands
     }
 }
 
 /// Memory and swap in use.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct Memory;
+#[derive(Clone, Debug, PartialEq)]
+pub struct Memory {
+    /// Among the bar's memory widgets.
+    pub index: usize,
+    pub options: MemoryOptions,
+}
 
 impl Label for Memory {
     fn label(&self, view: View<'_>, cx: &Cx<'_>) -> Option<(String, Color)> {
-        let state = view.system.memory?;
-        let options = &cx.handoff.bar.widgets.memory;
+        let state = view.system.memory.get(&self.index).copied()?;
+        let options = &self.options;
         #[expect(clippy::cast_precision_loss, reason = "GiB with one decimal")]
         let gib = |bytes: u64| format!("{:.1}", bytes as f64 / f64::from(1u32 << 30));
         let text = render(&options.format, |name| match name {
@@ -360,23 +387,25 @@ impl Label for Memory {
         Some((text, cx.resolve(&options.style).foreground))
     }
 
-    fn style<'a>(&'a self, handoff: &'a BarHandoff) -> &'a WidgetStyle {
-        &handoff.bar.widgets.memory.style
+    fn style<'a>(&'a self, _: &'a BarHandoff) -> &'a WidgetStyle {
+        &self.options.style
     }
 
-    fn commands<'a>(&'a self, handoff: &'a BarHandoff) -> &'a ClickCommands {
-        &handoff.bar.widgets.memory.commands
+    fn commands<'a>(&'a self, _: &'a BarHandoff) -> &'a ClickCommands {
+        &self.options.commands
     }
 }
 
 /// What the current MPRIS player plays; hidden without a player.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct Mpris;
+#[derive(Clone, Debug, PartialEq)]
+pub struct Mpris {
+    pub options: MprisOptions,
+}
 
 impl Label for Mpris {
     fn label(&self, view: View<'_>, cx: &Cx<'_>) -> Option<(String, Color)> {
         let state = view.system.mpris.as_ref()?;
-        let options = &cx.handoff.bar.widgets.mpris;
+        let options = &self.options;
         let text = render(&options.format, |name| match name {
             "status" => state.status.as_str().to_owned(),
             "artist" => state.artist.clone().unwrap_or_default(),
@@ -392,12 +421,12 @@ impl Label for Mpris {
         Some((clip(text.trim(), options.max_chars), color))
     }
 
-    fn style<'a>(&'a self, handoff: &'a BarHandoff) -> &'a WidgetStyle {
-        &handoff.bar.widgets.mpris.style
+    fn style<'a>(&'a self, _: &'a BarHandoff) -> &'a WidgetStyle {
+        &self.options.style
     }
 
-    fn commands<'a>(&'a self, handoff: &'a BarHandoff) -> &'a ClickCommands {
-        &handoff.bar.widgets.mpris.commands
+    fn commands<'a>(&'a self, _: &'a BarHandoff) -> &'a ClickCommands {
+        &self.options.commands
     }
 
     fn click(&self, view: View<'_>, _: &Cx<'_>, button: Button) -> Vec<Click> {

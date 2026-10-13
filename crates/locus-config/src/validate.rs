@@ -548,27 +548,6 @@ impl Validator<'_> {
         if bar.enabled && bar.font.is_empty() {
             self.push(ConfigErrorKind::EmptyFontStack, None);
         }
-        for (group, widgets) in [
-            ("left", &bar.left),
-            ("center", &bar.center),
-            ("right", &bar.right),
-        ] {
-            for (i, w) in widgets.iter().enumerate() {
-                let context = || format!("bar widget {group}[{i}]");
-                match w {
-                    WidgetConfig::CustomScript {
-                        command, commands, ..
-                    } => {
-                        self.check_command(command, context, None);
-                        self.check_clicks(commands, &context());
-                    }
-                    WidgetConfig::IpcText { commands, .. } => {
-                        self.check_clicks(commands, &context());
-                    }
-                    _ => {}
-                }
-            }
-        }
         self.bar_style();
         self.bar_widgets();
     }
@@ -615,32 +594,143 @@ impl Validator<'_> {
         }
     }
 
-    fn bar_widgets(&mut self) {
-        let bar = &self.config.bar;
-        let w = &bar.widgets;
-        for (field, commands) in [
-            ("clock", &w.clock.commands),
-            ("date", &w.date.commands),
-            ("battery", &w.battery.commands),
-            ("volume", &w.volume.commands),
-            ("microphone", &w.microphone.commands),
-            ("network", &w.network.commands),
-            ("net_speed", &w.net_speed.commands),
-            ("bluetooth", &w.bluetooth.commands),
-            ("temperature", &w.temperature.commands),
-            ("cpu", &w.cpu.commands),
-            ("memory", &w.memory.commands),
-            ("tray", &w.tray.commands),
-            ("mpris", &w.mpris.commands),
-        ] {
-            self.check_clicks(commands, &format!("bar.widgets.{field}"));
+    fn check_at_least_one(&mut self, widget: &str, field: &str, value: u32) {
+        if value == 0 {
+            self.widget_error(widget, field, "0".to_owned(), "at least 1".to_owned());
         }
+    }
 
-        self.clock_options("clock", &w.clock);
-        self.clock_options("date", &w.date);
-        self.text_options();
-        self.stats_options();
-        self.bar_widget_list();
+    fn bar_widgets(&mut self) {
+        let bar = self.config.bar.clone();
+        let mut names = HashSet::new();
+        let mut singles = HashSet::new();
+        for (group, widgets) in [
+            ("left", &bar.left),
+            ("center", &bar.center),
+            ("right", &bar.right),
+        ] {
+            for (i, widget) in widgets.iter().enumerate() {
+                let at = format!("{group}[{i}] ({})", widget.kind());
+                if let Some(commands) = widget.commands() {
+                    self.check_clicks(commands, &format!("bar widget {group}[{i}]"));
+                }
+                if matches!(widget, WidgetConfig::Tray(_) | WidgetConfig::Mpris(_))
+                    && !singles.insert(widget.kind())
+                {
+                    self.widget_error(
+                        &at,
+                        widget.kind(),
+                        "listed twice".to_owned(),
+                        format!("at most one {} widget per bar", widget.kind()),
+                    );
+                }
+                self.widget_options(&at, widget, &mut names);
+            }
+        }
+    }
+
+    fn widget_options<'a>(
+        &mut self,
+        at: &str,
+        widget: &'a WidgetConfig,
+        names: &mut HashSet<&'a str>,
+    ) {
+        match widget {
+            WidgetConfig::Title(title) => self.check_at_least_one(at, "max_chars", title.max_chars),
+            WidgetConfig::Clock(clock) => self.clock_options(at, clock),
+            WidgetConfig::Battery(battery) => self.battery_options(at, battery),
+            WidgetConfig::Volume(volume) | WidgetConfig::Microphone(volume) => {
+                self.volume_options(at, volume);
+            }
+            WidgetConfig::Network(network) => {
+                for (field, template) in [
+                    ("format_wifi", &network.format_wifi),
+                    ("format_ethernet", &network.format_ethernet),
+                    ("format_other", &network.format_other),
+                    ("format_disconnected", &network.format_disconnected),
+                ] {
+                    self.check_format(at, field, template, &NetworkOptions::PLACEHOLDERS);
+                }
+                self.check_icons(at, &network.icons);
+            }
+            WidgetConfig::NetSpeed(net_speed) => {
+                self.check_format(
+                    at,
+                    "format",
+                    &net_speed.format,
+                    &NetSpeedOptions::PLACEHOLDERS,
+                );
+                if let Some(interface) = &net_speed.interface
+                    && (interface.is_empty() || interface.contains('/'))
+                {
+                    self.widget_error(
+                        at,
+                        "interface",
+                        format!("{interface:?}"),
+                        "a network interface name".to_owned(),
+                    );
+                }
+                self.check_at_least_one(at, "interval_ms", net_speed.interval_ms);
+            }
+            WidgetConfig::Bluetooth(bluetooth) => {
+                for (field, template) in [
+                    ("format", &bluetooth.format),
+                    ("format_none", &bluetooth.format_none),
+                    ("format_off", &bluetooth.format_off),
+                ] {
+                    self.check_format(at, field, template, &BluetoothOptions::PLACEHOLDERS);
+                }
+                self.check_icons(at, &bluetooth.icons);
+            }
+            WidgetConfig::Temperature(temperature) => self.temperature_options(at, temperature),
+            WidgetConfig::Cpu(cpu) => {
+                self.check_format(at, "format", &cpu.format, &CpuOptions::PLACEHOLDERS);
+                self.check_icons(at, &cpu.icons);
+                self.check_at_least_one(at, "interval_ms", cpu.interval_ms);
+            }
+            WidgetConfig::Memory(memory) => {
+                self.check_format(at, "format", &memory.format, &MemoryOptions::PLACEHOLDERS);
+                self.check_icons(at, &memory.icons);
+                self.check_at_least_one(at, "interval_ms", memory.interval_ms);
+            }
+            WidgetConfig::Mpris(mpris) => {
+                self.check_format(at, "format", &mpris.format, &MprisOptions::PLACEHOLDERS);
+                self.check_at_least_one(at, "max_chars", mpris.max_chars);
+            }
+            WidgetConfig::CustomScript {
+                command,
+                interval_ms,
+                ..
+            } => {
+                self.check_command(command, || format!("bar widget {at}"), None);
+                if *interval_ms == Some(0) {
+                    self.widget_error(
+                        at,
+                        "interval_ms",
+                        "0".to_owned(),
+                        "at least 1, or none to run the script once".to_owned(),
+                    );
+                }
+            }
+            WidgetConfig::IpcText { name, .. } => {
+                if !is_bar_text_name(name) {
+                    self.widget_error(
+                        at,
+                        "name",
+                        format!("{name:?}"),
+                        "1 to 64 of a-z, 0-9, `_` and `-`".to_owned(),
+                    );
+                } else if !names.insert(name.as_str()) {
+                    self.widget_error(
+                        at,
+                        "name",
+                        format!("{name:?}"),
+                        "a name no other ipc_text widget of the bar uses".to_owned(),
+                    );
+                }
+            }
+            _ => {}
+        }
     }
 
     fn clock_options(&mut self, widget: &str, clock: &ClockOptions) {
@@ -671,53 +761,21 @@ impl Validator<'_> {
         }
     }
 
-    fn text_options(&mut self) {
-        let w = &self.config.bar.widgets;
-        let battery = &w.battery;
+    fn battery_options(&mut self, widget: &str, battery: &BatteryOptions) {
         for (field, template) in [
             ("format", &battery.format),
             ("format_charging", &battery.format_charging),
             ("format_full", &battery.format_full),
         ] {
-            self.check_format("battery", field, template, &BatteryOptions::PLACEHOLDERS);
+            self.check_format(widget, field, template, &BatteryOptions::PLACEHOLDERS);
         }
-        self.check_icons("battery", &battery.icons);
+        self.check_icons(widget, &battery.icons);
         if battery.warning < battery.critical {
             self.widget_error(
-                "battery",
+                widget,
                 "warning",
                 battery.warning.to_string(),
                 format!("at least `critical` ({})", battery.critical),
-            );
-        }
-
-        self.volume_options("volume", &w.volume);
-        self.volume_options("microphone", &w.microphone);
-
-        let network = &w.network;
-        for (field, template) in [
-            ("format_wifi", &network.format_wifi),
-            ("format_ethernet", &network.format_ethernet),
-            ("format_other", &network.format_other),
-            ("format_disconnected", &network.format_disconnected),
-        ] {
-            self.check_format("network", field, template, &NetworkOptions::PLACEHOLDERS);
-        }
-        self.check_icons("network", &network.icons);
-
-        let mpris = &w.mpris;
-        self.check_format(
-            "mpris",
-            "format",
-            &mpris.format,
-            &MprisOptions::PLACEHOLDERS,
-        );
-        if mpris.max_chars == 0 {
-            self.widget_error(
-                "mpris",
-                "max_chars",
-                "0".to_owned(),
-                "at least 1".to_owned(),
             );
         }
     }
@@ -742,168 +800,44 @@ impl Validator<'_> {
         }
     }
 
-    fn stats_options(&mut self) {
-        let w = &self.config.bar.widgets;
+    fn temperature_options(&mut self, widget: &str, temperature: &TemperatureOptions) {
         self.check_format(
-            "net_speed",
-            "format",
-            &w.net_speed.format,
-            &NetSpeedOptions::PLACEHOLDERS,
-        );
-        if let Some(interface) = &w.net_speed.interface
-            && (interface.is_empty() || interface.contains('/'))
-        {
-            self.widget_error(
-                "net_speed",
-                "interface",
-                format!("{interface:?}"),
-                "a network interface name".to_owned(),
-            );
-        }
-
-        let bluetooth = &w.bluetooth;
-        for (field, template) in [
-            ("format", &bluetooth.format),
-            ("format_none", &bluetooth.format_none),
-            ("format_off", &bluetooth.format_off),
-        ] {
-            self.check_format(
-                "bluetooth",
-                field,
-                template,
-                &BluetoothOptions::PLACEHOLDERS,
-            );
-        }
-        self.check_icons("bluetooth", &bluetooth.icons);
-
-        let temperature = &w.temperature;
-        self.check_format(
-            "temperature",
+            widget,
             "format",
             &temperature.format,
             &TemperatureOptions::PLACEHOLDERS,
         );
-        self.check_icons("temperature", &temperature.icons);
+        self.check_icons(widget, &temperature.icons);
         if temperature.warning > temperature.critical {
             self.widget_error(
-                "temperature",
+                widget,
                 "warning",
                 temperature.warning.to_string(),
                 format!("at most `critical` ({})", temperature.critical),
             );
         }
-
-        self.check_format("cpu", "format", &w.cpu.format, &CpuOptions::PLACEHOLDERS);
-        self.check_icons("cpu", &w.cpu.icons);
-        self.check_format(
-            "memory",
-            "format",
-            &w.memory.format,
-            &MemoryOptions::PLACEHOLDERS,
-        );
-        self.check_icons("memory", &w.memory.icons);
-
-        for (widget, interval) in [
-            ("net_speed", w.net_speed.interval_ms),
-            ("temperature", w.temperature.interval_ms),
-            ("cpu", w.cpu.interval_ms),
-            ("memory", w.memory.interval_ms),
-        ] {
-            if interval == 0 {
-                self.widget_error(
-                    widget,
-                    "interval_ms",
-                    "0".to_owned(),
-                    "at least 1".to_owned(),
-                );
-            }
-        }
-    }
-
-    fn bar_widget_list(&mut self) {
-        let bar = &self.config.bar;
-        let mut names = HashSet::new();
-        for (group, widgets) in [
-            ("left", &bar.left),
-            ("center", &bar.center),
-            ("right", &bar.right),
-        ] {
-            for (i, widget) in widgets.iter().enumerate() {
-                let at = format!("{group}[{i}] ({})", widget.kind());
-                match widget {
-                    WidgetConfig::CustomScript {
-                        interval_ms: Some(0),
-                        ..
-                    } => self.widget_error(
-                        &at,
-                        "interval_ms",
-                        "0".to_owned(),
-                        "at least 1, or none to run the script once".to_owned(),
-                    ),
-                    WidgetConfig::IpcText { name, .. } => {
-                        if !is_bar_text_name(name) {
-                            self.widget_error(
-                                &at,
-                                "name",
-                                format!("{name:?}"),
-                                "1 to 64 of a-z, 0-9, `_` and `-`".to_owned(),
-                            );
-                        } else if !names.insert(name.as_str()) {
-                            self.widget_error(
-                                &at,
-                                "name",
-                                format!("{name:?}"),
-                                "a name no other ipc_text widget of the bar uses".to_owned(),
-                            );
-                        }
-                    }
-                    _ => {}
-                }
-            }
-        }
+        self.check_at_least_one(widget, "interval_ms", temperature.interval_ms);
     }
 
     fn bar_style(&mut self) {
         let bar = &self.config.bar;
         let style = &bar.style;
-        let widgets = &bar.widgets;
         let mut lengths = vec![
             ("style.padding".to_owned(), style.padding),
             ("style.spacing".to_owned(), style.spacing),
             ("style.margin".to_owned(), style.margin),
         ];
         let mut decorations = vec![("style.decoration".to_owned(), Some(style.decoration))];
-        for (kind, style) in [
-            ("workspaces", &widgets.workspaces.style),
-            ("layout", &widgets.layout.style),
-            ("title", &widgets.title.style),
-            ("clock", &widgets.clock.style),
-            ("date", &widgets.date.style),
-            ("battery", &widgets.battery.style),
-            ("volume", &widgets.volume.style),
-            ("microphone", &widgets.microphone.style),
-            ("network", &widgets.network.style),
-            ("net_speed", &widgets.net_speed.style),
-            ("bluetooth", &widgets.bluetooth.style),
-            ("temperature", &widgets.temperature.style),
-            ("cpu", &widgets.cpu.style),
-            ("memory", &widgets.memory.style),
-            ("tray", &widgets.tray.style),
-            ("mpris", &widgets.mpris.style),
-        ] {
-            decorations.push((format!("widgets.{kind}.style.decoration"), style.decoration));
-        }
         for (group, list) in [
             ("left", &bar.left),
             ("center", &bar.center),
             ("right", &bar.right),
         ] {
             for (i, widget) in list.iter().enumerate() {
-                if let WidgetConfig::CustomScript { style, .. }
-                | WidgetConfig::IpcText { style, .. } = widget
-                {
-                    decorations.push((format!("{group}[{i}].style.decoration"), style.decoration));
-                }
+                decorations.push((
+                    format!("{group}[{i}].style.decoration"),
+                    widget.style().decoration,
+                ));
             }
         }
         for (field, decoration) in decorations {
@@ -922,16 +856,6 @@ impl Validator<'_> {
                     None,
                 );
             }
-        }
-        if widgets.title.max_chars == 0 {
-            self.push(
-                ConfigErrorKind::InvalidBarStyle {
-                    field: "widgets.title.max_chars".to_owned(),
-                    value: 0.0,
-                    expected: "at least 1",
-                },
-                None,
-            );
         }
     }
 }
