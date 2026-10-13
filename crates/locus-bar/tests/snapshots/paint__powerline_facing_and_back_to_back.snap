@@ -1,0 +1,6 @@
+---
+source: crates/locus-bar/tests/paint.rs
+expression: "chain(left_group(), [RIGHT, LEFT, RIGHT], 0.0)"
+extension: png
+snapshot_kind: binary
+---

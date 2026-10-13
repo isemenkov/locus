@@ -7,6 +7,14 @@ pins one release through its `tag`; `locus-bar` and `locus-wallpaper` must
 come from the same one. Every change has its own version; versions marked
 `(untagged)` have no tag and are reached only through a branch or commit.
 
+## [0.1.5] - 2026-10-13 (untagged)
+
+### Fixed
+
+- Powerline decorations shape both ends: segments pointing the same way
+  nest into each other with no bar background around the tips, and the
+  ends at the screen edge are flat.
+
 ## [0.1.4] - 2026-10-13
 
 IPC protocol version 1; event log format version 1.

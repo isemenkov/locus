@@ -12,7 +12,9 @@ use locus_bar::model::{
     BatteryState, BatteryStatus, NetworkKind, NetworkState, PlaybackStatus, SystemState,
     TrayStatus, View, VolumeState,
 };
-use locus_config::{BarConfig, Color, Decoration, PowerlineDirection, WidgetConfig, WidgetStyle};
+use locus_config::{
+    BarConfig, ClickCommands, Color, Decoration, PowerlineDirection, WidgetConfig, WidgetStyle,
+};
 use locus_core::{Command, ScratchpadStatus};
 use tiny_skia::{Pixmap, PixmapPaint, Transform};
 
@@ -158,6 +160,88 @@ fn decoration_powerline_left() {
             direction: PowerlineDirection::Left
         })
     );
+}
+
+fn segment(direction: PowerlineDirection, rgb: u8) -> WidgetStyle {
+    WidgetStyle {
+        decoration: Some(Decoration::Powerline { direction }),
+        background: Some(Color::rgb(rgb, 0x48, 0x68)),
+        ..WidgetStyle::default()
+    }
+}
+
+fn chain(
+    config: BarConfig,
+    [workspaces, layout, title]: [PowerlineDirection; 3],
+    spacing: f32,
+) -> Vec<u8> {
+    let mut config = config;
+    config.style.spacing = spacing;
+    config.widgets.workspaces.style = segment(workspaces, 0x41);
+    config.widgets.layout.style = segment(layout, 0x81);
+    config.widgets.title.style = segment(title, 0xc1);
+    let mut engine = engine(config);
+    png(&mut engine, &edp(), 1)
+}
+
+fn left_group() -> BarConfig {
+    BarConfig {
+        left: vec![
+            WidgetConfig::Workspaces,
+            WidgetConfig::Layout,
+            WidgetConfig::Title,
+        ],
+        ..bar()
+    }
+}
+
+const RIGHT: PowerlineDirection = PowerlineDirection::Right;
+const LEFT: PowerlineDirection = PowerlineDirection::Left;
+
+#[test]
+fn powerline_chain_left_group() {
+    insta::assert_binary_snapshot!(".png", chain(left_group(), [RIGHT; 3], 0.0));
+}
+
+#[test]
+fn powerline_chain_right_group() {
+    let config = BarConfig {
+        left: Vec::new(),
+        right: vec![WidgetConfig::Workspaces, WidgetConfig::Layout],
+        ..bar()
+    };
+    insta::assert_binary_snapshot!(".png", chain(config, [LEFT; 3], 0.0));
+}
+
+#[test]
+fn powerline_facing_and_back_to_back() {
+    insta::assert_binary_snapshot!(".png", chain(left_group(), [RIGHT, LEFT, RIGHT], 0.0));
+}
+
+#[test]
+fn powerline_chain_with_spacing() {
+    insta::assert_binary_snapshot!(".png", chain(left_group(), [RIGHT; 3], 4.0));
+}
+
+#[test]
+fn powerline_skips_hidden_neighbours() {
+    let mut config = BarConfig {
+        left: vec![
+            WidgetConfig::Workspaces,
+            WidgetConfig::IpcText {
+                name: "unset".into(),
+                style: segment(RIGHT, 0xc1),
+                commands: ClickCommands::default(),
+            },
+            WidgetConfig::Layout,
+        ],
+        ..bar()
+    };
+    config.style.spacing = 0.0;
+    config.widgets.workspaces.style = segment(RIGHT, 0x41);
+    config.widgets.layout.style = segment(RIGHT, 0x81);
+    let mut engine = engine(config);
+    insta::assert_binary_snapshot!(".png", png(&mut engine, &edp(), 1));
 }
 
 #[test]

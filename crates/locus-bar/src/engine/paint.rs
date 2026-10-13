@@ -211,23 +211,34 @@ impl Engine {
         let bg = self.handoff.bar.style.background;
         pixmap.fill(Color::from_rgba8(bg.r, bg.g, bg.b, bg.a));
         let (groups, mut cx) = self.split(fscale);
-        for (group, spans) in groups.iter().zip(spans(&placement)) {
-            for (widget, span) in group.iter().zip(spans) {
-                let Some(span) = *span else {
-                    continue;
+        for (index, (group, spans)) in groups.iter().zip(spans(&placement)).enumerate() {
+            let shown: Vec<_> = group
+                .iter()
+                .zip(spans)
+                .filter_map(|(widget, span)| span.map(|span| (widget, span, widget.look(&cx))))
+                .collect();
+            for (i, (widget, span, look)) in shown.iter().enumerate() {
+                let neighbor = |at: Option<usize>, edge: bool| match at.and_then(|j| shown.get(j)) {
+                    Some((_, _, look)) => decor::Neighbor::Widget(look.decoration),
+                    None if edge => decor::Neighbor::Edge,
+                    None => decor::Neighbor::Empty,
                 };
-                let look = widget.look(&cx);
+                let neighbors = (
+                    neighbor(i.checked_sub(1), index == 0),
+                    neighbor(Some(i + 1), index == 2),
+                );
                 if let Some(fill) = look.fill() {
                     decor::fill(
                         &mut pixmap,
                         look.decoration,
                         (span.x, span.width),
+                        neighbors,
                         cx.height,
                         fill,
                         fscale,
                     );
                 }
-                let content = content(span, look.decoration, cx.height);
+                let content = content(*span, look.decoration, cx.height);
                 widget.paint(view, &mut cx, content, &mut pixmap);
             }
         }

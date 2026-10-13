@@ -1,0 +1,6 @@
+---
+source: crates/locus-bar/tests/paint.rs
+expression: "chain(config, [LEFT; 3], 0.0)"
+extension: png
+snapshot_kind: binary
+---

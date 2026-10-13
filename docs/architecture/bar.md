@@ -129,7 +129,10 @@ locus-bar/src/
   the last left widget) shrinks with `…`, then widgets are hidden.
   `BarConfig.style: BarStyle` (colours, padding, spacing, margin,
   `Decoration { None, Pill, Box, Powerline }`; accent and urgent default
-  to the border colours) and `BarConfig.widgets: WidgetOptions` (per-kind
+  to the border colours; a powerline's ends follow its neighbours in the
+  group: flat at the screen edge, a tip toward anything else at the
+  front, a notch around the tip of a same-way powerline at the back,
+  flat otherwise) and `BarConfig.widgets: WidgetOptions` (per-kind
   options and `WidgetStyle` overrides), all `#[serde(default)]`. Fonts:
   the first installed family of a stack, missing ones warned once, none
   at all → `font`; `LOCUS_BAR_FONTS` replaces system fonts (tests).
