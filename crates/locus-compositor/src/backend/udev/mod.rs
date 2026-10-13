@@ -41,9 +41,10 @@ use smithay::backend::session::libseat::LibSeatSession;
 use smithay::backend::session::{Event as SessionEvent, Session};
 use smithay::backend::udev::{self, UdevBackend, UdevEvent};
 use smithay::desktop::utils::send_dmabuf_feedback_surface_tree;
+use smithay::input::keyboard::LedState;
 use smithay::output::Output;
 use smithay::reexports::calloop::LoopHandle;
-use smithay::reexports::input::Libinput;
+use smithay::reexports::input::{self as libinput, Libinput};
 use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
 use smithay::wayland::dmabuf::DmabufFeedback;
 use tracing::{debug, error, info, warn};
@@ -65,6 +66,8 @@ const DRM_DEVICE: &str = "LOCUS_DRM_DEVICE";
 pub(crate) struct Udev {
     session: LibSeatSession,
     libinput: Libinput,
+    /// Keyboards whose LEDs follow the lock state.
+    keyboards: Vec<libinput::Device>,
     /// The render node of the GPU everything is drawn on.
     primary: DrmNode,
     gpus: GpuManager<GbmBackend>,
@@ -125,6 +128,7 @@ pub(crate) fn init(handle: &LoopHandle<'static, LocusState>) -> Result<Udev, Com
     Ok(Udev {
         session,
         libinput,
+        keyboards: Vec::new(),
         primary,
         gpus,
         devices: Vec::new(),
@@ -297,6 +301,12 @@ impl Backend for Udev {
         info!(vt, "switching VT");
         if let Err(err) = self.session.change_vt(vt) {
             warn!(%err, vt, "VT switch failed");
+        }
+    }
+
+    fn set_leds(&mut self, leds: LedState) {
+        for keyboard in &mut self.keyboards {
+            keyboard.led_update(leds.into());
         }
     }
 

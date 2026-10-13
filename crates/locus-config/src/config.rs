@@ -124,6 +124,8 @@ pub struct KeyboardConfig {
     /// Repeats per second; `0` disables repeat.
     pub repeat_rate: u32,
     pub repeat_delay_ms: u32,
+    /// Num Lock is on when the compositor starts.
+    pub numlock: bool,
 }
 
 impl Default for KeyboardConfig {
@@ -135,6 +137,7 @@ impl Default for KeyboardConfig {
             model: String::new(),
             repeat_rate: 25,
             repeat_delay_ms: 600,
+            numlock: false,
         }
     }
 }

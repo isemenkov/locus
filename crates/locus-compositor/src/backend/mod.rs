@@ -2,6 +2,7 @@ use locus_config::Color;
 use locus_core::{Logical, OutputId, Rect};
 use smithay::backend::allocator::Fourcc;
 use smithay::backend::allocator::dmabuf::Dmabuf;
+use smithay::input::keyboard::LedState;
 use smithay::output::Output;
 use smithay::wayland::dmabuf::DmabufFeedback;
 
@@ -86,6 +87,9 @@ pub(crate) trait Backend {
     }
 
     fn change_vt(&mut self, _vt: i32) {}
+
+    /// Lights the lock LEDs of the keyboards the backend owns.
+    fn set_leds(&mut self, _leds: LedState) {}
 
     /// The `zwp_linux_dmabuf_v1` feedback to advertise, once the backend
     /// knows its GPU; handed out once.
@@ -197,6 +201,10 @@ impl AnyBackend {
 
     pub(crate) fn change_vt(&mut self, vt: i32) {
         self.inner().change_vt(vt);
+    }
+
+    pub(crate) fn set_leds(&mut self, leds: LedState) {
+        self.inner().set_leds(leds);
     }
 
     pub(crate) fn take_dmabuf_feedback(&mut self) -> Option<DmabufFeedback> {

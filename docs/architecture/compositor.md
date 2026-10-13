@@ -101,7 +101,10 @@ locus-compositor/src/
   GPU logs `backend` and quits. Session pause: DRM paused, libinput
   suspended, intercepted held keys dropped, pacing `Paused`; resume:
   devices reactivated, buffers reset, connectors rescanned, every output
-  redrawn. `XF86Switch_VT_n` (xkb's `Ctrl+Alt+Fn`) is checked before
+  redrawn. Keyboard libinput devices are kept so `led_state_changed`
+  lights their Num/Caps/Scroll Lock LEDs; a device added (hotplug, or
+  re-added by libinput on resume) gets the current LED state.
+  `XF86Switch_VT_n` (xkb's `Ctrl+Alt+Fn`) is checked before
   bindings and switches VT (not an `Action`). dmabuf feedback comes from
   the primary render node; imports go through its renderer. Each output
   keeps its own `RenderCache` (`RenderCache::fresh`: shaders shared), so

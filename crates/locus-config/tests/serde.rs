@@ -28,6 +28,7 @@ fn partial_input_takes_defaults() {
         r##"{
             "bindings": [{"mods": "SUPER | SHIFT", "key": 113, "action": {"type": "quit"}}],
             "appearance": {"border": {"active": "#ff0000"}},
+            "keyboard": {"layout": "us"},
             "bar": {"position": "bottom", "right": [{"custom_script": {"command": ["date"]}}]}
         }"##,
     )
@@ -51,6 +52,8 @@ fn partial_input_takes_defaults() {
         [WidgetConfig::script(cmd(["date"]), None)]
     );
     assert_eq!(config.bar.left, Config::default().bar.left);
+    assert_eq!(config.keyboard.layout, "us");
+    assert!(!config.keyboard.numlock);
 }
 
 #[test]

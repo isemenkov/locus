@@ -53,7 +53,7 @@ fn config_is_valid() {
 - **Schema.** `Config { wm: WmConfig, rules, bindings, workspaces (labels/
   icons, same on every output), appearance (border width + active/
   inactive/urgent colours, corner radius, background), keyboard (xkb
-  RMLVO names, repeat), autostart, bar, outputs, input, xwayland,
+  RMLVO names, repeat, Num Lock at start), autostart, bar, outputs, input, xwayland,
   wallpaper }`, all `Serialize + Deserialize`
   with `#[serde(default)]`. Scratchpad definitions stay in
   `WmConfig::scratchpads`; a pad key is an ordinary `ToggleScratchpad`

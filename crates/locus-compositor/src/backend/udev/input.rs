@@ -12,15 +12,26 @@ use crate::state::LocusState;
 
 impl LocusState {
     /// libinput events through the same entry points as winit's; touch,
-    /// tablet, gesture and switch events are dropped.
+    /// tablet, gesture and switch events are dropped. Keyboards are kept
+    /// to light their LEDs; libinput removes and re-adds every device
+    /// across a session pause, so a resumed keyboard gets its LEDs back.
     pub(super) fn libinput_event(&mut self, event: InputEvent<LibinputInputBackend>) {
         match event {
             InputEvent::DeviceAdded { mut device } => {
                 info!(name = device.name(), "input device added");
                 configure(&mut device, &self.shell.input);
+                if device.has_capability(DeviceCapability::Keyboard) {
+                    device.led_update(self.keyboard.led_state().into());
+                    if let Some(udev) = self.backend.udev() {
+                        udev.keyboards.push(device);
+                    }
+                }
             }
             InputEvent::DeviceRemoved { device } => {
                 info!(name = device.name(), "input device removed");
+                if let Some(udev) = self.backend.udev() {
+                    udev.keyboards.retain(|keyboard| *keyboard != device);
+                }
             }
             InputEvent::Keyboard { event } => {
                 self.key(event.key_code(), event.state(), event.time_msec());

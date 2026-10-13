@@ -1,4 +1,5 @@
 use smithay::delegate_seat;
+use smithay::input::keyboard::LedState;
 use smithay::input::pointer::CursorImageStatus;
 use smithay::input::{Seat, SeatHandler, SeatState};
 use smithay::reexports::wayland_server::Resource;
@@ -29,6 +30,10 @@ impl SeatHandler for LocusState {
     /// from the client with pointer focus.
     fn cursor_image(&mut self, _seat: &Seat<Self>, image: CursorImageStatus) {
         self.set_cursor_status(image);
+    }
+
+    fn led_state_changed(&mut self, _seat: &Seat<Self>, led_state: LedState) {
+        self.backend.set_leds(led_state);
     }
 }
 

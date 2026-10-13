@@ -134,3 +134,44 @@ fn unknown_layout_fails_naming_it() {
     assert_eq!(err.code(), "keymap");
     assert!(err.to_string().contains("no-such-layout"), "{err}");
 }
+
+const MOD2: u32 = 1 << 4;
+
+fn numlock_at_start(numlock: bool) -> Harness {
+    Harness::new(
+        config()
+            .keyboard(KeyboardConfig { numlock, ..us() })
+            .build(),
+    )
+}
+
+#[test]
+fn numlock_setting_locks_num_lock_before_any_key() {
+    let mut h = numlock_at_start(true);
+    let mut client = h.client();
+    client.toplevel(&mut h.comp, "a");
+    client.roundtrip(&mut h.comp);
+    assert_eq!(client.data.locked_mods.map(|m| m & MOD2), Some(MOD2));
+}
+
+#[test]
+fn num_lock_is_off_by_default() {
+    let mut h = numlock_at_start(false);
+    let mut client = h.client();
+    client.toplevel(&mut h.comp, "a");
+    client.roundtrip(&mut h.comp);
+    assert_eq!(client.data.locked_mods.map(|m| m & MOD2), Some(0));
+}
+
+#[test]
+fn num_lock_key_toggles_the_lock() {
+    let mut h = numlock_at_start(false);
+    let mut client = h.client();
+    client.toplevel(&mut h.comp, "a");
+    h.press(&[key::NUMLOCK]);
+    client.roundtrip(&mut h.comp);
+    assert_eq!(client.data.locked_mods.map(|m| m & MOD2), Some(MOD2));
+    h.press(&[key::NUMLOCK]);
+    client.roundtrip(&mut h.comp);
+    assert_eq!(client.data.locked_mods.map(|m| m & MOD2), Some(0));
+}

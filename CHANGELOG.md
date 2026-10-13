@@ -18,6 +18,8 @@ come from the same one.
   `$XDG_CONFIG_HOME/locus` (override with `CONFIG=`) holds a config
   crate, it is tested and built too and staged as `bin/locus`, so
   `sudo make install` installs your config as `locus`.
+- `KeyboardConfig::numlock`: Num Lock is on when the compositor starts
+  (default off).
 
 ### Removed
 
@@ -40,6 +42,8 @@ come from the same one.
 
 ### Fixed
 
+- Num Lock, Caps Lock and Scroll Lock LEDs follow the lock state on
+  the udev backend; they never lit before.
 - `cargo xtask ci` passes between releases: the checkout test of
   `release-check` expects `config-template/` to name the last released
   tag while the version names the next one.

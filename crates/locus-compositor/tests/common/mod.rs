@@ -63,6 +63,7 @@ pub(crate) mod key {
     pub(crate) const GRAVE: u32 = 41;
     pub(crate) const RETURN: u32 = 28;
     pub(crate) const DOT: u32 = 52;
+    pub(crate) const NUMLOCK: u32 = 69;
 }
 
 pub(crate) const OUTPUT: &str = "HDMI-A-1";
@@ -480,6 +481,8 @@ pub(crate) struct ClientData {
     pub(crate) focus: Vec<Option<usize>>,
     /// Evdev keycode and whether it was a press.
     pub(crate) keys: Vec<(u32, bool)>,
+    /// `mods_locked` of the last `wl_keyboard.modifiers`.
+    pub(crate) locked_mods: Option<u32>,
 }
 
 pub(crate) struct Toplevel {
@@ -1139,6 +1142,7 @@ impl Dispatch<WlKeyboard, ()> for ClientData {
             } => state
                 .keys
                 .push((key, pressed == WEnum::Value(KeyState::Pressed))),
+            Event::Modifiers { mods_locked, .. } => state.locked_mods = Some(mods_locked),
             _ => {}
         }
     }

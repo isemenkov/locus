@@ -173,6 +173,7 @@ is added with status `planned` and updated when the change lands.
 | 001 | First-party wallpaper tool: `locus-wallpaper` client with per-workspace images | [001-wallpaper](plans/changes/001-wallpaper.md) | released in `v0.1.0`; manual checks pending |
 | 002 | Documentation reorganization: `docs/` by kind, architecture split per section, root README, one process doc | [002-docs-reorg](plans/changes/002-docs-reorg.md) | done |
 | 003 | Release test passes between releases: `this_checkout_names_one_tag` checks the template against the last released version | [003-release-test-between-releases](plans/changes/003-release-test-between-releases.md) | done |
+| 004 | Keyboard LEDs follow Num/Caps/Scroll Lock on udev; `keyboard.numlock` turns Num Lock on at start | [004-keyboard-leds](plans/changes/004-keyboard-leds.md) | done; manual checks pending |
 
 ## Dependency notes
 Steps 1-7 are pure crates: build and test without GPU, seat or Wayland

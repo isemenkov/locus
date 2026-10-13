@@ -286,6 +286,11 @@ impl LocusState {
                 options: keyboard.options.clone(),
                 model: keyboard.model.clone(),
             })?;
+        if keyboard.numlock {
+            let mut mods = keyboard_handle.modifier_state();
+            mods.num_lock = true;
+            keyboard_handle.set_modifier_state(mods);
+        }
         let pointer = seat.add_pointer();
         let session_lock_state = SessionLockManagerState::new::<Self, _>(&display, |_| true);
         let idle_notifier_state = IdleNotifierState::new(&display, handle.clone());
