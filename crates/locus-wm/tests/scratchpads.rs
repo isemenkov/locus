@@ -8,7 +8,9 @@ use common::{
     NONE, Scenario, broadcasts, configure, configures, output_id, pad_def, pad_name, rect, rule,
     rules,
 };
-use locus_core::{Action, Command, OutputName, OutputRef, ScratchpadStatus, StateChange, WindowId};
+use locus_core::{
+    Action, Command, OutputName, OutputRef, ScratchpadStatus, StateChange, WindowId, WindowProps,
+};
 use locus_rules::RuleEffects;
 use locus_wm::{Effect, SceneKind, ScratchpadDef, WmConfig};
 
@@ -134,6 +136,33 @@ fn pending_times_out_on_tick() {
         1,
         "a held window is shown, not spawned"
     );
+}
+
+/// `term` pending past its timeout, held by a pending `term` window.
+fn held_past_timeout() -> (Scenario, WindowId) {
+    let mut s = desktop();
+    s.toggle("term");
+    let held = s.pend("term");
+    s.advance(Duration::from_secs(10));
+    assert_eq!(s.tick(), NONE);
+    assert_eq!(status(&s, "term"), ScratchpadStatus::Pending);
+    (s, held)
+}
+
+#[test]
+fn an_unmapped_claimant_closes_an_expired_pending_pad() {
+    let (mut s, held) = held_past_timeout();
+    let effects = s.unmap(held);
+    assert!(broadcasts(&effects).contains(&&changed("term", ScratchpadStatus::Closed)));
+    assert_eq!(s.tick(), NONE);
+}
+
+#[test]
+fn a_renamed_claimant_closes_an_expired_pending_pad() {
+    let (mut s, held) = held_past_timeout();
+    let effects = s.change_props(held, WindowProps::toplevel("foot"));
+    assert!(broadcasts(&effects).contains(&&changed("term", ScratchpadStatus::Closed)));
+    assert_eq!(s.tick(), NONE);
 }
 
 #[test]

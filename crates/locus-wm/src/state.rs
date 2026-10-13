@@ -76,8 +76,12 @@ impl State {
         let before = self.observe();
         let kind = event.kind();
         let mut outbox = Outbox::default();
-        self.dispatch(event, clock.now(), &mut outbox);
+        let now = clock.now();
+        self.dispatch(event, now, &mut outbox);
         self.settle();
+        if self.expire_pending(now) {
+            self.predict();
+        }
         let effects = self.diff(&before, outbox);
         #[cfg(debug_assertions)]
         if let Err(violation) = invariants::check(self) {
@@ -186,7 +190,7 @@ impl State {
                     outbox.urgent = Some(id);
                 }
             }
-            Event::Tick => self.expire_pending(now),
+            Event::Tick => {}
         }
     }
 

@@ -141,7 +141,8 @@ Snapshots, `bar.md` decoration paragraph, changelog, roadmap, version.
 
 Planned 2026-10-13. Done 2026-10-13: both phases landed as planned,
 version `0.1.5` (untagged); `locus-bar` tests green, `make ci` blocked
-by a pre-existing `locus-wm` invariants failure (fails on 5708594 too).
+by a pre-existing `locus-wm` invariants failure (fails on 5708594 too),
+fixed by change 009; `make ci` green since.
 
 | Deferred | Why | Where it would go |
 |---|---|---|

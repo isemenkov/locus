@@ -179,8 +179,9 @@ impl State {
   `Effect::Spawn` and marks the pad *pending*. The next `WindowMapped` whose
   resolved placement names that pad claims it (shown if pending, hidden
   otherwise; a pad that has a window ignores further claimants). A pending
-  pad returns to closed on the first `Tick` after `scratchpad_timeout`,
-  unless a pending window would claim it.
+  pad returns to closed on the first event after `scratchpad_timeout` at
+  which no pending window would claim it: a `Tick`, or the unmap or props
+  change that drops the last claimant.
   Toggling shows a hidden pad on its pinned output (if connected) or the
   focused one and focuses that output; hides a pad open on the focused
   output; moves a global pad open elsewhere to the focused output. One open

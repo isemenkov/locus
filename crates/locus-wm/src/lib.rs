@@ -39,8 +39,9 @@
 //!   the track focus; each redirected to its newest drawn dialog.
 //! - **Scratchpads** go closed → pending (spawned) → open or hidden when a
 //!   window a rule assigns to them maps → closed when it unmaps. A pending
-//!   pad expires on [`Event::Tick`] after `scratchpad_timeout`. At most one
-//!   is open per output.
+//!   pad expires on the first event (usually [`Event::Tick`]) after
+//!   `scratchpad_timeout` at which no pending window would claim it. At
+//!   most one is open per output.
 //! - **Animation**: [`Effect::StartAnimation`] for windows that move on the
 //!   output they stay on, and for scratchpads sliding in and out.
 //! - **Borders** take space: a tile's or scratchpad's rect is its frame and

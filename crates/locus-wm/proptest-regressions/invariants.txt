@@ -1,0 +1,7 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc ad95eb27c1014647e121db096cc626e05d1fa010bc75812163e651f5002f923c # shrinks to config = WmConfig { workspaces: 1, default_layout: Scroll, default_width: Proportion(Proportion(1.0)), focus_new: false, style: LayoutStyle { inner_gap: 0.0, outer_gap: 0.0 }, animation: AnimationConfig { enabled: true, duration: 150ms, curve: EaseOutCubic }, scratchpads: [ScratchpadDef { name: ScratchpadName("term"), command: Command { argv: ["term-cmd"] }, output: None }, ScratchpadDef { name: ScratchpadName("music"), command: Command { argv: ["music-cmd"] }, output: Some(OutputName("test-2")) }], scratchpad_timeout: 1ms, border_width: 0.0 }, ops = [Map(0), Pend(0), Pend(0), Pend(0), Map(0), Map(0), Map(0), Pend(6), MapPending(Index(0)), Map(0), Size(Index(0), 1920.0, 1920.0), Act(ToggleScratchpad(ScratchpadName("music"))), Advance(1), Map(0), Pend(0), Pend(0), Props(Index(13835058055282163712), 0, 0)]

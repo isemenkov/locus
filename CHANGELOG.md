@@ -7,6 +7,14 @@ pins one release through its `tag`; `locus-bar` and `locus-wallpaper` must
 come from the same one. Every change has its own version; versions marked
 `(untagged)` have no tag and are reached only through a branch or commit.
 
+## [0.1.6] - 2026-10-13 (untagged)
+
+### Fixed
+
+- A pending scratchpad whose window was closed or changed before drawing
+  returns to closed right away once its timeout has passed, instead of
+  on the next tick.
+
 ## [0.1.5] - 2026-10-13 (untagged)
 
 ### Fixed
