@@ -8,8 +8,28 @@ come from the same one.
 
 ## [Unreleased]
 
+### Added
+
+- `make help` (the default target) lists the targets.
+- `make clean`: removes all build caches (the dev container's target and
+  cargo registry volumes, and host `target/`, `stage/`, `dist-bin/`).
+- `make stage`: release build in the dev container, laid out under
+  `stage/` by `cargo xtask install --destdir stage`. When
+  `$XDG_CONFIG_HOME/locus` (override with `CONFIG=`) holds a config
+  crate, it is tested and built too and staged as `bin/locus`, so
+  `sudo make install` installs your config as `locus`.
+
+### Removed
+
+- `make deny`, `make snap`, `make docker-clean`: `make ci` runs
+  `cargo deny`, `make shell` runs any `cargo xtask` command, and
+  `make clean` drops the volumes.
+
 ### Changed
 
+- `make install` no longer builds on the host: it copies what
+  `make stage` built into `$(DESTDIR)$(PREFIX)`, so `sudo make install`
+  needs neither cargo nor docker.
 - Docs record the `v0.1.0` tag: release status in the implementation
   plans, and the template README no longer says the tag does not exist.
 - Documentation reorganized: a root `README.md`; `docs/` split by kind

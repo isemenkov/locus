@@ -26,9 +26,20 @@ From a checkout, build the binaries and install them with the session
 entry for display managers:
 
 ```sh
-cargo build --release
-cargo xtask install --prefix /usr/local   # or: make install PREFIX=...
+cargo xtask install --prefix /usr/local   # builds in release and installs
 ```
+
+Or build in the dev container and install on the host:
+
+```sh
+make stage              # release build in docker, laid out under stage/;
+                        # bin/locus is your ~/.config/locus build if it exists
+sudo make install       # copies stage/ into PREFIX (default /usr/local)
+```
+
+With a config crate in `~/.config/locus`, the installed `locus` is your
+config; without one it is the default. After editing it, run `make stage`
+and `sudo make install` again.
 
 This installs `locus`, `locus-bar`, `locus-wallpaper`, `locusctl`,
 `locus-session`, `share/wayland-sessions/locus.desktop` and the portal

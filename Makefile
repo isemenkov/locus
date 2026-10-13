@@ -1,47 +1,62 @@
 export UID := $(shell id -u)
 export GID := $(shell id -g)
 
+PREFIX ?= /usr/local
+CONFIG ?= $(or $(XDG_CONFIG_HOME),$(HOME)/.config)/locus
+
 DEV := docker compose run --rm dev
 GUI := docker compose run --rm gui
 
-.PHONY: build test lint fmt deny ci snap shell gui-shell nested docker-build docker-clean install
+.DEFAULT_GOAL := help
+.PHONY: help build test lint fmt ci shell gui-shell nested stage install docker-build clean
 
-build:
+help: ## List targets
+	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-12s %s\n", $$1, $$2}'
+
+build: ## Debug build of the workspace
 	$(DEV) cargo build --workspace
 
-test:
+test: ## Run the tests
 	$(DEV) cargo xtask test
 
-lint:
+lint: ## fmt check and clippy
 	$(DEV) cargo xtask lint
 
-fmt:
+fmt: ## Format the code
 	$(DEV) cargo fmt --all
 
-deny:
-	$(DEV) cargo xtask deny
-
-ci:
+ci: ## Everything CI runs: lint, tests, cargo deny, template
 	$(DEV) cargo xtask ci
 
-snap:
-	$(DEV) cargo xtask snap
-
-shell:
+shell: ## Shell in the dev container
 	$(DEV) bash
 
-gui-shell:
+gui-shell: ## Shell in the container with the host Wayland socket
 	$(GUI) bash
 
-nested:
+nested: ## Run Locus nested in the current session
 	$(GUI) locus-session
 
-# Outside docker: installs into the host's PREFIX (default /usr/local).
-install:
-	cargo xtask install $(if $(PREFIX),--prefix $(PREFIX)) $(if $(DESTDIR),--destdir $(DESTDIR))
+# The checkout is also mounted at its host path so a config crate that
+# depends on it by absolute path resolves inside the container.
+stage: ## Release build into stage/; bin/locus is your config when CONFIG has one
+	rm -rf stage
+	$(DEV) cargo xtask install --prefix $(PREFIX) --destdir stage
+	if [ -f $(CONFIG)/Cargo.toml ]; then \
+		docker compose run --rm -v $(CURDIR):$(CURDIR) -v $(CONFIG):/config -w /config \
+			-e CARGO_TARGET_DIR=/config/target dev \
+			sh -c 'cargo test --release && cargo build --release' && \
+		cp $(CONFIG)/target/release/my-locus stage$(PREFIX)/bin/locus; \
+	fi
 
-docker-build:
+install: ## Copy stage/ into PREFIX (run with sudo, no build)
+	test -d stage$(PREFIX) || { echo "run 'make stage' first" >&2; exit 1; }
+	mkdir -p $(DESTDIR)$(PREFIX)
+	cp -r --preserve=mode --remove-destination stage$(PREFIX)/. $(DESTDIR)$(PREFIX)/
+
+docker-build: ## Rebuild the dev images
 	docker compose build
 
-docker-clean:
+clean: ## Remove all build caches and staged files
 	docker compose down --volumes
+	rm -rf target stage dist-bin
