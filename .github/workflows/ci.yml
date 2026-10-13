@@ -7,7 +7,9 @@ on:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  # A newer push to master must not cancel a run that is tagging or
+  # releasing.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   CARGO_TERM_COLOR: always
@@ -48,3 +50,34 @@ jobs:
         with:
           tool: cargo-deny@0.20.2
       - run: cargo xtask deny
+
+  # A tag pushed with GITHUB_TOKEN starts no workflow, so the release runs
+  # from here.
+  tag:
+    if: github.event_name == 'push'
+    needs: [check, deny]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    outputs:
+      tag: ${{ steps.tag.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v5
+      - run: rustup toolchain install
+      - id: tag
+        run: |
+          tag=$(cargo xtask release-tag)
+          if [ -n "$tag" ] && [ -z "$(git ls-remote --tags origin "refs/tags/$tag")" ]; then
+            git tag "$tag"
+            git push origin "refs/tags/$tag"
+            echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          fi
+
+  release:
+    needs: tag
+    if: needs.tag.outputs.tag != ''
+    permissions:
+      contents: write
+    uses: ./.github/workflows/release.yml
+    with:
+      tag: ${{ needs.tag.outputs.tag }}

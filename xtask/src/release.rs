@@ -76,15 +76,12 @@ pub(crate) fn check(root: &Path, tag: Option<&str>) -> Result<Vec<String>> {
     match section(&changelog, &version) {
         None => problems.push(format!("CHANGELOG.md has no `## [{version}]` section")),
         Some((heading, body)) => {
-            let dated = heading
-                .rsplit(" - ")
-                .next()
-                .is_some_and(|date| is_date(date.trim()));
-            if !dated {
+            if untagged(heading) {
                 problems.push(format!(
-                    "CHANGELOG.md: `{heading}` needs the release date (YYYY-MM-DD)"
+                    "CHANGELOG.md: `{heading}` is marked (untagged); drop the marker to tag it"
                 ));
             }
+            problems.extend(section_problems(heading, body));
             let protocol = protocol_version(root)?;
             if !body.contains(&format!("IPC protocol version {protocol}")) {
                 problems.push(format!(
@@ -97,6 +94,71 @@ pub(crate) fn check(root: &Path, tag: Option<&str>) -> Result<Vec<String>> {
 
     problems.extend(template_problems(root, &want)?);
     Ok(problems)
+}
+
+/// `release-tag`: prints `v{version}` when the workspace version's
+/// section is tagged and `check` passes, nothing when it is untagged.
+pub(crate) fn run_tag(args: &[String]) -> Result<()> {
+    if let Some(arg) = args.first() {
+        bail!("usage: cargo xtask release-tag (not {arg})");
+    }
+    let root = std::env::current_dir().context("reading workspace root")?;
+    if let Some(tag) = needed_tag(&root)? {
+        println!("{tag}");
+    }
+    Ok(())
+}
+
+/// The tag the workspace version needs, `None` when its section is
+/// untagged; an error lists every problem in the way.
+fn needed_tag(root: &Path) -> Result<Option<String>> {
+    let version = version(root)?;
+    let changelog =
+        fs::read_to_string(root.join("CHANGELOG.md")).context("reading CHANGELOG.md")?;
+    let Some((heading, body)) = section(&changelog, &version) else {
+        bail!("CHANGELOG.md has no `## [{version}]` section");
+    };
+    let problems = if untagged(heading) {
+        section_problems(heading, body)
+    } else {
+        check(root, None)?
+    };
+    if !problems.is_empty() {
+        bail!("{}", problems.join("\n"));
+    }
+    Ok((!untagged(heading)).then(|| format!("v{version}")))
+}
+
+const UNTAGGED: &str = " (untagged)";
+
+fn untagged(heading: &str) -> bool {
+    heading.trim_end().ends_with(UNTAGGED)
+}
+
+/// A missing date, or an untagged section that must be tagged: one with
+/// `### Added` or a **Breaking:** entry.
+fn section_problems(heading: &str, body: &str) -> Vec<String> {
+    let mut problems = Vec::new();
+    let dated = heading
+        .trim_end()
+        .trim_end_matches(UNTAGGED)
+        .rsplit(" - ")
+        .next()
+        .is_some_and(|date| is_date(date.trim()));
+    if !dated {
+        problems.push(format!(
+            "CHANGELOG.md: `{heading}` needs the release date (YYYY-MM-DD)"
+        ));
+    }
+    let needs_tag = body
+        .lines()
+        .any(|line| line.trim_end() == "### Added" || line.starts_with("- **Breaking:**"));
+    if untagged(heading) && needs_tag {
+        problems.push(format!(
+            "CHANGELOG.md: `{heading}` has `### Added` or a **Breaking:** entry, so it must be tagged"
+        ));
+    }
+    problems
 }
 
 /// Every tag in `config-template/` other than `want`, each naming its
@@ -228,17 +290,17 @@ mod tests {
         dir
     }
 
-    /// The newest released version: the first `## [x.y.z]` heading.
-    fn latest_release(changelog: &str) -> Option<&str> {
+    /// The newest tagged version: the first `## [x.y.z]` heading not
+    /// marked (untagged).
+    fn latest_tag(changelog: &str) -> Option<&str> {
         changelog.lines().find_map(|line| {
             let version = line.strip_prefix("## [")?.split(']').next()?;
-            version
-                .starts_with(|c: char| c.is_ascii_digit())
+            (version.starts_with(|c: char| c.is_ascii_digit()) && !untagged(line))
                 .then_some(version)
         })
     }
 
-    const GOOD: &str = "# Changelog\n\n## [Unreleased]\n\n## [0.2.0] - 2026-11-02\n\nIPC protocol version 3.\n\n## [0.1.0] - 2026-10-09\n";
+    const GOOD: &str = "# Changelog\n\n## [0.2.0] - 2026-11-02\n\n### Added\n\nIPC protocol version 3.\n\n## [0.1.1] - 2026-10-20 (untagged)\n\n## [0.1.0] - 2026-10-09\n";
 
     #[test]
     fn a_consistent_tree_passes() {
@@ -276,6 +338,49 @@ mod tests {
     }
 
     #[test]
+    fn an_untagged_section_cannot_be_released() {
+        let dir = tree(
+            "## [0.2.0] - 2026-11-02 (untagged)\n\nIPC protocol version 3.\n",
+            "v0.2.0",
+        );
+        assert_eq!(
+            check(dir.path(), None).unwrap(),
+            [
+                "CHANGELOG.md: `## [0.2.0] - 2026-11-02 (untagged)` is marked (untagged); \
+                 drop the marker to tag it"
+            ]
+        );
+    }
+
+    #[test]
+    fn features_and_breaking_changes_must_be_tagged() {
+        let untagged = "## [0.2.0] - 2026-11-02 (untagged)";
+        let tagged = "## [0.2.0] - 2026-11-02";
+        for (heading, body, needs_tag) in [
+            (untagged, "\n### Fixed\n\n- A fix.\n", false),
+            (untagged, "\n### Added\n\n- A feature.\n", true),
+            (
+                untagged,
+                "\n### Changed\n\n- **Breaking:** a rename.\n",
+                true,
+            ),
+            (tagged, "\n### Added\n\n- A feature.\n", false),
+            (tagged, "\n### Fixed\n\n- A fix.\n", false),
+            (
+                untagged,
+                "\n### Fixed\n\n- Mentions **Breaking:** entries.\n",
+                false,
+            ),
+        ] {
+            let problems = section_problems(heading, body);
+            assert_eq!(problems.len(), usize::from(needs_tag), "{heading}{body}");
+            if needs_tag {
+                assert!(problems[0].contains("must be tagged"), "{problems:?}");
+            }
+        }
+    }
+
+    #[test]
     fn the_protocol_version_must_be_in_the_section() {
         let dir = tree(
             "## [0.2.0] - 2026-11-02\n\nNothing.\n\n## [0.1.0] - 2026-10-09\n\nIPC protocol version 3.\n",
@@ -299,28 +404,57 @@ mod tests {
     }
 
     #[test]
-    fn the_latest_release_skips_unreleased() {
-        assert_eq!(latest_release(GOOD), Some("0.2.0"));
-        assert_eq!(latest_release("# Changelog\n\n## [Unreleased]\n"), None);
+    fn the_needed_tag_follows_the_section() {
+        let dir = tree(GOOD, "v0.2.0");
+        assert_eq!(needed_tag(dir.path()).unwrap().as_deref(), Some("v0.2.0"));
+
+        let dir = tree(
+            "## [0.2.0] - 2026-11-02 (untagged)\n\n### Fixed\n\n## [0.1.0] - 2026-10-09\n",
+            "v0.1.0",
+        );
+        assert_eq!(needed_tag(dir.path()).unwrap(), None);
+
+        let dir = tree(
+            "## [0.2.0] - 2026-11-02 (untagged)\n\n### Added\n\n## [0.1.0] - 2026-10-09\n",
+            "v0.1.0",
+        );
+        let err = needed_tag(dir.path()).unwrap_err().to_string();
+        assert!(err.contains("must be tagged"), "{err}");
+
+        let dir = tree(GOOD, "v0.1.0");
+        let err = needed_tag(dir.path()).unwrap_err().to_string();
+        assert!(err.contains("names tag v0.1.0"), "{err}");
     }
 
-    /// Between releases the template names the last released version,
-    /// once a version section exists it must be ready to tag.
+    #[test]
+    fn the_latest_tag_skips_untagged_versions() {
+        assert_eq!(latest_tag(GOOD), Some("0.2.0"));
+        assert_eq!(
+            latest_tag("## [0.1.1] - 2026-10-20 (untagged)\n\n## [0.1.0] - 2026-10-09\n"),
+            Some("0.1.0")
+        );
+        assert_eq!(
+            latest_tag("# Changelog\n\n## [0.1.0] - 2026-10-09 (untagged)\n"),
+            None
+        );
+    }
+
+    /// An untagged version leaves the template on the last tag; a tagged
+    /// one must be ready to tag.
     #[test]
     fn this_checkout_names_one_tag() {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
         let version = version(root).unwrap();
         let changelog = fs::read_to_string(root.join("CHANGELOG.md")).unwrap();
-        let problems: Vec<String> = if section(&changelog, &version).is_some() {
-            check(root, None)
-                .unwrap()
-                .into_iter()
-                .filter(|p| !p.starts_with("CHANGELOG.md: `## ["))
-                .collect()
+        let (heading, body) = section(&changelog, &version)
+            .unwrap_or_else(|| panic!("CHANGELOG.md has no `## [{version}]` section"));
+        let problems = if untagged(heading) {
+            let mut problems = section_problems(heading, body);
+            let tagged = latest_tag(&changelog).unwrap();
+            problems.extend(template_problems(root, &format!("v{tagged}")).unwrap());
+            problems
         } else {
-            assert!(changelog.contains("## [Unreleased]"));
-            let released = latest_release(&changelog).unwrap();
-            template_problems(root, &format!("v{released}")).unwrap()
+            check(root, None).unwrap()
         };
         assert!(problems.is_empty(), "{problems:?}");
     }

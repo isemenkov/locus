@@ -4,9 +4,24 @@ All notable changes to Locus are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html). A config crate
 pins one release through its `tag`; `locus-bar` and `locus-wallpaper` must
-come from the same one.
+come from the same one. Every change has its own version; versions marked
+`(untagged)` have no tag and are reached only through a branch or commit.
 
-## [Unreleased]
+## [0.1.2] - 2026-10-13 (untagged)
+
+### Changed
+
+- Every change raises the version and gets its own section here, and
+  `[Unreleased]` is gone. Features and breaking changes are tagged; CI
+  pushes their tag and drafts the release once `master` is green. Other
+  versions are marked `(untagged)`.
+- `cargo xtask release-check` refuses a section marked `(untagged)`, and
+  `cargo xtask ci` fails when a section with `### Added` or a
+  **Breaking:** entry is marked `(untagged)`.
+- New `cargo xtask release-tag` prints the tag the current version needs,
+  if any.
+
+## [0.1.1] - 2026-10-13 (untagged)
 
 ### Added
 
@@ -125,5 +140,4 @@ version 1.
   from GDM or SDDM.
 - `locusctl debug frames` reports no damage share on the udev backend.
 
-[Unreleased]: https://github.com/isemenkov/locus/compare/v0.1.0...HEAD
 [0.1.0]: https://github.com/isemenkov/locus/releases/tag/v0.1.0

@@ -22,7 +22,7 @@ locus/
     locusctl/                 CLI binary over locus-ipc
   config-template/            starter user-config crate (copied to ~/.config/locus); own [workspace],
                               tested by `cargo xtask template` against the checkout
-  xtask/                      dev automation: lint, test, deny, deps (DAG check), snap, template, ci, run-nested
+  xtask/                      dev automation: lint, test, deny, deps (DAG check), snap, template, ci, run-nested, release-check, release-tag
   docs/                       architecture/, plans/, research/, roadmap, process (docs/README.md)
 ```
 

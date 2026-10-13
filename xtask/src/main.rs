@@ -34,6 +34,9 @@ commands:
           a clean tree, a dated CHANGELOG.md section for the workspace
           version with the IPC protocol version, every config-template tag
           equal to v{version}; then ci
+  release-tag
+          print v{version} when its CHANGELOG.md section is tagged and ready,
+          nothing when it is (untagged)
   bench   divan benchmarks of the pure hot paths (rules, layout, wm, render)
           [args...] go to every bench binary; not part of ci
   replay <log> [--redact <out>]
@@ -62,6 +65,7 @@ fn main() -> Result<()> {
         "bench" => bench(&rest),
         "install" => install::run(&rest),
         "release-check" => release::run(&rest),
+        "release-tag" => release::run_tag(&rest),
         "ci" => ci(),
         "help" | "-h" | "--help" => {
             println!("{USAGE}");

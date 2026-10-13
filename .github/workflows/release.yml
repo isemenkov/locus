@@ -10,6 +10,12 @@ on:
       tag:
         description: "Existing tag to release, e.g. v0.1.0"
         required: true
+  # CI calls this after pushing a tag it created.
+  workflow_call:
+    inputs:
+      tag:
+        type: string
+        required: true
 
 permissions:
   contents: write

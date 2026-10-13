@@ -41,7 +41,7 @@ The morphly step-plan format, as in
 - **Sources of truth**: specs, upstream code, files the change copies
   from.
 - **Decisions** table (decision, proposal, why), including the version
-  bump: its level and why.
+  bump: its level and why, and whether the version is tagged.
 - **Files created / modified**.
 - **Phases** (`## Phase A — …`), each small enough to review alone.
 - **Tests**, **Definition of done** (including the version and changelog
@@ -53,9 +53,10 @@ The morphly step-plan format, as in
 ## Versioning
 
 The workspace version lives once, in `[workspace.package] version` of the
-root `Cargo.toml`; every crate inherits it. It names the next release, and
-is bumped by [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
-against the last released version (the newest `vX.Y.Z` git tag):
+root `Cargo.toml`; every crate inherits it. Every change raises it one
+step from the current version by
+[Semantic Versioning](https://semver.org/spec/v2.0.0.html), whether or
+not the version is tagged:
 
 | Change | Before 1.0 (`0.y.z`) | From 1.0 (`x.y.z`) |
 |---|---|---|
@@ -63,21 +64,30 @@ against the last released version (the newest `vX.Y.Z` git tag):
 | New feature, backwards compatible | patch (`0.y.z+1`) | minor (`x.y+1.0`) |
 | Fix, refactor, dependency bump, docs, tooling | patch (`0.y.z+1`) | patch (`x.y.z+1`) |
 
-- Bump at most once per release: if the version is already ahead of the
-  last tag by the same or a larger step, leave it; if this change needs a
-  larger step, raise it (e.g. pending `0.2.1` plus a breaking change
-  becomes `0.3.0`). With no tag yet, the current version is the first
-  release and stays.
-- Record the change under `## [Unreleased]` in `CHANGELOG.md` (Added,
-  Changed, Deprecated, Removed, Fixed, Security); breaking entries start
-  with **Breaking:**. The release step renames the heading to the version.
+- One change, one version. The change adds its own section on top of
+  `CHANGELOG.md`, `## [x.y.z] - YYYY-MM-DD`, with Added, Changed,
+  Deprecated, Removed, Fixed or Security subsections; breaking entries
+  start with **Breaking:**.
+- Tags are required for breaking changes and features: a section with
+  `### Added` or a **Breaking:** entry is tagged. Other versions are
+  untagged, and their heading ends with ` (untagged)`; drop the marker
+  to tag one anyway. `make ci` fails on an untagged section that needs
+  a tag, and `cargo xtask release-check` refuses an untagged one.
+- A tagged version moves every `tag = "vX.Y.Z"` and `--tag vX.Y.Z` in
+  `config-template/` to its own tag and states `IPC protocol version N`
+  in its section, in the same commit. Untagged versions leave
+  `config-template/` on the last tagged version. Only tagged versions get
+  a link at the bottom of `CHANGELOG.md`.
+- CI tags: on a push to `master`, once `check` and `deny` pass, the `tag`
+  job runs `cargo xtask release-tag`; when the current version's section
+  is tagged and `vX.Y.Z` does not exist yet, it pushes the tag and runs
+  the release workflow, which drafts the GitHub release. Pushing a tag by
+  hand starts the same workflow.
 - Wire formats version separately and bump only when their format breaks:
   `locus_ipc::PROTOCOL_VERSION` (`crates/locus-ipc/src/lib.rs`) and the
   event log `locus_wm::log::VERSION` (`crates/locus-wm/src/log.rs`). Either
   bump is a breaking change for the workspace version too; say so in the
-  changelog and in the version line of the release section.
-- `config-template/Cargo.toml` pins `tag = "vX.Y.Z"`; move it to the new
-  tag only when that release is tagged.
+  changelog section.
 - Config-only changes skip the bump unless they change shipped defaults
   in `config-template/`, which is a patch.
 

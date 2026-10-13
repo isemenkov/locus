@@ -22,7 +22,7 @@ error[unclaimed_scratchpad]: scratchpad `term` can never get a window: no rule a
 Start from `locus::default_config()` instead of `Config::builder()` if you
 only want to change a few things; its fields are plain data.
 
-The dependency names the `v0.1.0` tag. To follow unreleased changes,
+The dependency names the `v0.1.0` tag. To follow untagged versions,
 point it at a branch or a local checkout instead:
 
 ```toml
