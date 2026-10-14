@@ -63,8 +63,9 @@ pub struct BarStyle {
     /// Logical pixels between the groups and the bar's edges.
     pub margin: f32,
     pub decoration: Decoration,
-    /// Logical pixels of icon glyphs (Nerd Font and emoji characters);
-    /// `None` draws them at the text size.
+    /// Logical pixels of icons: `{icon}` values, workspace icons, Nerd
+    /// Font and emoji characters, tray icons. `None` draws glyphs at the
+    /// text size and tray icons the bar's height less padding.
     pub icon_size: Option<f32>,
 }
 
@@ -177,9 +178,9 @@ pub struct LayoutIcons {
 impl Default for LayoutIcons {
     fn default() -> Self {
         Self {
-            scroll: "\u{f0db}".to_owned(),
-            stack: "\u{f24d}".to_owned(),
-            grid: "\u{f00a}".to_owned(),
+            scroll: "\u{f056c}".to_owned(),
+            stack: "\u{f17f1}".to_owned(),
+            grid: "\u{f0570}".to_owned(),
         }
     }
 }
@@ -309,6 +310,8 @@ pub struct BatteryOptions {
     pub warning: u8,
     /// Percent at or below which a discharging battery is urgent.
     pub critical: u8,
+    /// Hide while full or plugged in and not charging.
+    pub hide_full: bool,
     pub commands: ClickCommands,
     pub style: WidgetStyle,
 }
@@ -327,6 +330,7 @@ impl Default for BatteryOptions {
             icons: vec!["BAT".to_owned()],
             warning: 20,
             critical: 10,
+            hide_full: false,
             commands: ClickCommands::default(),
             style: WidgetStyle::default(),
         }
@@ -346,6 +350,8 @@ pub struct VolumeOptions {
     pub step: u32,
     /// Percent.
     pub max: u32,
+    /// Hide while muted.
+    pub hide_muted: bool,
     pub commands: ClickCommands,
     pub style: WidgetStyle,
 }
@@ -372,6 +378,7 @@ impl Default for VolumeOptions {
             icons: vec!["VOL".to_owned()],
             step: 5,
             max: 100,
+            hide_muted: false,
             commands: ClickCommands::default(),
             style: WidgetStyle::default(),
         }
@@ -389,6 +396,8 @@ pub struct NetworkOptions {
     pub format_disconnected: String,
     /// Picked by wifi strength, weakest first.
     pub icons: Vec<String>,
+    /// Hide instead of showing `format_disconnected`.
+    pub hide_disconnected: bool,
     pub commands: ClickCommands,
     pub style: WidgetStyle,
 }
@@ -405,6 +414,7 @@ impl Default for NetworkOptions {
             format_other: "{name}".to_owned(),
             format_disconnected: "OFF".to_owned(),
             icons: vec!["WIFI".to_owned()],
+            hide_disconnected: false,
             commands: ClickCommands::default(),
             style: WidgetStyle::default(),
         }
@@ -454,6 +464,10 @@ pub struct BluetoothOptions {
     pub separator: String,
     /// Picked by connected devices, none first; the last covers the rest.
     pub icons: Vec<String>,
+    /// Hide instead of showing `format_none`.
+    pub hide_disconnected: bool,
+    /// Hide instead of showing `format_off`.
+    pub hide_off: bool,
     pub commands: ClickCommands,
     pub style: WidgetStyle,
 }
@@ -470,6 +484,8 @@ impl Default for BluetoothOptions {
             format_off: "BT OFF".to_owned(),
             separator: ", ".to_owned(),
             icons: vec!["BT".to_owned()],
+            hide_disconnected: false,
+            hide_off: false,
             commands: ClickCommands::default(),
             style: WidgetStyle::default(),
         }
@@ -613,6 +629,8 @@ pub struct MprisOptions {
     /// up to the first `.`: `firefox` drops
     /// `org.mpris.MediaPlayer2.firefox.instance_1_42`.
     pub ignore: Vec<String>,
+    /// Hide while paused or stopped.
+    pub hide_paused: bool,
     pub commands: ClickCommands,
     pub style: WidgetStyle,
 }
@@ -627,6 +645,7 @@ impl Default for MprisOptions {
             format: "{status} {artist} - {title}".to_owned(),
             max_chars: 60,
             ignore: Vec::new(),
+            hide_paused: false,
             commands: ClickCommands::default(),
             style: WidgetStyle::default(),
         }
@@ -644,7 +663,7 @@ pub struct WidgetStyle {
     /// without a decoration, else a faint wash of its foreground.
     pub background: Option<Color>,
     pub decoration: Option<Decoration>,
-    /// Instead of the bar's.
+    /// Instead of the bar's; also sizes `tray` icons.
     pub icon_size: Option<f32>,
 }
 
@@ -747,6 +766,7 @@ struct MicrophoneOptions {
     icons: Vec<String>,
     step: u32,
     max: u32,
+    hide_muted: bool,
     commands: ClickCommands,
     style: WidgetStyle,
 }

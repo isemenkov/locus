@@ -128,13 +128,22 @@ locus-bar/src/
   `keyboard_layout` takes `{short}`, `{name}` and `{icon}` (its `icons`
   map by short name, else `{short}`) and switches layouts on a left click
   and the wheel.
-- **Icon size.** `Cx::measure` and `Cx::draw` cut every string into runs
-  of icons (Private Use Area and emoji characters, `text::pieces`) and
-  of other text; icon runs are shaped at `icon_size` (the widget's
-  `WidgetStyle`, else `BarStyle`, else the text size), each run centred
-  on the bar's middle. Equal sizes keep one run, so a bar without
-  `icon_size` draws exactly as before. A width limit cuts the run it
-  falls in with `…` and drops the rest.
+- **Icon size.** Widgets draw a `text::Line`: text and icon pieces in
+  order. `{icon}` values and workspace icons are icon pieces whatever
+  their characters; other text is cut into icons (Private Use Area and
+  emoji characters, `text::pieces`) and the rest. `Cx::measure` and
+  `Cx::draw` shape each piece as its own run, icons at `icon_size` (the
+  widget's `WidgetStyle`, else `BarStyle`, else the text size), each run
+  centred on the bar's middle. A width limit cuts the run it falls in
+  with `…` and drops the rest. Tray icons take the same `icon_size`
+  chain, else bar height − 2 × padding.
+- **Hiding.** A widget is hidden while its source is absent or its
+  format renders empty. `hide_<state>` options (default `false`) hide it
+  in a state that has a format: `bluetooth.hide_disconnected`
+  (`format_none`) and `hide_off` (`format_off`), `battery.hide_full`
+  (`Full` or `NotCharging`), `network.hide_disconnected`,
+  `volume`/`microphone` `hide_muted`, `mpris.hide_paused` (paused or
+  stopped).
 - **Layout and style.** Left from the left edge, right from the right,
   center centred and shifted clear of both; on overflow the title (else
   the last left widget) shrinks with `…`, then widgets are hidden.
@@ -225,7 +234,7 @@ locus-bar/src/
   RGBA; `IconName` in `IconThemePath`, then the `tray.icon_theme` through
   `freedesktop-icons`, PNG by `tiny-skia`, SVG by `resvg`; attention
   icons while `NeedsAttention`; by-name cache cleared past 128 entries.
-  Icon size: bar height − 2 × padding at the largest output scale.
+  Icon size: `widgets::tray_icon_size` at the largest output scale.
   Tokio stays out of this crate too.
 - **Features.** `pipewire` and `dbus`, both default. Without one its
   widgets are hidden and the bar says so once at `info`. CI lints

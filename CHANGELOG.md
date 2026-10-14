@@ -7,6 +7,37 @@ pins one release through its `tag`; `locus-bar` and `locus-wallpaper` must
 come from the same one. Every change has its own version; versions marked
 `(untagged)` have no tag and are reached only through a branch or commit.
 
+## [0.4.0] - 2026-10-14
+
+IPC protocol version 1; event log format version 1.
+
+### Added
+
+- Bar hide options, all `false` by default: `bluetooth`
+  `hide_disconnected` (powered, nothing connected) and `hide_off`,
+  `battery` `hide_full` (full, or plugged in and not charging),
+  `network` `hide_disconnected`, `volume` and `microphone` `hide_muted`,
+  `mpris` `hide_paused` (paused or stopped). The template's `bluetooth`
+  widget hides while nothing is connected or the adapter is off.
+
+### Changed
+
+- Every `{icon}` value and workspace icon is drawn at the icon size
+  whatever its characters (`BAT`, `⏻`, flags), as its own run apart from
+  the text. Nerd Font and emoji characters elsewhere still count as
+  icons.
+- Tray icons follow `icon_size` too: the tray's `style.icon_size`, else
+  `bar.style.icon_size`, else the bar's height less padding as before.
+  A config with `bar.style.icon_size` set gets tray icons that size.
+- `LayoutIcons` defaults are Material Design glyphs: `scroll` U+F056C
+  (view carousel), `stack` U+F17F1 (card multiple), `grid` U+F0570
+  (view grid). The template draws bar icons at 16, its `layout` icon at 18, its
+  `keyboard_layout` icon at 14 and its `volume` icon at 18.
+- **Breaking:** `BatteryOptions`, `VolumeOptions`, `NetworkOptions`,
+  `BluetoothOptions` and `MprisOptions` gain the hide fields. A config
+  that lists every field of these structs no longer compiles; add the
+  new fields or end the literal with `..Default::default()`.
+
 ## [0.3.0] - 2026-10-13
 
 IPC protocol version 1; event log format version 1.

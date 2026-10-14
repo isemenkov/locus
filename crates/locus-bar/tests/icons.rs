@@ -7,7 +7,8 @@ use locus_bar::OutputView;
 use locus_bar::engine::{Button, Click};
 use locus_bar::model::View;
 use locus_config::{
-    BarConfig, KeyboardLayoutOptions, LayoutIcons, LayoutOptions, WidgetConfig, WidgetStyle,
+    BarConfig, BatteryOptions, KeyboardLayoutOptions, LayoutIcons, LayoutOptions, TrayOptions,
+    WidgetConfig, WidgetStyle, WorkspacesOptions,
 };
 use locus_core::Action;
 use locus_ipc::KeyboardLayout;
@@ -79,6 +80,64 @@ fn the_bar_size_applies_unless_the_widget_sets_its_own() {
     assert!(from_bar > plain);
     config.right = vec![layout(ICON, Some(14.0))];
     assert_eq!(width(config), plain);
+}
+
+fn sized(icon_size: Option<f32>) -> WidgetStyle {
+    WidgetStyle {
+        icon_size,
+        ..WidgetStyle::default()
+    }
+}
+
+#[test]
+fn icon_placeholders_take_the_icon_size_whatever_their_characters() {
+    let battery = |icon_size| {
+        right(WidgetConfig::Battery(BatteryOptions {
+            icons: vec!["BAT".into()],
+            style: sized(icon_size),
+            ..BatteryOptions::default()
+        }))
+    };
+    let plain = width(battery(None));
+    let big = width(battery(Some(24.0)));
+    assert!(big > plain, "{big} <= {plain}");
+}
+
+#[test]
+fn workspace_icons_take_the_icon_size() {
+    let workspaces = |icon_size| {
+        right(WidgetConfig::Workspaces(WorkspacesOptions {
+            style: sized(icon_size),
+            ..WorkspacesOptions::default()
+        }))
+    };
+    let plain = width(workspaces(None));
+    let big = width(workspaces(Some(24.0)));
+    assert!(big > plain, "{big} <= {plain}");
+}
+
+#[test]
+fn tray_icons_follow_the_icon_size() {
+    let tray = |icon_size| {
+        right(WidgetConfig::Tray(TrayOptions {
+            style: sized(icon_size),
+            ..TrayOptions::default()
+        }))
+    };
+    let handoff = |config| locus_bar::widgets::tray_icon_size(&common::handoff(config));
+    let config = tray(None);
+    let fallback = f32::from(u16::try_from(config.height).unwrap()) - 2.0 * config.style.padding;
+    assert_eq!(handoff(config.clone()), fallback);
+    assert_eq!(handoff(tray(Some(12.0))), 12.0);
+    let mut from_bar = config;
+    from_bar.style.icon_size = Some(20.0);
+    assert_eq!(handoff(from_bar.clone()), 20.0);
+    from_bar.right = vec![WidgetConfig::Tray(TrayOptions {
+        style: sized(Some(10.0)),
+        ..TrayOptions::default()
+    })];
+    assert_eq!(handoff(from_bar), 10.0);
+    assert!(width(tray(Some(24.0))) > width(tray(None)));
 }
 
 #[test]

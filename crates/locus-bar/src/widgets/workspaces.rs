@@ -4,6 +4,7 @@ use tiny_skia::{Paint, PathBuilder, Pixmap, Rect, Stroke, Transform};
 
 use super::{Cx, Look, Widget};
 use crate::engine::layout::Span;
+use crate::engine::text::Line;
 use crate::engine::{Button, Click};
 use crate::model::{OutputView, View};
 
@@ -30,7 +31,7 @@ enum Target {
 #[derive(Clone, Debug)]
 struct Item {
     target: Target,
-    text: String,
+    text: Line,
     color: Color,
     /// From the widget's left edge.
     x: f32,
@@ -58,11 +59,11 @@ impl Workspaces {
             if !(options.show_empty || !ws.empty || ws.active) {
                 continue;
             }
-            let text = ws
-                .icon
-                .clone()
-                .or_else(|| ws.label.clone())
-                .unwrap_or_else(|| ws.number.to_string());
+            let text = match (&ws.icon, &ws.label) {
+                (Some(icon), _) => Line::icon(icon),
+                (None, Some(label)) => Line::from(label.as_str()),
+                (None, None) => Line::from(ws.number.to_string()),
+            };
             let color = if ws.urgent {
                 urgent
             } else if ws.active {
@@ -99,6 +100,7 @@ impl Workspaces {
                     .chars()
                     .next()
                     .map(|c| c.to_uppercase().collect::<String>())
+                    .map(Line::from)
                     .unwrap_or_default();
                 let color = match pad.status {
                     ScratchpadStatus::Closed => dim,

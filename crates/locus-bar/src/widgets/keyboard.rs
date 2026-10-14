@@ -3,6 +3,7 @@ use locus_core::Action;
 
 use super::{Cx, Label};
 use crate::engine::format::render;
+use crate::engine::text::Line;
 use crate::engine::{Button, Click};
 use crate::model::View;
 
@@ -13,7 +14,7 @@ pub struct KeyboardLayoutWidget {
 }
 
 impl Label for KeyboardLayoutWidget {
-    fn label(&self, view: View<'_>, cx: &Cx<'_>) -> Option<(String, Color)> {
+    fn label(&self, view: View<'_>, cx: &Cx<'_>) -> Option<(Line, Color)> {
         let layout = view.system.keyboard.as_ref()?;
         let text = render(&self.options.format, |name| match name {
             "short" => layout.short.clone(),

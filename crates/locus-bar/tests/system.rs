@@ -8,13 +8,18 @@ use locus_bar::engine::{
     Button, Click, Engine, MprisAction, MprisCommand, TrayAction, TrayCommand, TrayMenuClick,
     VolumeCommand,
 };
-use locus_bar::model::{BluetoothState, SystemState, SystemUpdate, View, VolumeState};
+use locus_bar::model::{
+    BatteryStatus, BluetoothState, NetworkKind, PlaybackStatus, SystemState, SystemUpdate, View,
+    VolumeState,
+};
 use locus_bar::widgets::{
-    Bluetooth, Clock, Cpu, Cx, Label, Memory, Microphone, NetSpeedWidget, Sources, Temperature,
+    Battery, Bluetooth, Clock, Cpu, Cx, Label, Memory, Microphone, Mpris, NetSpeedWidget, Network,
+    Sources, Temperature, Volume,
 };
 use locus_config::{
-    BarConfig, BarHandoff, BluetoothOptions, ClockOptions, Color, CpuOptions, MemoryOptions,
-    NetSpeedOptions, TemperatureOptions, VolumeOptions, WidgetConfig,
+    BarConfig, BarHandoff, BatteryOptions, BluetoothOptions, ClockOptions, Color, CpuOptions,
+    MemoryOptions, MprisOptions, NetSpeedOptions, NetworkOptions, TemperatureOptions,
+    VolumeOptions, WidgetConfig,
 };
 use locus_core::{Action, Command, OutputRef};
 
@@ -221,7 +226,7 @@ fn microphone_mutes_on_click_and_steps_on_the_wheel() {
 }
 
 /// The text and colour `widget` shows in `system` under `config`.
-fn label(widget: &impl Label, config: BarConfig, system: &SystemState) -> Option<(String, Color)> {
+fn label(widget: &dyn Label, config: BarConfig, system: &SystemState) -> Option<(String, Color)> {
     let handoff: BarHandoff = handoff(config);
     let mut text = text();
     let cx = Cx {
@@ -235,10 +240,12 @@ fn label(widget: &impl Label, config: BarConfig, system: &SystemState) -> Option
         output: &output,
         system,
     };
-    widget.label(view, &cx)
+    widget
+        .label(view, &cx)
+        .map(|(line, color)| (line.to_string(), color))
 }
 
-fn shows(widget: &impl Label, config: BarConfig, system: &SystemState) -> Option<String> {
+fn shows(widget: &dyn Label, config: BarConfig, system: &SystemState) -> Option<String> {
     label(widget, config, system).map(|(text, _)| text)
 }
 
@@ -443,6 +450,100 @@ fn bluetooth_formats_follow_power_and_devices() {
     );
     let (_, off) = label(&bluetooth, config.clone(), &with(false, &[])).unwrap();
     assert_eq!(off, config.style.dim);
+}
+
+#[test]
+fn hide_options_hide_their_state_only() {
+    let config = bar();
+    let at = |widget: &dyn Fn(&SystemState) -> Option<String>, edit: &dyn Fn(&mut SystemState)| {
+        let mut system = system();
+        edit(&mut system);
+        widget(&system)
+    };
+
+    let bluetooth = |hide_disconnected, hide_off| Bluetooth {
+        options: BluetoothOptions {
+            hide_disconnected,
+            hide_off,
+            ..BluetoothOptions::default()
+        },
+    };
+    let devices = |powered, devices: Vec<String>| {
+        move |s: &mut SystemState| {
+            s.bluetooth = Some(BluetoothState {
+                powered,
+                devices: devices.clone(),
+            });
+        }
+    };
+    let bt =
+        |w: Bluetooth, edit: &dyn Fn(&mut SystemState)| at(&|s| shows(&w, config.clone(), s), edit);
+    assert!(bt(bluetooth(true, false), &devices(true, vec![])).is_none());
+    assert!(bt(bluetooth(true, false), &devices(false, vec![])).is_some());
+    assert!(bt(bluetooth(true, false), &devices(true, vec!["A".into()])).is_some());
+    assert!(bt(bluetooth(false, true), &devices(false, vec![])).is_none());
+    assert!(bt(bluetooth(false, true), &devices(true, vec![])).is_some());
+    assert!(bt(bluetooth(false, false), &devices(true, vec![])).is_some());
+
+    let battery = Battery {
+        index: 0,
+        options: BatteryOptions {
+            hide_full: true,
+            ..BatteryOptions::default()
+        },
+    };
+    let status = |status| move |s: &mut SystemState| s.battery.get_mut(&0).unwrap().status = status;
+    let bat = |edit: &dyn Fn(&mut SystemState)| at(&|s| shows(&battery, config.clone(), s), edit);
+    assert!(bat(&status(BatteryStatus::Full)).is_none());
+    assert!(bat(&status(BatteryStatus::NotCharging)).is_none());
+    assert!(bat(&status(BatteryStatus::Charging)).is_some());
+    assert!(bat(&status(BatteryStatus::Discharging)).is_some());
+
+    let network = Network {
+        options: NetworkOptions {
+            hide_disconnected: true,
+            ..NetworkOptions::default()
+        },
+    };
+    let kind = |kind| move |s: &mut SystemState| s.network.as_mut().unwrap().kind = kind;
+    let net = |edit: &dyn Fn(&mut SystemState)| at(&|s| shows(&network, config.clone(), s), edit);
+    assert!(net(&kind(NetworkKind::Disconnected)).is_none());
+    assert!(net(&kind(NetworkKind::Wifi)).is_some());
+
+    let hide_muted = VolumeOptions {
+        hide_muted: true,
+        ..VolumeOptions::default()
+    };
+    let volume = Volume {
+        options: hide_muted.clone(),
+    };
+    let microphone = Microphone {
+        options: hide_muted,
+    };
+    let muted = |muted| {
+        move |s: &mut SystemState| {
+            s.volume.as_mut().unwrap().muted = muted;
+            s.microphone.as_mut().unwrap().muted = muted;
+        }
+    };
+    for widget in [&volume as &dyn Label, &microphone] {
+        let shown =
+            |edit: &dyn Fn(&mut SystemState)| at(&|s| shows(widget, config.clone(), s), edit);
+        assert!(shown(&muted(true)).is_none());
+        assert!(shown(&muted(false)).is_some());
+    }
+
+    let mpris = Mpris {
+        options: MprisOptions {
+            hide_paused: true,
+            ..MprisOptions::default()
+        },
+    };
+    let playback = |status| move |s: &mut SystemState| s.mpris.as_mut().unwrap().status = status;
+    let player = |edit: &dyn Fn(&mut SystemState)| at(&|s| shows(&mpris, config.clone(), s), edit);
+    assert!(player(&playback(PlaybackStatus::Paused)).is_none());
+    assert!(player(&playback(PlaybackStatus::Stopped)).is_none());
+    assert!(player(&playback(PlaybackStatus::Playing)).is_some());
 }
 
 #[test]

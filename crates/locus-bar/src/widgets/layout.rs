@@ -5,6 +5,7 @@ use tiny_skia::Pixmap;
 use super::{Cx, Widget};
 use crate::engine::format::render;
 use crate::engine::layout::Span;
+use crate::engine::text::Line;
 use crate::engine::{Button, Click};
 use crate::model::View;
 
@@ -24,7 +25,7 @@ fn name(layout: LayoutKind) -> &'static str {
 
 impl LayoutWidget {
     /// `None` hides the widget.
-    fn text(&self, view: View<'_>) -> Option<String> {
+    fn text(&self, view: View<'_>) -> Option<Line> {
         let layout = view.output.layout?;
         let icons = &self.options.icons;
         let icon = match layout {

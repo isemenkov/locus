@@ -14,12 +14,28 @@ fn placeholders_are_filled_and_escapes_kept() {
         "percent" => "42".to_owned(),
         _ => "?".to_owned(),
     };
-    assert_eq!(render("{icon} {percent}%", value), "BAT 42%");
-    assert_eq!(render("{{percent}} {percent}", value), "{percent} 42");
-    assert_eq!(render("{other}", value), "?");
-    assert_eq!(render("plain", value), "plain");
-    assert_eq!(render("", value), "");
-    assert_eq!(render("broken {", value), "broken {");
+    assert_eq!(render("{icon} {percent}%", value).to_string(), "BAT 42%");
+    assert_eq!(
+        render("{{percent}} {percent}", value).to_string(),
+        "{percent} 42"
+    );
+    assert_eq!(render("{other}", value).to_string(), "?");
+    assert_eq!(render("plain", value).to_string(), "plain");
+    assert_eq!(render("", value).to_string(), "");
+    assert_eq!(render("broken {", value).to_string(), "broken {");
+}
+
+#[test]
+fn icon_placeholders_are_icon_pieces() {
+    let value = |name: &str| match name {
+        "icon" => "BAT".to_owned(),
+        _ => "\u{2193} 42".to_owned(),
+    };
+    let line = render("{icon} {percent}% \u{f028}", value);
+    assert_eq!(
+        line.pieces().collect::<Vec<_>>(),
+        [("BAT", true), (" \u{2193} 42% ", false), ("\u{f028}", true)]
+    );
 }
 
 #[test]
@@ -79,7 +95,7 @@ proptest! {
     #[test]
     fn valid_templates_leave_no_placeholder(template in template(), value in "[a-z0-9]{0,4}") {
         locus_config::format::check(&template, &["icon", "percent", "time", "status"]).unwrap();
-        let out = render(&template, |_| value.clone());
+        let out = render(&template, |_| value.clone()).to_string();
         let escaped = template.matches("{{").count() + template.matches("}}").count();
         let braces = out.matches(['{', '}']).count();
         prop_assert_eq!(braces, escaped);

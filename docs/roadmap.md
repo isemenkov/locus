@@ -181,6 +181,7 @@ is added with status `planned` and updated when the change lands.
 | 009 | Pending scratchpads close on the event that drops their last pending claimant once the timeout has passed, not on the next tick | [009-pad-expiry-on-every-event](plans/changes/009-pad-expiry-on-every-event.md) | done |
 | 010 | Widget options move into the bar's widget lists, one set per instance; `bar.widgets` and `date` removed | [010-per-instance-widget-options](plans/changes/010-per-instance-widget-options.md) | done; manual check pending |
 | 011 | Bar icon size (`icon_size` for glyph icons), `layout` widget icon form, `keyboard_layout` widget with layout switching actions and IPC event | [011-bar-icons-and-keyboard-layout](plans/changes/011-bar-icons-and-keyboard-layout.md) | done; manual checks pending |
+| 012 | Icons drawn as their own pieces (`{icon}`, workspace icons, tray) so `icon_size` reaches every icon; `hide_<state>` options on bluetooth, battery, network, volume, microphone, mpris | [012-bar-icon-pieces-and-hide-options](plans/changes/012-bar-icon-pieces-and-hide-options.md) | done; manual check pending |
 
 ## Dependency notes
 Steps 1-7 are pure crates: build and test without GPU, seat or Wayland

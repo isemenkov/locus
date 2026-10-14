@@ -13,6 +13,8 @@ mod title;
 mod tray;
 mod workspaces;
 
+use std::borrow::Cow;
+
 use locus_config::{
     BarHandoff, BatteryOptions, ClickCommands, ClockOptions, Color, CpuOptions, Decoration,
     MemoryOptions, MprisOptions, NetSpeedOptions, TemperatureOptions, TrayOptions, WidgetConfig,
@@ -22,7 +24,7 @@ use locus_core::{Action, Command};
 use tiny_skia::Pixmap;
 
 use crate::engine::layout::Span;
-use crate::engine::text::{Run, Text, pieces};
+use crate::engine::text::{Line, Run, Text};
 use crate::engine::{Button, Click};
 use crate::model::View;
 
@@ -88,29 +90,36 @@ impl Cx<'_> {
         }
     }
 
-    /// `text` as runs: icons at the look's icon size, the rest at the
-    /// text size. One run when both sizes are equal.
-    fn runs<'t>(&self, look: &'t Look, text: &'t str) -> Vec<Run<'t>> {
+    /// `line` as (text, size) runs: one per piece, icons at the look's
+    /// icon size and the rest at the text size; one run when both sizes
+    /// are equal.
+    fn runs<'t>(&self, look: &Look, line: &'t Line) -> Vec<(Cow<'t, str>, f32)> {
         let size = self.font_size();
         let icon_size = look.icon_size.unwrap_or(size);
-        let run = |text, size| Run {
-            text,
-            stack: &look.stack,
-            size,
-        };
         if icon_size.to_bits() == size.to_bits() {
-            return vec![run(text, size)];
+            let mut pieces = line.pieces();
+            return match (pieces.next(), pieces.next()) {
+                (None, _) => Vec::new(),
+                (Some((text, _)), None) => vec![(Cow::Borrowed(text), size)],
+                _ => vec![(Cow::Owned(line.to_string()), size)],
+            };
         }
-        pieces(text)
-            .into_iter()
-            .map(|(piece, icon)| run(piece, if icon { icon_size } else { size }))
+        line.pieces()
+            .map(|(text, icon)| (Cow::Borrowed(text), if icon { icon_size } else { size }))
             .collect()
     }
 
-    pub fn measure(&mut self, look: &Look, text: &str) -> f32 {
+    pub fn measure(&mut self, look: &Look, text: &Line) -> f32 {
         self.runs(look, text)
-            .into_iter()
-            .map(|run| self.text.measure(run, self.scale))
+            .iter()
+            .map(|(text, size)| {
+                let run = Run {
+                    text,
+                    stack: &look.stack,
+                    size: *size,
+                };
+                self.text.measure(run, self.scale)
+            })
             .sum()
     }
 
@@ -120,14 +129,19 @@ impl Cx<'_> {
         &mut self,
         pixmap: &mut Pixmap,
         look: &Look,
-        text: &str,
+        text: &Line,
         x: f32,
         limit: Option<f32>,
         color: Color,
     ) {
         let mut x = x;
         let mut room = limit;
-        for run in self.runs(look, text) {
+        for (text, size) in self.runs(look, text) {
+            let run = Run {
+                text: &text,
+                stack: &look.stack,
+                size,
+            };
             let width = self.text.measure(run, self.scale);
             let cut = room.filter(|room| width > *room);
             self.text
@@ -202,8 +216,8 @@ pub trait Widget {
 
 /// A widget showing one line of text.
 pub trait Label {
-    /// The text and its colour; `None` hides the widget.
-    fn label(&self, view: View<'_>, cx: &Cx<'_>) -> Option<(String, Color)>;
+    /// The line and its colour; `None` hides the widget.
+    fn label(&self, view: View<'_>, cx: &Cx<'_>) -> Option<(Line, Color)>;
 
     fn style<'a>(&'a self, handoff: &'a BarHandoff) -> &'a WidgetStyle;
 

@@ -1,6 +1,7 @@
 use locus_config::{BarHandoff, ClickCommands, ClockOptions, Color, WidgetStyle};
 
 use super::{Cx, Label};
+use crate::engine::text::Line;
 use crate::engine::{Button, Click};
 use crate::model::View;
 
@@ -23,11 +24,11 @@ pub fn clock_text(options: &ClockOptions, now: &jiff::Zoned, alt: bool) -> Strin
 }
 
 impl Label for Clock {
-    fn label(&self, view: View<'_>, cx: &Cx<'_>) -> Option<(String, Color)> {
+    fn label(&self, view: View<'_>, cx: &Cx<'_>) -> Option<(Line, Color)> {
         let now = view.system.clock.get(&self.index)?;
         let alt = view.system.clock_alt.contains(&self.index);
         let text = clock_text(&self.options, now, alt);
-        Some((text, cx.resolve(&self.options.style).foreground))
+        Some((Line::from(text), cx.resolve(&self.options.style).foreground))
     }
 
     fn style<'a>(&'a self, _: &'a BarHandoff) -> &'a WidgetStyle {

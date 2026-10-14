@@ -583,6 +583,7 @@ expression: config
           ],
           "step": 5,
           "max": 100,
+          "hide_muted": false,
           "commands": {
             "left": null,
             "middle": null,
@@ -610,6 +611,7 @@ expression: config
           ],
           "warning": 20,
           "critical": 10,
+          "hide_full": false,
           "commands": {
             "left": null,
             "middle": null,

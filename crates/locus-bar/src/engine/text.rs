@@ -91,6 +91,73 @@ pub fn pieces(text: &str) -> Vec<(&str, bool)> {
     pieces
 }
 
+/// One line of a widget: text and icon pieces in order, each icon drawn
+/// at the icon size.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Line(Vec<(String, bool)>);
+
+impl Line {
+    /// `icon` as one icon piece, whatever its characters.
+    #[must_use]
+    pub fn icon(icon: &str) -> Self {
+        let mut line = Self::default();
+        line.push_icon(icon);
+        line
+    }
+
+    /// Appends `text`, its icon characters as icons.
+    pub fn push_text(&mut self, text: &str) {
+        for (piece, icon) in pieces(text) {
+            self.push(piece, icon);
+        }
+    }
+
+    /// Appends `icon` as an icon piece.
+    pub fn push_icon(&mut self, icon: &str) {
+        self.push(icon, true);
+    }
+
+    fn push(&mut self, piece: &str, icon: bool) {
+        if piece.is_empty() {
+            return;
+        }
+        match self.0.last_mut() {
+            Some((last, last_icon)) if *last_icon == icon => last.push_str(piece),
+            _ => self.0.push((piece.to_owned(), icon)),
+        }
+    }
+
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+
+    /// The pieces in order; `true` marks icons.
+    pub fn pieces(&self) -> impl Iterator<Item = (&str, bool)> {
+        self.0.iter().map(|(piece, icon)| (piece.as_str(), *icon))
+    }
+}
+
+impl From<&str> for Line {
+    fn from(text: &str) -> Self {
+        let mut line = Self::default();
+        line.push_text(text);
+        line
+    }
+}
+
+impl From<String> for Line {
+    fn from(text: String) -> Self {
+        Self::from(text.as_str())
+    }
+}
+
+impl std::fmt::Display for Line {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        self.0.iter().try_for_each(|(piece, _)| f.write_str(piece))
+    }
+}
+
 impl Text {
     /// Every font installed on the system.
     #[must_use]
@@ -354,5 +421,25 @@ mod tests {
         );
         assert!(is_icon('\u{2600}'));
         assert!(!is_icon('\u{2026}'));
+    }
+
+    #[test]
+    fn lines_keep_marked_icons_apart_from_text() {
+        let mut line = Line::from("a \u{f028}");
+        line.push_icon("BAT");
+        line.push_text(" 5% \u{2193}");
+        let pieces: Vec<_> = line.pieces().collect();
+        assert_eq!(
+            pieces,
+            [
+                ("a ", false),
+                ("\u{f028}BAT", true),
+                (" 5% \u{2193}", false)
+            ]
+        );
+        assert_eq!(line.to_string(), "a \u{f028}BAT 5% \u{2193}");
+        assert!(Line::from("").is_empty());
+        assert!(Line::icon("").is_empty());
+        assert_eq!(Line::icon("x").pieces().collect::<Vec<_>>(), [("x", true)]);
     }
 }

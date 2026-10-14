@@ -2,20 +2,24 @@
 
 use locus_config::format::{self, Piece};
 
-/// `template` with each `{name}` replaced by `value(name)`. A template
-/// that does not parse (validation rejects those) is shown as written.
-pub fn render(template: &str, value: impl Fn(&str) -> String) -> String {
+use super::text::Line;
+
+/// `template` with each `{name}` replaced by `value(name)`; `{icon}` is an
+/// icon piece. A template that does not parse (validation rejects those)
+/// is shown as written.
+pub fn render(template: &str, value: impl Fn(&str) -> String) -> Line {
     let Ok(pieces) = format::parse(template) else {
-        return template.to_owned();
+        return Line::from(template);
     };
-    let mut out = String::new();
+    let mut line = Line::default();
     for piece in pieces {
         match piece {
-            Piece::Text(text) => out.push_str(&text),
-            Piece::Placeholder(name) => out.push_str(&value(&name)),
+            Piece::Text(text) => line.push_text(&text),
+            Piece::Placeholder(name) if name == "icon" => line.push_icon(&value(&name)),
+            Piece::Placeholder(name) => line.push_text(&value(&name)),
         }
     }
-    out
+    line
 }
 
 /// The icon for `level` in `0..=max`: the range split into one equal band

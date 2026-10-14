@@ -214,11 +214,17 @@ fn bar() -> BarConfig {
             }),
             WidgetConfig::Layout(LayoutOptions {
                 format: "{icon}".into(),
-                style: segment(GRAY2, PowerlineDirection::Right),
+                style: WidgetStyle {
+                    icon_size: Some(18.0),
+                    ..segment(GRAY2, PowerlineDirection::Right)
+                },
                 ..Default::default()
             }),
             WidgetConfig::KeyboardLayout(KeyboardLayoutOptions {
-                style: segment(GRAY3, PowerlineDirection::Right),
+                style: WidgetStyle {
+                    icon_size: Some(14.0),
+                    ..segment(GRAY3, PowerlineDirection::Right)
+                },
                 format: "{icon}".into(),
                 icons: [
                     ("us".into(), "\u{1f1fa}\u{1f1f8}".into()),
@@ -249,12 +255,15 @@ fn bar() -> BarConfig {
             WidgetConfig::Bluetooth(BluetoothOptions {
                 style: right(GRAY4),
                 format: "\u{f00af} {devices}".into(),
-                format_none: "\u{f00af} None".into(),
-                format_off: "\u{f00b2} Off".into(),
+                hide_disconnected: true,
+                hide_off: true,
                 ..Default::default()
             }),
             WidgetConfig::Volume(VolumeOptions {
-                style: right(GRAY3),
+                style: WidgetStyle {
+                    icon_size: Some(18.0),
+                    ..right(GRAY3)
+                },
                 icons: vec!["\u{f028}".into()],
                 format_muted: "\u{f075f}".into(),
                 ..Default::default()
@@ -310,7 +319,7 @@ fn bar() -> BarConfig {
             spacing: 0.0,
             margin: 0.0,
             decoration: Decoration::None,
-            icon_size: Some(18.0),
+            icon_size: Some(16.0),
         },
         ..BarConfig::default()
     }

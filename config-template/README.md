@@ -22,7 +22,7 @@ error[unclaimed_scratchpad]: scratchpad `term` can never get a window: no rule a
 Start from `locus::default_config()` instead of `Config::builder()` if you
 only want to change a few things; its fields are plain data.
 
-The dependency names the `v0.3.0` tag. To follow untagged versions,
+The dependency names the `v0.4.0` tag. To follow untagged versions,
 point it at a branch or a local checkout instead:
 
 ```toml
@@ -37,7 +37,7 @@ config crate: a bar speaking another IPC protocol refuses to start
 (`error[bar_incompatible]`).
 
 ```sh
-cargo install --git https://github.com/isemenkov/locus --tag v0.3.0 locus-bar
+cargo install --git https://github.com/isemenkov/locus --tag v0.4.0 locus-bar
 ```
 
 Locus finds it through `LOCUS_BAR`, next to your compositor binary, or on
@@ -47,10 +47,19 @@ The template's bar uses icons from a [Nerd Font](https://www.nerdfonts.com)
 ("JetBrainsMono Nerd Font"); without one installed the bar falls back to
 "JetBrains Mono", then `monospace`, and the icons show as boxes. Every
 widget's defaults are plain ASCII (`BAT`, `VOL`, `WIFI`), so dropping the
-`icons` lines works with any font. Icons (Nerd Font and emoji characters,
-from `icons` or typed into a format) are drawn at `style.icon_size`
-pixels, the template's 18 against 12 for text; a widget's own
-`style.icon_size` overrides it, and `None` draws them at the text size.
+`icons` lines works with any font. Icons (every `{icon}` value whatever
+its characters, workspace icons, Nerd Font and emoji characters typed
+into a format or printed by a script, tray icons) are drawn at
+`style.icon_size` pixels, the template's 18 against 12 for text; a
+widget's own `style.icon_size` overrides it, and `None` draws glyphs at
+the text size and tray icons at the bar's height less padding.
+
+Widgets hide while their source is missing (no battery, no adapter, no
+player) or their format is empty. `hide_<state>` options hide them in
+a state too: `bluetooth` `hide_disconnected` (nothing connected) and
+`hide_off`, `battery` `hide_full` (full, or plugged in and not
+charging), `network` `hide_disconnected`, `volume` and `microphone`
+`hide_muted`, `mpris` `hide_paused`.
 
 `layout` shows the active layout's `{name}`, its `{icon}` or both;
 `keyboard_layout` the keyboard's layout as `{short}` (its entry in
@@ -80,7 +89,7 @@ and microphone widgets; needs `libpipewire-0.3` headers and `libclang` to
 build) and `dbus` (network, Bluetooth, MPRIS and tray). Without one, its widgets stay hidden:
 
 ```sh
-cargo install --git https://github.com/isemenkov/locus --tag v0.3.0 locus-bar \
+cargo install --git https://github.com/isemenkov/locus --tag v0.4.0 locus-bar \
     --no-default-features --features dbus
 ```
 
@@ -95,7 +104,7 @@ names an image. Install it from the same Locus version, like the bar
 `LOCUS_WALLPAPER`, next to your compositor binary, or on `PATH`.
 
 ```sh
-cargo install --git https://github.com/isemenkov/locus --tag v0.3.0 locus-wallpaper
+cargo install --git https://github.com/isemenkov/locus --tag v0.4.0 locus-wallpaper
 ```
 
 `.wallpaper(path)` sets the image of every workspace; `path` is absolute

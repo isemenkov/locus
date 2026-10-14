@@ -9,6 +9,7 @@ use locus_config::{
 
 use super::{Cx, Label};
 use crate::engine::format::{clip, duration, icon, rate, render};
+use crate::engine::text::Line;
 use crate::engine::{Button, Click, MprisAction, MprisCommand, VolumeCommand};
 use crate::model::{BatteryStatus, NetworkKind, PlaybackStatus, View, VolumeState};
 
@@ -31,9 +32,17 @@ pub struct Battery {
 }
 
 impl Label for Battery {
-    fn label(&self, view: View<'_>, cx: &Cx<'_>) -> Option<(String, Color)> {
+    fn label(&self, view: View<'_>, cx: &Cx<'_>) -> Option<(Line, Color)> {
         let state = view.system.battery.get(&self.index).copied()?;
         let options = &self.options;
+        if options.hide_full
+            && matches!(
+                state.status,
+                BatteryStatus::Full | BatteryStatus::NotCharging
+            )
+        {
+            return None;
+        }
         let template = match state.status {
             BatteryStatus::Full => &options.format_full,
             BatteryStatus::Charging => &options.format_charging,
@@ -70,8 +79,8 @@ fn volume_label(
     state: Option<VolumeState>,
     options: &VolumeOptions,
     cx: &Cx<'_>,
-) -> Option<(String, Color)> {
-    let state = state?;
+) -> Option<(Line, Color)> {
+    let state = state.filter(|s| !(s.muted && options.hide_muted))?;
     let template = if state.muted {
         &options.format_muted
     } else {
@@ -121,7 +130,7 @@ pub struct Volume {
 }
 
 impl Label for Volume {
-    fn label(&self, view: View<'_>, cx: &Cx<'_>) -> Option<(String, Color)> {
+    fn label(&self, view: View<'_>, cx: &Cx<'_>) -> Option<(Line, Color)> {
         volume_label(view.system.volume, &self.options, cx)
     }
 
@@ -150,7 +159,7 @@ pub struct Microphone {
 }
 
 impl Label for Microphone {
-    fn label(&self, view: View<'_>, cx: &Cx<'_>) -> Option<(String, Color)> {
+    fn label(&self, view: View<'_>, cx: &Cx<'_>) -> Option<(Line, Color)> {
         volume_label(view.system.microphone, &self.options, cx)
     }
 
@@ -184,9 +193,13 @@ pub struct Network {
 }
 
 impl Label for Network {
-    fn label(&self, view: View<'_>, cx: &Cx<'_>) -> Option<(String, Color)> {
-        let state = view.system.network.as_ref()?;
+    fn label(&self, view: View<'_>, cx: &Cx<'_>) -> Option<(Line, Color)> {
         let options = &self.options;
+        let state = view
+            .system
+            .network
+            .as_ref()
+            .filter(|s| !(s.kind == NetworkKind::Disconnected && options.hide_disconnected))?;
         let template = match state.kind {
             NetworkKind::Wifi => &options.format_wifi,
             NetworkKind::Ethernet => &options.format_ethernet,
@@ -228,7 +241,7 @@ pub struct NetSpeedWidget {
 }
 
 impl Label for NetSpeedWidget {
-    fn label(&self, view: View<'_>, cx: &Cx<'_>) -> Option<(String, Color)> {
+    fn label(&self, view: View<'_>, cx: &Cx<'_>) -> Option<(Line, Color)> {
         let speed = view.system.net_speed.get(&self.index).copied()?;
         let options = &self.options;
         let text = render(&options.format, |name| match name {
@@ -255,12 +268,18 @@ pub struct Bluetooth {
 }
 
 impl Label for Bluetooth {
-    fn label(&self, view: View<'_>, cx: &Cx<'_>) -> Option<(String, Color)> {
+    fn label(&self, view: View<'_>, cx: &Cx<'_>) -> Option<(Line, Color)> {
         let state = view.system.bluetooth.as_ref()?;
         let options = &self.options;
         let template = if !state.powered {
+            if options.hide_off {
+                return None;
+            }
             &options.format_off
         } else if state.devices.is_empty() {
+            if options.hide_disconnected {
+                return None;
+            }
             &options.format_none
         } else {
             &options.format
@@ -299,7 +318,7 @@ pub struct Temperature {
 }
 
 impl Label for Temperature {
-    fn label(&self, view: View<'_>, cx: &Cx<'_>) -> Option<(String, Color)> {
+    fn label(&self, view: View<'_>, cx: &Cx<'_>) -> Option<(Line, Color)> {
         let temps = view.system.temperature.get(&self.index)?;
         let hottest = temps.iter().copied().reduce(f64::max)?;
         let options = &self.options;
@@ -342,7 +361,7 @@ pub struct Cpu {
 }
 
 impl Label for Cpu {
-    fn label(&self, view: View<'_>, cx: &Cx<'_>) -> Option<(String, Color)> {
+    fn label(&self, view: View<'_>, cx: &Cx<'_>) -> Option<(Line, Color)> {
         let usage = view.system.cpu.get(&self.index).copied()?;
         let options = &self.options;
         let text = render(&options.format, |name| match name {
@@ -371,7 +390,7 @@ pub struct Memory {
 }
 
 impl Label for Memory {
-    fn label(&self, view: View<'_>, cx: &Cx<'_>) -> Option<(String, Color)> {
+    fn label(&self, view: View<'_>, cx: &Cx<'_>) -> Option<(Line, Color)> {
         let state = view.system.memory.get(&self.index).copied()?;
         let options = &self.options;
         #[expect(clippy::cast_precision_loss, reason = "GiB with one decimal")]
@@ -403,9 +422,13 @@ pub struct Mpris {
 }
 
 impl Label for Mpris {
-    fn label(&self, view: View<'_>, cx: &Cx<'_>) -> Option<(String, Color)> {
-        let state = view.system.mpris.as_ref()?;
+    fn label(&self, view: View<'_>, cx: &Cx<'_>) -> Option<(Line, Color)> {
         let options = &self.options;
+        let state = view
+            .system
+            .mpris
+            .as_ref()
+            .filter(|s| !(s.status != PlaybackStatus::Playing && options.hide_paused))?;
         let text = render(&options.format, |name| match name {
             "status" => state.status.as_str().to_owned(),
             "artist" => state.artist.clone().unwrap_or_default(),
@@ -418,7 +441,8 @@ impl Label for Mpris {
         } else {
             cx.dim()
         };
-        Some((clip(text.trim(), options.max_chars), color))
+        let text = clip(text.to_string().trim(), options.max_chars);
+        Some((Line::from(text), color))
     }
 
     fn style<'a>(&'a self, _: &'a BarHandoff) -> &'a WidgetStyle {
@@ -470,9 +494,12 @@ pub struct Script {
 }
 
 impl Label for Script {
-    fn label(&self, view: View<'_>, cx: &Cx<'_>) -> Option<(String, Color)> {
+    fn label(&self, view: View<'_>, cx: &Cx<'_>) -> Option<(Line, Color)> {
         let text = view.system.scripts.get(&self.index)?;
-        Some((text.clone(), cx.resolve(&self.style).foreground))
+        Some((
+            Line::from(text.as_str()),
+            cx.resolve(&self.style).foreground,
+        ))
     }
 
     fn style<'a>(&'a self, _: &'a BarHandoff) -> &'a WidgetStyle {
@@ -493,9 +520,12 @@ pub struct IpcText {
 }
 
 impl Label for IpcText {
-    fn label(&self, view: View<'_>, cx: &Cx<'_>) -> Option<(String, Color)> {
+    fn label(&self, view: View<'_>, cx: &Cx<'_>) -> Option<(Line, Color)> {
         let text = view.system.texts.get(&self.name)?;
-        Some((text.clone(), cx.resolve(&self.style).foreground))
+        Some((
+            Line::from(text.as_str()),
+            cx.resolve(&self.style).foreground,
+        ))
     }
 
     fn style<'a>(&'a self, _: &'a BarHandoff) -> &'a WidgetStyle {

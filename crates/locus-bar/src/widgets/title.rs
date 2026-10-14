@@ -3,6 +3,7 @@ use tiny_skia::Pixmap;
 
 use super::{Cx, Widget};
 use crate::engine::layout::Span;
+use crate::engine::text::Line;
 use crate::engine::{Button, Click};
 use crate::model::{OutputView, View};
 
@@ -14,9 +15,12 @@ pub struct Title {
 }
 
 impl Title {
-    fn text(&self, view: &OutputView) -> Option<String> {
+    fn text(&self, view: &OutputView) -> Option<Line> {
         let title = view.title.as_deref().filter(|t| !t.is_empty())?;
-        Some(crate::engine::format::clip(title, self.options.max_chars))
+        Some(Line::from(crate::engine::format::clip(
+            title,
+            self.options.max_chars,
+        )))
     }
 }
 

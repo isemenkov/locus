@@ -1,8 +1,9 @@
-use locus_config::{BarHandoff, Color, TrayOptions, WidgetStyle};
+use locus_config::{BarHandoff, Color, TrayOptions, WidgetConfig, WidgetStyle};
 use tiny_skia::{FilterQuality, Pixmap, PixmapPaint, PixmapRef, Rect, Transform};
 
 use super::{Cx, Widget, command_click, command_scroll};
 use crate::engine::layout::Span;
+use crate::engine::text::Line;
 use crate::engine::{Button, Click, TrayAction, TrayCommand, TrayMenuClick};
 use crate::model::{TrayItem, TrayStatus, View};
 
@@ -16,13 +17,25 @@ pub struct Tray {
     pub options: TrayOptions,
 }
 
-/// Logical pixels of an icon: the bar's height less its padding on both
-/// sides, at least 1.
+/// Logical pixels of an icon: the tray's `icon_size`, else the bar's,
+/// else the bar's height less its padding on both sides; at least 1.
 #[must_use]
 pub fn tray_icon_size(handoff: &BarHandoff) -> f32 {
+    let bar = &handoff.bar;
+    let own = bar
+        .left
+        .iter()
+        .chain(&bar.center)
+        .chain(&bar.right)
+        .find_map(|widget| match widget {
+            WidgetConfig::Tray(options) => options.style.icon_size,
+            _ => None,
+        });
     #[expect(clippy::cast_precision_loss, reason = "a bar height")]
-    let height = handoff.bar.height as f32;
-    (height - 2.0 * handoff.bar.style.padding).max(1.0)
+    let height = bar.height as f32;
+    own.or(bar.style.icon_size)
+        .unwrap_or(height - 2.0 * bar.style.padding)
+        .max(1.0)
 }
 
 impl Tray {
@@ -90,11 +103,12 @@ impl Widget for Tray {
             if let Some(icon) = &item.icon {
                 draw_icon(pixmap, icon, (x, y, size), cx.scale);
             } else {
-                let initial: String = item
+                let initial: Line = item
                     .title
                     .chars()
                     .next()
-                    .map_or_else(|| "?".to_owned(), |c| c.to_uppercase().collect());
+                    .map_or_else(|| "?".to_owned(), |c| c.to_uppercase().collect())
+                    .into();
                 let width = cx.measure(&look, &initial);
                 let tx = x + (size - width).max(0.0) / 2.0;
                 cx.draw(pixmap, &look, &initial, tx, None, look.foreground);
