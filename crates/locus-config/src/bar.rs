@@ -67,6 +67,9 @@ pub struct BarStyle {
     /// Font and emoji characters, tray icons. `None` draws glyphs at the
     /// text size and tray icons the bar's height less padding.
     pub icon_size: Option<f32>,
+    /// Logical pixels between an icon and the text next to it, on top
+    /// of any space the format puts there.
+    pub icon_gap: f32,
 }
 
 impl Default for BarStyle {
@@ -82,6 +85,7 @@ impl Default for BarStyle {
             margin: 4.0,
             decoration: Decoration::None,
             icon_size: None,
+            icon_gap: 0.0,
         }
     }
 }
@@ -665,6 +669,8 @@ pub struct WidgetStyle {
     pub decoration: Option<Decoration>,
     /// Instead of the bar's; also sizes `tray` icons.
     pub icon_size: Option<f32>,
+    /// Instead of the bar's.
+    pub icon_gap: Option<f32>,
 }
 
 /// What the compositor writes to `locus-bar`'s stdin: one JSON object.

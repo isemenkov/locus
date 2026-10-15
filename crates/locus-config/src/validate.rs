@@ -838,6 +838,7 @@ impl Validator<'_> {
             ("style.padding".to_owned(), style.padding),
             ("style.spacing".to_owned(), style.spacing),
             ("style.margin".to_owned(), style.margin),
+            ("style.icon_gap".to_owned(), style.icon_gap),
         ];
         let mut decorations = vec![("style.decoration".to_owned(), Some(style.decoration))];
         let mut icon_sizes = vec![("style.icon_size".to_owned(), style.icon_size)];
@@ -855,6 +856,9 @@ impl Validator<'_> {
                     format!("{group}[{i}].style.icon_size"),
                     widget.style().icon_size,
                 ));
+                if let Some(gap) = widget.style().icon_gap {
+                    lengths.push((format!("{group}[{i}].style.icon_gap"), gap));
+                }
             }
         }
         #[expect(clippy::cast_precision_loss, reason = "bar heights are small")]

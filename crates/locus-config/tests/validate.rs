@@ -501,6 +501,32 @@ fn icon_sizes_are_positive_and_fit_the_bar() {
 }
 
 #[test]
+fn icon_gaps_are_lengths() {
+    let mut config = Config::default();
+    config.bar.style.icon_gap = -1.0;
+    assert_only(
+        config.clone(),
+        "bar_style",
+        "`bar.style.icon_gap` must be finite and >= 0, got -1",
+    );
+    config.bar.style.icon_gap = 3.0;
+    config.validate().unwrap();
+
+    let config = bar_with(WidgetConfig::Layout(LayoutOptions {
+        style: WidgetStyle {
+            icon_gap: Some(f32::NAN),
+            ..WidgetStyle::default()
+        },
+        ..LayoutOptions::default()
+    }));
+    assert_only(
+        config,
+        "bar_style",
+        "`bar.right[0].style.icon_gap` must be finite",
+    );
+}
+
+#[test]
 fn layout_formats_take_their_placeholders() {
     let config = bar_with(WidgetConfig::Layout(LayoutOptions {
         format: "{icon} {name}".into(),

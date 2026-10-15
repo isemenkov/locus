@@ -134,9 +134,14 @@ locus-bar/src/
   emoji characters, `text::pieces`) and the rest. `Cx::measure` and
   `Cx::draw` shape each piece as its own run, icons at `icon_size` (the
   widget's `WidgetStyle`, else `BarStyle`, else the text size), each run
-  centred on the bar's middle. A width limit cuts the run it falls in
-  with `…` and drops the rest. Tray icons take the same `icon_size`
-  chain, else bar height − 2 × padding.
+  centred on the bar's middle. `icon_gap` (same chain, default 0) adds
+  logical pixels between each icon and the text next to it, on top of
+  the format's own spacing. A width limit cuts the run it falls in with
+  `…` and drops the rest; widths within 0.01 px of the room count as
+  fitting (`Cx::limit`), since rooms are rebuilt from measured widths
+  through padding and decoration and float round-off would otherwise
+  cut a widget given exactly its width. Tray icons take the same
+  `icon_size` chain, else bar height − 2 × padding.
 - **Hiding.** A widget is hidden while its source is absent or its
   format renders empty. `hide_<state>` options (default `false`) hide it
   in a state that has a format: `bluetooth.hide_disconnected`

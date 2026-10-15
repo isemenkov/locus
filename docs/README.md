@@ -21,3 +21,6 @@
 | [compositor-research-chat.txt](research/compositor-research-chat.txt) | Research into Rust Wayland compositor building blocks |
 | [hci-evaluation.md](research/hci-evaluation.md) | HCI evaluation: the paradigm's promise and risks |
 | [architecture-blueprint.md](research/architecture-blueprint.md) | Crate research and the dependency stack |
+| [gui-elements-brief.md](research/gui-elements-brief.md) | Self-contained brief for external research on bar popups, volume, calendar and notification GUI |
+| [system-gui-research.md](research/system-gui-research.md) | External answer to the GUI brief: widget layer, process and surface model, phases |
+| [system-gui-review.md](research/system-gui-review.md) | Review of that answer against Locus: what holds, what is wrong, resulting direction |

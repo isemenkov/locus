@@ -4,14 +4,17 @@ mod common;
 
 use common::{bar, engine, model, name, system};
 use locus_bar::OutputView;
+use locus_bar::engine::text::Line;
 use locus_bar::engine::{Button, Click};
 use locus_bar::model::View;
+use locus_bar::widgets::Cx;
 use locus_config::{
     BarConfig, BatteryOptions, KeyboardLayoutOptions, LayoutIcons, LayoutOptions, TrayOptions,
     WidgetConfig, WidgetStyle, WorkspacesOptions,
 };
 use locus_core::Action;
 use locus_ipc::KeyboardLayout;
+use tiny_skia::Pixmap;
 
 const WIDTH: f32 = 1920.0;
 const ICON: &str = "\u{f0db}";
@@ -238,4 +241,121 @@ fn keyboard_layout_switches_on_click_and_wheel() {
         [Action::PrevKeyboardLayout]
     );
     assert_eq!(wm(engine.click(k.view(), WIDTH, x, Button::Right, 1.0)), []);
+}
+
+fn gapped(icon_gap: Option<f32>) -> WidgetStyle {
+    WidgetStyle {
+        icon_gap,
+        ..WidgetStyle::default()
+    }
+}
+
+fn gapped_layout(format: &str, style: WidgetStyle) -> WidgetConfig {
+    WidgetConfig::Layout(LayoutOptions {
+        format: format.into(),
+        icons: LayoutIcons {
+            scroll: ICON.into(),
+            ..LayoutIcons::default()
+        },
+        style,
+    })
+}
+
+#[test]
+fn the_icon_gap_sits_between_icons_and_text() {
+    let both = |style| width(right(gapped_layout("{icon} {name}", style)));
+    let plain = both(WidgetStyle::default());
+    assert_eq!(both(gapped(Some(5.0))), plain + 5.0);
+    let sized_and_gapped = WidgetStyle {
+        icon_size: Some(20.0),
+        icon_gap: Some(5.0),
+        ..WidgetStyle::default()
+    };
+    assert_eq!(both(sized_and_gapped), both(sized(Some(20.0))) + 5.0);
+
+    for format in ["{icon}", "{name}"] {
+        let alone = |style| width(right(gapped_layout(format, style)));
+        assert_eq!(alone(gapped(Some(5.0))), alone(WidgetStyle::default()));
+    }
+}
+
+#[test]
+fn the_widget_gap_beats_the_bars() {
+    let mut config = right(gapped_layout("{icon} {name}", WidgetStyle::default()));
+    let plain = width(config.clone());
+    config.style.icon_gap = 3.0;
+    assert_eq!(width(config.clone()), plain + 3.0);
+    config.right = vec![gapped_layout("{icon} {name}", gapped(Some(0.0)))];
+    assert_eq!(width(config), plain);
+}
+
+fn with_cx<T>(config: BarConfig, f: impl FnOnce(&mut Cx<'_>) -> T) -> T {
+    let handoff = common::handoff(config);
+    let mut text = common::text();
+    let mut cx = Cx {
+        text: &mut text,
+        handoff: &handoff,
+        height: 28.0,
+        scale: 1.0,
+    };
+    f(&mut cx)
+}
+
+#[test]
+fn a_room_rebuilt_from_the_width_does_not_cut_the_text() {
+    let line = Line::icon(ICON);
+    for icon_size in [None, Some(14.0), Some(18.0), Some(20.0), Some(24.0)] {
+        let style = WidgetStyle {
+            icon_size,
+            ..WidgetStyle::default()
+        };
+        with_cx(bar(), |cx| {
+            let look = cx.resolve(&style);
+            let natural = cx.measure(&look, &line);
+            for tenth in 0..200_u16 {
+                let padding = f32::from(tenth) / 10.0;
+                for tip in [0.0, 7.0, 12.5, 14.0] {
+                    let span = natural + 2.0 * padding + tip;
+                    let room = span - tip - 2.0 * padding;
+                    assert_eq!(
+                        cx.limit(&look, &line, room),
+                        None,
+                        "icon size {icon_size:?}, padding {padding}, tip {tip}"
+                    );
+                }
+            }
+        });
+    }
+}
+
+#[test]
+fn a_limit_an_ulp_short_draws_the_whole_text() {
+    let line = Line::from("ab");
+    with_cx(bar(), |cx| {
+        let look = cx.resolve(&WidgetStyle::default());
+        let natural = cx.measure(&look, &line);
+        let short = f32::from_bits(natural.to_bits() - 1);
+        let mut whole = Pixmap::new(100, 28).unwrap();
+        cx.draw(&mut whole, &look, &line, 0.0, None, look.foreground);
+        let mut limited = Pixmap::new(100, 28).unwrap();
+        cx.draw(
+            &mut limited,
+            &look,
+            &line,
+            0.0,
+            Some(short),
+            look.foreground,
+        );
+        assert_eq!(limited.data(), whole.data());
+        let mut cut = Pixmap::new(100, 28).unwrap();
+        cx.draw(
+            &mut cut,
+            &look,
+            &line,
+            0.0,
+            Some(natural / 2.0),
+            look.foreground,
+        );
+        assert_ne!(cut.data(), whole.data());
+    });
 }

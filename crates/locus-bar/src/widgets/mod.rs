@@ -87,40 +87,56 @@ impl Cx<'_> {
             background: style.background,
             decoration: style.decoration.unwrap_or(bar.style.decoration),
             icon_size: style.icon_size.or(bar.style.icon_size),
+            icon_gap: style.icon_gap.unwrap_or(bar.style.icon_gap),
         }
     }
 
-    /// `line` as (text, size) runs: one per piece, icons at the look's
-    /// icon size and the rest at the text size; one run when both sizes
-    /// are equal.
-    fn runs<'t>(&self, look: &Look, line: &'t Line) -> Vec<(Cow<'t, str>, f32)> {
+    /// `line` as (text, size, gap before) runs: one per piece, icons at
+    /// the look's icon size and the rest at the text size, the icon gap
+    /// between them; one run when both sizes are equal and there is no
+    /// gap.
+    fn runs<'t>(&self, look: &Look, line: &'t Line) -> Vec<(Cow<'t, str>, f32, f32)> {
         let size = self.font_size();
         let icon_size = look.icon_size.unwrap_or(size);
-        if icon_size.to_bits() == size.to_bits() {
+        if icon_size.to_bits() == size.to_bits() && look.icon_gap <= 0.0 {
             let mut pieces = line.pieces();
             return match (pieces.next(), pieces.next()) {
                 (None, _) => Vec::new(),
-                (Some((text, _)), None) => vec![(Cow::Borrowed(text), size)],
-                _ => vec![(Cow::Owned(line.to_string()), size)],
+                (Some((text, _)), None) => vec![(Cow::Borrowed(text), size, 0.0)],
+                _ => vec![(Cow::Owned(line.to_string()), size, 0.0)],
             };
         }
         line.pieces()
-            .map(|(text, icon)| (Cow::Borrowed(text), if icon { icon_size } else { size }))
+            .enumerate()
+            .map(|(i, (text, icon))| {
+                let gap = if i == 0 { 0.0 } else { look.icon_gap };
+                (
+                    Cow::Borrowed(text),
+                    if icon { icon_size } else { size },
+                    gap,
+                )
+            })
             .collect()
     }
 
     pub fn measure(&mut self, look: &Look, text: &Line) -> f32 {
         self.runs(look, text)
             .iter()
-            .map(|(text, size)| {
+            .map(|(text, size, gap)| {
                 let run = Run {
                     text,
                     stack: &look.stack,
                     size: *size,
                 };
-                self.text.measure(run, self.scale)
+                gap + self.text.measure(run, self.scale)
             })
             .sum()
+    }
+
+    /// The limit to draw `text` with in `room` logical pixels: `None`
+    /// when it fits.
+    pub fn limit(&mut self, look: &Look, text: &Line, room: f32) -> Option<f32> {
+        overflows(self.measure(look, text), room).then_some(room)
     }
 
     /// `text` from `x`, each run vertically centred, cut to `limit` with
@@ -136,14 +152,19 @@ impl Cx<'_> {
     ) {
         let mut x = x;
         let mut room = limit;
-        for (text, size) in self.runs(look, text) {
+        for (text, size, gap) in self.runs(look, text) {
+            x += gap;
+            room = room.map(|room| room - gap);
+            if room.is_some_and(|room| room <= 0.0) {
+                break;
+            }
             let run = Run {
                 text: &text,
                 stack: &look.stack,
                 size,
             };
             let width = self.text.measure(run, self.scale);
-            let cut = room.filter(|room| width > *room);
+            let cut = room.filter(|room| overflows(width, *room));
             self.text
                 .draw(pixmap, run, x, self.height / 2.0, cut, color, self.scale);
             if cut.is_some() {
@@ -155,6 +176,15 @@ impl Cx<'_> {
     }
 }
 
+/// Whether `width` does not fit in `room`. Rooms are rebuilt from
+/// measured widths by adding and subtracting padding and decoration, so
+/// a widget given exactly its width can come out an ulp short; that
+/// must not cut it to `…`.
+fn overflows(width: f32, room: f32) -> bool {
+    const SLACK: f32 = 0.01;
+    width > room + SLACK
+}
+
 /// A widget's resolved style.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Look {
@@ -164,6 +194,8 @@ pub struct Look {
     pub decoration: Decoration,
     /// `None`: the text size.
     pub icon_size: Option<f32>,
+    /// Logical pixels between an icon and its neighbouring text.
+    pub icon_gap: f32,
 }
 
 impl Look {
@@ -279,7 +311,7 @@ impl<T: Label> Widget for T {
         let look = cx.resolve(Label::style(self, cx.handoff));
         let padding = cx.padding();
         let room = (span.width - 2.0 * padding).max(0.0);
-        let limit = (cx.measure(&look, &text) > room).then_some(room);
+        let limit = cx.limit(&look, &text, room);
         cx.draw(pixmap, &look, &text, span.x + padding, limit, color);
     }
 

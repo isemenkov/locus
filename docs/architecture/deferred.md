@@ -9,3 +9,4 @@
 | Floating anything beyond dialogs | Product decision (no-floating) | Never by default; a rule-gated escape hatch only if a real app breaks |
 | Drag-and-drop between tiles | HCI blind spot; needs pointer-grab design | With pointer/gesture work in Phase 4 |
 | Session state persistence | Product decision (stateless) | Never by default |
+| System GUI: volume, microphone and calendar panels, OSD, notifications | The bar has tray menus only; needs a 2D widget layer first | Per phase in [system-gui-review.md](../research/system-gui-review.md#direction), one change plan each |

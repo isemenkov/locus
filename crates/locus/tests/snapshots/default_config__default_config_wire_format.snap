@@ -513,7 +513,8 @@ expression: config
             "foreground": null,
             "background": null,
             "decoration": null,
-            "icon_size": null
+            "icon_size": null,
+            "icon_gap": null
           }
         }
       },
@@ -525,7 +526,8 @@ expression: config
             "foreground": null,
             "background": null,
             "decoration": null,
-            "icon_size": null
+            "icon_size": null,
+            "icon_gap": null
           }
         }
       }
@@ -548,7 +550,8 @@ expression: config
             "foreground": null,
             "background": null,
             "decoration": null,
-            "icon_size": null
+            "icon_size": null,
+            "icon_gap": null
           }
         }
       }
@@ -570,7 +573,8 @@ expression: config
             "foreground": null,
             "background": null,
             "decoration": null,
-            "icon_size": null
+            "icon_size": null,
+            "icon_gap": null
           }
         }
       },
@@ -596,7 +600,8 @@ expression: config
             "foreground": null,
             "background": null,
             "decoration": null,
-            "icon_size": null
+            "icon_size": null,
+            "icon_gap": null
           }
         }
       },
@@ -624,7 +629,8 @@ expression: config
             "foreground": null,
             "background": null,
             "decoration": null,
-            "icon_size": null
+            "icon_size": null,
+            "icon_gap": null
           }
         }
       }
@@ -639,7 +645,8 @@ expression: config
       "spacing": 4.0,
       "margin": 4.0,
       "decoration": "none",
-      "icon_size": null
+      "icon_size": null,
+      "icon_gap": 0.0
     }
   },
   "outputs": [],

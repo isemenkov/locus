@@ -40,7 +40,7 @@ impl Widget for Title {
         let look = cx.resolve(&self.options.style);
         let padding = cx.padding();
         let room = (span.width - 2.0 * padding).max(0.0);
-        let limit = (cx.measure(&look, &text) > room).then_some(room);
+        let limit = cx.limit(&look, &text, room);
         cx.draw(
             pixmap,
             &look,

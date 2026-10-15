@@ -7,6 +7,40 @@ pins one release through its `tag`; `locus-bar` and `locus-wallpaper` must
 come from the same one. Every change has its own version; versions marked
 `(untagged)` have no tag and are reached only through a branch or commit.
 
+## [0.5.0] - 2026-10-15
+
+IPC protocol version 1; event log format version 1.
+
+### Added
+
+- `icon_gap` on `bar.style` (default 0) and per widget in `style`:
+  logical pixels between an icon and the text next to it, on top of
+  the format's own spacing. The template sets 3.
+
+### Changed
+
+- **Breaking:** `BarStyle` and `WidgetStyle` gain the `icon_gap` field;
+  exhaustive struct literals need it or `..Default::default()`.
+- Template: widget `padding` 4 → 8.
+
+### Fixed
+
+- Bar widgets given exactly their natural width are no longer cut to
+  `…` by float round-off; a lone icon (the `network` widget's ethernet
+  glyph) showed as `..`.
+
+## [0.4.1] - 2026-10-15 (untagged)
+
+### Changed
+
+- Template: larger icons on the `layout`, `keyboard_layout`,
+  `bluetooth`, `volume`, `microphone` and `temperature` widgets and a
+  bar-wide `icon_size` of 18.
+- Docs: research on interactive bar GUI (volume and calendar panels,
+  OSD, notifications), with a review and proposed decisions in
+  `docs/research/system-gui-review.md`; listed as deferred until a
+  change plan takes each phase.
+
 ## [0.4.0] - 2026-10-14
 
 IPC protocol version 1; event log format version 1.
@@ -288,6 +322,7 @@ version 1.
   from GDM or SDDM.
 - `locusctl debug frames` reports no damage share on the udev backend.
 
+[0.5.0]: https://github.com/isemenkov/locus/releases/tag/v0.5.0
 [0.3.0]: https://github.com/isemenkov/locus/releases/tag/v0.3.0
 [0.2.0]: https://github.com/isemenkov/locus/releases/tag/v0.2.0
 [0.1.4]: https://github.com/isemenkov/locus/releases/tag/v0.1.4

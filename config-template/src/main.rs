@@ -19,13 +19,21 @@ fn main() -> std::process::ExitCode {
 
 fn config() -> Config {
     let mut b = Config::builder()
+        // Workspaces per output, numbered from 1.
         .workspaces(9)
+        // Starting layout of every workspace: Scroll, Stack or Grid.
         .layout(LayoutKind::Stack)
+        // Width of a new column, as a share of the output (0, 1].
         .default_width(0.5)
+        // Inner gap between tiles, outer gap to the output edge (logical px).
         .gaps(10.0, 5.0)
+        // Border width, then focused, unfocused and urgent colours.
         .border(2.0, WHITE1, GRAY3, RED)
+        // Window corner radius (logical px).
         .corner_radius(8.0)
+        // Colour where no window covers the output.
         .background(BACKGROUND)
+        // Key binding: modifiers, key, action.
         .bind(SUPER, Key::h, Action::FocusPrev)
         .bind(SUPER, Key::l, Action::FocusNext)
         .bind(SUPER, Key::k, Action::FocusPrev)
@@ -70,6 +78,7 @@ fn config() -> Config {
             Key::Return,
             Action::Spawn(cmd([TERMINAL, "--gtk-single-instance=false"])),
         )
+        // Toggled terminal: name, command, app id claiming its window, toggle key.
         .scratchpad(
             Scratchpad::new(
                 "term",
@@ -139,6 +148,7 @@ fn config() -> Config {
     for n in 1..=9u8 {
         let key = Key::from_char(char::from(b'0' + n));
         let roman = ["I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX"][usize::from(n - 1)];
+        // Name shown for workspace `n` in the bar.
         b = b.label(n, roman);
         if let Some(number) = WorkspaceNumber::new(n) {
             b = b
@@ -157,13 +167,16 @@ fn config() -> Config {
                 );
         }
     }
+    // XKB settings: layouts, keyboard model, options (here the layout switch keys).
     b.keyboard(KeyboardConfig {
         layout: "us,ua".into(),
         model: "pc105".into(),
         options: "grp:lctrl_lshift_toggle".into(),
         ..KeyboardConfig::default()
     })
+    // Image of every workspace, absolute or `~/` path.
     .wallpaper(WALLPAPER)
+    // Spawned once at startup, in this order.
     .autostart(cmd(["dunst"]))
     .autostart(cmd(["lxqt-policykit-agent"]))
     .autostart(cmd([
@@ -195,17 +208,24 @@ fn right(background: &str) -> WidgetStyle {
 
 fn bar() -> BarConfig {
     BarConfig {
+        // Bar height (logical px).
         height: 24,
+        // Font families in fallback order.
         font: vec![
             "Roboto".into(),
             "JetBrainsMono Nerd Font".into(),
             "monospace".into(),
         ],
+        // Widgets of the left, center and right groups, in order.
         left: vec![
             WidgetConfig::Workspaces(WorkspacesOptions {
+                // Also show empty inactive workspaces.
                 show_empty: false,
+                // Active workspace's columns drawn under its number.
                 minimap: false,
+                // Colours, font, decoration and icon size over the bar's.
                 style: segment(GRAY1, PowerlineDirection::Right),
+                // Every other option at its default.
                 ..Default::default()
             }),
             WidgetConfig::Tray(TrayOptions {
@@ -213,19 +233,22 @@ fn bar() -> BarConfig {
                 ..Default::default()
             }),
             WidgetConfig::Layout(LayoutOptions {
+                // Text with placeholders; here `{name}` or `{icon}`.
                 format: "{icon}".into(),
                 style: WidgetStyle {
-                    icon_size: Some(18.0),
+                    // Icon size (logical px) instead of the bar's.
+                    icon_size: Some(21.0),
                     ..segment(GRAY2, PowerlineDirection::Right)
                 },
                 ..Default::default()
             }),
             WidgetConfig::KeyboardLayout(KeyboardLayoutOptions {
                 style: WidgetStyle {
-                    icon_size: Some(14.0),
+                    icon_size: Some(17.0),
                     ..segment(GRAY3, PowerlineDirection::Right)
                 },
                 format: "{icon}".into(),
+                // Icon per layout short name.
                 icons: [
                     ("us".into(), "\u{1f1fa}\u{1f1f8}".into()),
                     ("ua".into(), "\u{1f1fa}\u{1f1e6}".into()),
@@ -235,13 +258,16 @@ fn bar() -> BarConfig {
             }),
         ],
         center: vec![WidgetConfig::Title(TitleOptions {
+            // Longer titles end in `…`.
             max_chars: 80,
             ..Default::default()
         })],
         right: vec![
             WidgetConfig::Network(NetworkOptions {
                 style: right(GRAY1),
+                // `{icon}` values, picked by level (here wifi strength), lowest first.
                 icons: vec!["\u{f1eb}".into()],
+                // Format per connection kind.
                 format_wifi: "{icon}".into(),
                 format_ethernet: "\u{f0200}".into(),
                 format_other: "\u{f099d}".into(),
@@ -253,29 +279,42 @@ fn bar() -> BarConfig {
                 ..Default::default()
             }),
             WidgetConfig::Bluetooth(BluetoothOptions {
-                style: right(GRAY4),
+                style: WidgetStyle {
+                    icon_size: Some(16.0),
+                    ..right(GRAY4)
+                },
                 format: "\u{f00af} {devices}".into(),
+                // Hide while nothing is connected / the adapter is off.
                 hide_disconnected: true,
                 hide_off: true,
                 ..Default::default()
             }),
             WidgetConfig::Volume(VolumeOptions {
                 style: WidgetStyle {
-                    icon_size: Some(18.0),
+                    icon_size: Some(24.0),
                     ..right(GRAY3)
                 },
                 icons: vec!["\u{f028}".into()],
+                // Shown instead of `format` while muted.
                 format_muted: "\u{f075f}".into(),
                 ..Default::default()
             }),
             WidgetConfig::Microphone(VolumeOptions {
-                style: right(GRAY2),
+                style: WidgetStyle {
+                    icon_size: Some(16.0),
+                    ..right(GRAY2)
+                },
                 icons: vec!["\u{f036c}".into()],
                 format_muted: "\u{f036d}".into(),
+                // Microphone defaults instead of the speaker's.
                 ..VolumeOptions::microphone()
             }),
             WidgetConfig::Temperature(TemperatureOptions {
-                style: right(GRAY5),
+                style: WidgetStyle {
+                    icon_size: Some(16.0),
+                    ..right(GRAY5)
+                },
+                // Sensor labels or hwmon chip names, in display order.
                 sensors: vec!["Package id 0".into(), "Composite".into()],
                 icons: vec!["\u{f0238}".into()],
                 format: "{icon} {temps}".into(),
@@ -295,11 +334,13 @@ fn bar() -> BarConfig {
                 style: right(GRAY5),
                 icons: vec!["\u{f12a3}".into()],
                 format: "{icon} {percent}%".into(),
+                // Shown instead of `format` while charging.
                 format_charging: "{icon} {percent}%".into(),
                 ..Default::default()
             }),
             WidgetConfig::Clock(ClockOptions {
                 style: right(GRAY4),
+                // strftime format.
                 format: "\u{f0e18} %a, %d %b %y".into(),
                 ..Default::default()
             }),
@@ -310,17 +351,29 @@ fn bar() -> BarConfig {
             }),
         ],
         style: BarStyle {
+            // Bar background and default text colour.
             background: color(BACKGROUND).unwrap_or(BarStyle::default().background),
             foreground: color(FOREGROUND).unwrap_or(BarStyle::default().foreground),
+            // Empty workspaces and closed scratchpads.
             dim: color(GRAY1).unwrap_or(BarStyle::default().dim),
+            // Active workspace and warnings.
             accent: color(GRAY2),
+            // Urgent workspaces and critical values.
             urgent: color(RED),
-            padding: 4.0,
+            // Room inside each widget, left and right (logical px).
+            padding: 8.0,
+            // Gap between widgets of a group; 0 joins powerline segments.
             spacing: 0.0,
+            // Gap between the groups and the bar's edges.
             margin: 0.0,
+            // Default widget shape: None, Pill, Box or Powerline.
             decoration: Decoration::None,
-            icon_size: Some(16.0),
+            // Icon size of every widget; None uses the text size.
+            icon_size: Some(18.0),
+            // Extra room between an icon and its text (logical px).
+            icon_gap: 3.0,
         },
+        // Enabled, at the top.
         ..BarConfig::default()
     }
 }
