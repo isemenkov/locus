@@ -24,3 +24,4 @@
 | [gui-elements-brief.md](research/gui-elements-brief.md) | Self-contained brief for external research on bar popups, volume, calendar and notification GUI |
 | [system-gui-research.md](research/system-gui-research.md) | External answer to the GUI brief: widget layer, process and surface model, phases |
 | [system-gui-review.md](research/system-gui-review.md) | Review of that answer against Locus: what holds, what is wrong, resulting direction |
+| [rendering-backend.md](research/rendering-backend.md) | Why the system GUI paints on the CPU, and why no Vulkan in clients or compositor |

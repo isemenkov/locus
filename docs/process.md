@@ -70,7 +70,7 @@ not the version is tagged:
 |---|---|---|
 | Breaking: removed or changed config builder API, `locusctl` command or flag, IPC message, event log field, keybinding or default behaviour users rely on | minor (`0.y+1.0`) | major (`x+1.0.0`) |
 | New feature, backwards compatible | patch (`0.y.z+1`) | minor (`x.y+1.0`) |
-| Fix, refactor, dependency bump, docs, tooling | patch (`0.y.z+1`) | patch (`x.y.z+1`) |
+| Fix, refactor, dependency bump, tooling | patch (`0.y.z+1`) | patch (`x.y.z+1`) |
 
 - One change, one version. The change adds its own section on top of
   `CHANGELOG.md`, `## [x.y.z] - YYYY-MM-DD`, with Added, Changed,
@@ -98,6 +98,9 @@ not the version is tagged:
   changelog section.
 - Config-only changes skip the bump unless they change shipped defaults
   in `config-template/`, which is a patch.
+- Docs-only changes skip the bump and the changelog: ones that edit
+  Markdown alone (`docs/`, `README.md`, `config-template/README.md`)
+  and touch no code, config or doc comments in `crates/`.
 
 ## Commit messages
 
