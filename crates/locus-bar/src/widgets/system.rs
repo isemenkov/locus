@@ -81,22 +81,19 @@ fn volume_label(
     cx: &Cx<'_>,
 ) -> Option<(Line, Color)> {
     let state = state.filter(|s| !(s.muted && options.hide_muted))?;
-    let template = if state.muted {
-        &options.format_muted
+    let (template, icons) = if !state.muted {
+        (&options.format, &options.icons)
+    } else if options.icons_muted.is_empty() {
+        (&options.format_muted, &options.icons)
     } else {
-        &options.format
+        (&options.format_muted, &options.icons_muted)
     };
     let text = render(template, |name| match name {
-        "icon" => icon(&options.icons, state.percent, options.max).to_owned(),
+        "icon" => icon(icons, state.percent, options.max).to_owned(),
         "percent" => state.percent.to_string(),
         _ => String::new(),
     });
-    let color = if state.muted {
-        cx.dim()
-    } else {
-        cx.resolve(&options.style).foreground
-    };
-    Some((text, color))
+    Some((text, cx.resolve(&options.style).foreground))
 }
 
 fn volume_click(shown: bool, button: Button, click: fn(VolumeCommand) -> Click) -> Vec<Click> {
@@ -214,12 +211,7 @@ impl Label for Network {
             "name" => state.name.clone(),
             _ => String::new(),
         });
-        let color = if state.kind == NetworkKind::Disconnected {
-            cx.dim()
-        } else {
-            cx.resolve(&options.style).foreground
-        };
-        Some((text, color))
+        Some((text, cx.resolve(&options.style).foreground))
     }
 
     fn style<'a>(&'a self, _: &'a BarHandoff) -> &'a WidgetStyle {

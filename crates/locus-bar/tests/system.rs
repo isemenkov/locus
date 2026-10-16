@@ -9,8 +9,8 @@ use locus_bar::engine::{
     VolumeCommand,
 };
 use locus_bar::model::{
-    BatteryStatus, BluetoothState, NetworkKind, PlaybackStatus, SystemState, SystemUpdate, View,
-    VolumeState,
+    BatteryStatus, BluetoothState, NetworkKind, NetworkState, PlaybackStatus, SystemState,
+    SystemUpdate, View, VolumeState,
 };
 use locus_bar::widgets::{
     Battery, Bluetooth, Clock, Cpu, Cx, Label, Memory, Microphone, Mpris, NetSpeedWidget, Network,
@@ -578,8 +578,64 @@ fn temperature_and_microphone_colours() {
             config.clone(),
             &system
         ),
-        Some(("MIC OFF".to_owned(), config.style.dim))
+        Some(("MIC OFF".to_owned(), config.style.foreground))
     );
+    system.volume = Some(VolumeState {
+        percent: 30,
+        muted: true,
+    });
+    assert_eq!(
+        label(
+            &Volume {
+                options: VolumeOptions::default()
+            },
+            config.clone(),
+            &system
+        ),
+        Some(("MUTE".to_owned(), config.style.foreground))
+    );
+    system.network = Some(NetworkState {
+        kind: NetworkKind::Disconnected,
+        ssid: None,
+        strength: None,
+        name: String::new(),
+    });
+    assert_eq!(
+        label(
+            &Network {
+                options: NetworkOptions::default()
+            },
+            config.clone(),
+            &system
+        ),
+        Some(("OFF".to_owned(), config.style.foreground))
+    );
+}
+
+#[test]
+fn muted_volume_picks_from_icons_muted() {
+    let options = VolumeOptions {
+        format_muted: "{icon} {percent}%".into(),
+        icons: vec!["LOW".into(), "HIGH".into()],
+        icons_muted: vec!["OFF LOW".into(), "OFF HIGH".into()],
+        ..VolumeOptions::default()
+    };
+    let shown = |options: &VolumeOptions, percent, muted| {
+        let mut system = system();
+        system.volume = Some(VolumeState { percent, muted });
+        let volume = Volume {
+            options: options.clone(),
+        };
+        shows(&volume, bar(), &system).unwrap()
+    };
+    assert_eq!(shown(&options, 80, false), "HIGH 80%");
+    assert_eq!(shown(&options, 20, true), "OFF LOW 20%");
+    assert_eq!(shown(&options, 80, true), "OFF HIGH 80%");
+    let fallback = VolumeOptions {
+        icons_muted: Vec::new(),
+        ..options
+    };
+    assert_eq!(shown(&fallback, 80, true), "HIGH 80%");
 }
 
 #[test]

@@ -22,7 +22,7 @@ error[unclaimed_scratchpad]: scratchpad `term` can never get a window: no rule a
 Start from `locus::default_config()` instead of `Config::builder()` if you
 only want to change a few things; its fields are plain data.
 
-The dependency names the `v0.5.0` tag. To follow untagged versions,
+The dependency names the `v0.5.1` tag. To follow untagged versions,
 point it at a branch or a local checkout instead:
 
 ```toml
@@ -37,7 +37,7 @@ config crate: a bar speaking another IPC protocol refuses to start
 (`error[bar_incompatible]`).
 
 ```sh
-cargo install --git https://github.com/isemenkov/locus --tag v0.5.0 locus-bar
+cargo install --git https://github.com/isemenkov/locus --tag v0.5.1 locus-bar
 ```
 
 Locus finds it through `LOCUS_BAR`, next to your compositor binary, or on
@@ -89,7 +89,7 @@ and microphone widgets; needs `libpipewire-0.3` headers and `libclang` to
 build) and `dbus` (network, Bluetooth, MPRIS and tray). Without one, its widgets stay hidden:
 
 ```sh
-cargo install --git https://github.com/isemenkov/locus --tag v0.5.0 locus-bar \
+cargo install --git https://github.com/isemenkov/locus --tag v0.5.1 locus-bar \
     --no-default-features --features dbus
 ```
 
@@ -104,7 +104,7 @@ names an image. Install it from the same Locus version, like the bar
 `LOCUS_WALLPAPER`, next to your compositor binary, or on `PATH`.
 
 ```sh
-cargo install --git https://github.com/isemenkov/locus --tag v0.5.0 locus-wallpaper
+cargo install --git https://github.com/isemenkov/locus --tag v0.5.1 locus-wallpaper
 ```
 
 `.wallpaper(path)` sets the image of every workspace; `path` is absolute

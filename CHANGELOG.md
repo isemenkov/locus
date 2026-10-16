@@ -7,6 +7,32 @@ pins one release through its `tag`; `locus-bar` and `locus-wallpaper` must
 come from the same one. Every change has its own version; versions marked
 `(untagged)` have no tag and are reached only through a branch or commit.
 
+## [0.5.1] - 2026-10-16
+
+IPC protocol version 1; event log format version 1.
+
+### Added
+
+- `volume` and `microphone` `icons_muted`: `{icon}` values while muted,
+  picked by level like `icons`; empty (the default) keeps `icons`.
+
+### Changed
+
+- Template: Material Design icons on the bar. Wifi, volume,
+  temperature and battery pick their icon by level; battery charging,
+  bluetooth connected, VPN, disconnected network and net speed get
+  their own. `volume` drops its own `icon_size` of 24 and `microphone`
+  its 16 for the bar's 18, so both widgets draw their on and off icons
+  at one size; muted `volume` and `microphone` show
+  `{icon} {percent}%` with off icons from `icons_muted`, laid out like
+  the unmuted ones; `cpu` sets `icon_size` 20.
+
+### Fixed
+
+- Muted `volume` and `microphone` and a disconnected `network` draw in
+  the widget's foreground instead of `bar.style.dim`, which in the
+  template was near invisible on the widget's background.
+
 ## [0.5.0] - 2026-10-15
 
 IPC protocol version 1; event log format version 1.

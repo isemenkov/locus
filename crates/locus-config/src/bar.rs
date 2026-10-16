@@ -350,6 +350,8 @@ pub struct VolumeOptions {
     pub format_muted: String,
     /// Picked by volume, quietest first, in equal bands over `0..=max`.
     pub icons: Vec<String>,
+    /// `{icon}` while muted, picked like `icons`; empty takes `icons`.
+    pub icons_muted: Vec<String>,
     /// Percent.
     pub step: u32,
     /// Percent.
@@ -380,6 +382,7 @@ impl Default for VolumeOptions {
             format: "{icon} {percent}%".to_owned(),
             format_muted: "MUTE".to_owned(),
             icons: vec!["VOL".to_owned()],
+            icons_muted: Vec::new(),
             step: 5,
             max: 100,
             hide_muted: false,
@@ -770,6 +773,7 @@ struct MicrophoneOptions {
     format: String,
     format_muted: String,
     icons: Vec<String>,
+    icons_muted: Vec<String>,
     step: u32,
     max: u32,
     hide_muted: bool,

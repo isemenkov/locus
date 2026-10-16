@@ -92,6 +92,7 @@ expression: "BarConfig::default()"
         "icons": [
           "VOL"
         ],
+        "icons_muted": [],
         "step": 5,
         "max": 100,
         "hide_muted": false,

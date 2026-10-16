@@ -118,7 +118,8 @@ locus-bar/src/
   `engine/format.rs`); validation rejects unknown placeholders. Icon
   placeholders pick from `icons` lists in equal bands of the level
   (charge, volume over `0..=max`, wifi strength, CPU and memory percent,
-  the hottest sensor over `0..=critical`, connected Bluetooth devices);
+  the hottest sensor over `0..=critical`, connected Bluetooth devices;
+  muted volume and microphone from `icons_muted` unless it is empty);
   defaults are ASCII (`BAT`, `VOL`, `MUTE`, `MIC`, `WIFI`, `ETH`, `OFF`,
   `BT`, `TEMP`, `CPU`, `MEM`). Network speeds read `kB/s` below 1 MiB/s,
   then `MB/s`, then `GB/s`; temperatures `52°C`. Clock formats

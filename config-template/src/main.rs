@@ -266,16 +266,23 @@ fn bar() -> BarConfig {
             WidgetConfig::Network(NetworkOptions {
                 style: right(GRAY1),
                 // `{icon}` values, picked by level (here wifi strength), lowest first.
-                icons: vec!["\u{f1eb}".into()],
+                icons: vec![
+                    "\u{f092f}".into(),
+                    "\u{f091f}".into(),
+                    "\u{f0922}".into(),
+                    "\u{f0925}".into(),
+                    "\u{f0928}".into(),
+                ],
                 // Format per connection kind.
                 format_wifi: "{icon}".into(),
                 format_ethernet: "\u{f0200}".into(),
-                format_other: "\u{f099d}".into(),
-                format_disconnected: "\u{f0319}".into(),
+                format_other: "\u{f0582}".into(),
+                format_disconnected: "\u{f0c9c}".into(),
                 ..Default::default()
             }),
             WidgetConfig::NetSpeed(NetSpeedOptions {
                 style: right(GRAY1),
+                format: "\u{f01da} {down} \u{f0552} {up}".into(),
                 ..Default::default()
             }),
             WidgetConfig::Bluetooth(BluetoothOptions {
@@ -283,45 +290,44 @@ fn bar() -> BarConfig {
                     icon_size: Some(16.0),
                     ..right(GRAY4)
                 },
-                format: "\u{f00af} {devices}".into(),
+                format: "\u{f00b1} {devices}".into(),
                 // Hide while nothing is connected / the adapter is off.
                 hide_disconnected: true,
                 hide_off: true,
                 ..Default::default()
             }),
             WidgetConfig::Volume(VolumeOptions {
-                style: WidgetStyle {
-                    icon_size: Some(24.0),
-                    ..right(GRAY3)
-                },
-                icons: vec!["\u{f028}".into()],
-                // Shown instead of `format` while muted.
-                format_muted: "\u{f075f}".into(),
+                style: right(GRAY3),
+                icons: vec!["\u{f057f}".into(), "\u{f0580}".into(), "\u{f057e}".into()],
+                // Shown instead of `format` while muted, `{icon}` from `icons_muted`.
+                format_muted: "{icon} {percent}%".into(),
+                icons_muted: vec!["\u{f0581}".into()],
                 ..Default::default()
             }),
             WidgetConfig::Microphone(VolumeOptions {
-                style: WidgetStyle {
-                    icon_size: Some(16.0),
-                    ..right(GRAY2)
-                },
+                style: right(GRAY2),
                 icons: vec!["\u{f036c}".into()],
-                format_muted: "\u{f036d}".into(),
+                format_muted: "{icon} {percent}%".into(),
+                icons_muted: vec!["\u{f036d}".into()],
                 // Microphone defaults instead of the speaker's.
                 ..VolumeOptions::microphone()
             }),
             WidgetConfig::Temperature(TemperatureOptions {
                 style: WidgetStyle {
-                    icon_size: Some(16.0),
+                    icon_size: Some(14.0),
                     ..right(GRAY5)
                 },
                 // Sensor labels or hwmon chip names, in display order.
                 sensors: vec!["Package id 0".into(), "Composite".into()],
-                icons: vec!["\u{f0238}".into()],
+                icons: vec!["\u{f10c3}".into(), "\u{f050f}".into(), "\u{f10c2}".into()],
                 format: "{icon} {temps}".into(),
                 ..Default::default()
             }),
             WidgetConfig::Cpu(CpuOptions {
-                style: right(GRAY4),
+                style: WidgetStyle {
+                    icon_size: Some(20.0),
+                    ..right(GRAY4)
+                },
                 format: "\u{f0ee0} {usage} %".into(),
                 ..Default::default()
             }),
@@ -332,10 +338,22 @@ fn bar() -> BarConfig {
             }),
             WidgetConfig::Battery(BatteryOptions {
                 style: right(GRAY5),
-                icons: vec!["\u{f12a3}".into()],
+                icons: vec![
+                    "\u{f008e}".into(),
+                    "\u{f007a}".into(),
+                    "\u{f007b}".into(),
+                    "\u{f007c}".into(),
+                    "\u{f007d}".into(),
+                    "\u{f007e}".into(),
+                    "\u{f007f}".into(),
+                    "\u{f0080}".into(),
+                    "\u{f0081}".into(),
+                    "\u{f0082}".into(),
+                    "\u{f0079}".into(),
+                ],
                 format: "{icon} {percent}%".into(),
                 // Shown instead of `format` while charging.
-                format_charging: "{icon} {percent}%".into(),
+                format_charging: "\u{f0084} {percent}%".into(),
                 ..Default::default()
             }),
             WidgetConfig::Clock(ClockOptions {
