@@ -1,4 +1,5 @@
 mod deps;
+mod deps_check;
 mod install;
 mod release;
 mod replay;
@@ -21,6 +22,9 @@ commands:
   test    cargo nextest run + doctests (profile from NEXTEST_PROFILE)
   deny    cargo deny check
   deps    dependency DAG check
+  deps-check
+          report newer crates, newer toolchain, tool and action pins, and
+          advisories from a fresh database; changes nothing
   snap    cargo insta review [args...]
   template  build and test config-template/ against this checkout
   run-nested  run locus with the default config, its bar and wallpaper client
@@ -58,6 +62,7 @@ fn main() -> Result<()> {
         "test" => test(),
         "deny" => deny(),
         "deps" => deps::run(),
+        "deps-check" => deps_check::run(&rest),
         "snap" => snap(&rest),
         "template" => template::run(),
         "run-nested" => run_nested(),

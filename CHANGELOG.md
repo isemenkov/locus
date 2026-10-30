@@ -7,6 +7,17 @@ pins one release through its `tag`; `locus-bar` and `locus-wallpaper` must
 come from the same one. Every change has its own version; versions marked
 `(untagged)` have no tag and are reached only through a branch or commit.
 
+## [0.5.2] - 2026-10-30 (untagged)
+
+### Changed
+
+- `make deps-check` (`cargo xtask deps-check`) reports newer versions
+  of locked crates, `[workspace.dependencies]` entries, the Rust
+  toolchain, dev image tools and GitHub Actions, and advisories from a
+  fresh database. It changes nothing.
+- The dev image pins `cargo-binstall` to v1.25.3 instead of the latest
+  release.
+
 ## [0.5.1] - 2026-10-16
 
 IPC protocol version 1; event log format version 1.

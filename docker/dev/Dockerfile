@@ -55,7 +55,7 @@ RUN apt-get update \
  && apt-get install -y --no-install-recommends desktop-file-utils shellcheck \
  && rm -rf /var/lib/apt/lists/*
 
-RUN curl -fsSL "https://github.com/cargo-bins/cargo-binstall/releases/latest/download/cargo-binstall-$(uname -m)-unknown-linux-musl.tgz" \
+RUN curl -fsSL "https://github.com/cargo-bins/cargo-binstall/releases/download/v1.25.3/cargo-binstall-$(uname -m)-unknown-linux-musl.tgz" \
       | tar -xz -C /usr/local/cargo/bin \
  && cargo binstall --no-confirm --locked cargo-nextest@0.9.148 cargo-deny@0.20.2 cargo-insta@1.49.0 \
  && rm -rf /usr/local/cargo/registry /usr/local/cargo/git

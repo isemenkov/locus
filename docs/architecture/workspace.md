@@ -127,3 +127,39 @@ expect_used = "warn"
 - `cargo-deny` enforces the permissive-license policy from the crate research
   (MIT/Apache-2.0/BSD/ISC/Zlib; GPL/LGPL flagged) in CI and bans `tokio`
   (calloop only, [compositor](compositor.md) and [bar](bar.md)).
+
+## Dependency check
+
+Last checked: 2026-10-30
+
+`make deps-check` (`cargo xtask deps-check`) reports and changes
+nothing. It prints:
+
+- **Crates in Cargo.lock**: from `cargo update --dry-run --verbose`,
+  every locked package with a newer version, `update` when `cargo
+  update` would take it, `held` when a requirement or `rust-version`
+  keeps it back.
+- **Crates in `[workspace.dependencies]`**: each entry's declared
+  version against the newest on crates.io (`cargo info`, run outside
+  the workspace), `current`, `compatible` or `incompatible`.
+- **Pins outside Cargo**, read from the files that hold them:
+  `rust-toolchain.toml`, `rust-version`, the `rust:` base images, the
+  `cargo binstall` tools and `cargo-binstall` itself, the
+  `xwayland-satellite` and `libdisplay-info` tags in
+  `docker/dev/Dockerfile`, and every `uses:` and `tool:` in
+  `.github/workflows/`. The newest version comes from `git ls-remote
+  --tags` (release tags only) or `cargo info`; an action pinned to a
+  major (`v5`) is compared by major. Rust pins that disagree with the
+  toolchain channel are listed as mismatches.
+- **Advisories**: `cargo deny check advisories` against a freshly
+  fetched database, with `deny.toml`'s ignore list; vulnerabilities
+  first, and named first in the summary.
+
+It exits non-zero only when a step cannot run (no network, unexpected
+output), naming the step. `serde_json` reads `cargo deny --format json`.
+
+Acting on the report: when `Last checked` is 7 or more days old at the
+start of a session, run it, report the findings and set the date (a
+date-only edit needs no plan). Each update it suggests is its own
+change with a plan, vulnerable crates first; the `Last checked` date
+moves even when nothing is updated.

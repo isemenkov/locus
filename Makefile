@@ -8,7 +8,7 @@ DEV := docker compose run --rm dev
 GUI := docker compose run --rm gui
 
 .DEFAULT_GOAL := help
-.PHONY: help build test lint fmt ci shell gui-shell nested stage install docker-build clean
+.PHONY: help build test lint fmt ci deps-check shell gui-shell nested stage install docker-build clean
 
 help: ## List targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-12s %s\n", $$1, $$2}'
@@ -27,6 +27,9 @@ fmt: ## Format the code
 
 ci: ## Everything CI runs: lint, tests, cargo deny, template
 	$(DEV) cargo xtask ci
+
+deps-check: ## Report newer dependencies, tools and advisories
+	$(DEV) cargo xtask deps-check
 
 shell: ## Shell in the dev container
 	$(DEV) bash

@@ -184,6 +184,7 @@ is added with status `planned` and updated when the change lands.
 | 012 | Icons drawn as their own pieces (`{icon}`, workspace icons, tray) so `icon_size` reaches every icon; `hide_<state>` options on bluetooth, battery, network, volume, microphone, mpris | [012-bar-icon-pieces-and-hide-options](plans/changes/012-bar-icon-pieces-and-hide-options.md) | done; manual check pending |
 | 013 | Labels no longer cut to `…` by float round-off (network icon shown as `..`); `icon_gap` between icons and text; template padding 8 | [013-bar-fit-and-icon-gap](plans/changes/013-bar-fit-and-icon-gap.md) | done; manual check pending |
 | 014 | Template bar icons from Material Design, by level where widgets support it; muted volume and microphone and disconnected network keep the widget foreground; `icons_muted` for volume and microphone | [014-template-icons-and-muted-colour](plans/changes/014-template-icons-and-muted-colour.md) | done; manual check pending |
+| 016 | Weekly dependency check: `make deps-check` reports newer crates, toolchain, tools and actions, and advisories; session-start rule when the last check is 7+ days old | [016-dependency-check](plans/changes/016-dependency-check.md) | done |
 
 ## Dependency notes
 Steps 1-7 are pure crates: build and test without GPU, seat or Wayland
