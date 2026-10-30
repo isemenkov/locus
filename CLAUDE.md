@@ -16,21 +16,62 @@ dependency bump, tooling change):
    of truth, decisions, files created / modified, phases, tests,
    definition of done, open risks, deviations, status with deferral table.
 2. Add it to the "Change requests" table in `docs/roadmap.md`.
-3. Get the plan agreed, then implement against it. Record departures in
-   the plan's `Deviations` section.
+3. Show the plan and wait for explicit approval, then implement against
+   it. Record departures in the plan's `Deviations` section.
 4. When done, fill the plan's status, update the table row, and update
    `docs/architecture/<topic>.md` and `CHANGELOG.md` where affected.
+   A landed plan is a record: afterwards only its status, deviations
+   and roadmap row change.
 
 Only exception: config-only changes, which edit configuration values alone
 (`config-template/` settings, `*.toml` tool configs, CI or docker settings)
 and touch no Rust code in `crates/`, `xtask/` or the `locus-config` schema.
 If a config change turns out to need code, write the plan before the code.
 
+## Question decisions
+
+Architecture, plans and research may be wrong (much of `docs/research/`
+is unverified AI discussion). On an inconsistency between docs, code
+contradicting a doc, or a clearly better option: stop and ask, naming
+the item, evidence and proposal. Never silently follow or silently
+change it. The fix needs approval and a plan.
+
+## Git
+
+Never commit or push unless explicitly asked to commit the current
+changes. "yes", "go ahead" or plan approval are not enough; ask first.
+
 ## Build and test only in the dev container
 
 Never run `cargo` on the host. Use `make build|test|lint|fmt|ci`, or
 `docker compose run --rm dev <command>` for anything narrower (e.g.
 `docker compose run --rm dev cargo test -p locus-wm --test pending`).
+
+## Dependencies
+
+Std and existing `[workspace.dependencies]` first. A new crate only when
+they cannot do the job; record why in `docs/architecture/workspace.md`
+or the topic file using it. Every dependency is declared once in
+`[workspace.dependencies]` with an explicit version; `cargo deny` must
+pass. Adding or bumping one is a change with a plan.
+
+At the start of a session, if `Last checked:` under `## Dependency
+check` in `docs/architecture/workspace.md` is 7 or more days old: run
+`make deps-check`, report its findings, set the date (a date-only edit
+needs no plan). Updates go through change plans, vulnerable ones first.
+
+## App messages
+
+Text Locus shows or logs (`locusctl` output, config and IPC errors, log
+lines, bar and notification text) never refers to docs: no paths, no
+step or change numbers. Say the fact itself. Code comments may cite docs.
+
+## Docs
+
+- `docs/research/` is frozen; never edit it. Current truth lives in
+  `docs/architecture/`, `docs/roadmap.md`, `docs/process.md`; update
+  them in the same change that affects them.
+- After moving or renaming a doc, check every relative link resolves.
 
 ## Commit messages are short and plain
 

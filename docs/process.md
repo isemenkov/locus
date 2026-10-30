@@ -13,11 +13,15 @@ change) gets a plan before any code is written:
    `docs/plans/changes/NNN-<slug>.md` in the [plan format](#plan-format).
 2. Add a row to the change-request table in
    [roadmap.md](roadmap.md#change-requests) with status `planned`.
-3. Get the plan agreed, then implement against it. Departures go into
-   the plan's `Deviations` section, not silently into code.
+3. Show the plan and wait for explicit approval of it, then implement
+   against it. Departures go into the plan's `Deviations` section, not
+   silently into code.
 4. When done, fill the plan's status section, update the roadmap row,
    and update [architecture/](architecture/README.md) and `CHANGELOG.md`
    where the change touches them.
+
+A landed plan is a record: afterwards only its status section,
+`Deviations` table and roadmap row change.
 
 Exempt: config-only changes, ones that edit configuration values alone
 (`config-template/` settings, `*.toml` tool configs, CI or docker
@@ -35,6 +39,46 @@ never on the host: `make build`, `make test`, `make lint`, `make fmt`,
 `make ci`, or `docker compose run --rm dev <command>` for anything else
 (one test binary, one crate). The container pins the toolchain and
 system libraries CI uses.
+
+## Questioning decisions
+
+Architecture, plans and research may be wrong: much of
+[research/](research/) is unverified AI discussion. On an inconsistency
+between docs, code that contradicts a doc, or a clearly better option,
+stop and ask, naming the item, the evidence and the proposal. Never
+silently follow it or silently change it. Raising is welcome at any
+time; the fix needs approval and goes through a plan like any other
+change.
+
+## Dependencies
+
+- The standard library and crates already in `[workspace.dependencies]`
+  first. Add a crate only when they cannot do the job reasonably, and
+  record why in [architecture/workspace.md](architecture/workspace.md)
+  or the topic file that uses it, in the same change.
+- Every dependency goes through `[workspace.dependencies]` with an
+  explicit version; `cargo deny` (license, advisories, duplicates,
+  bans) must pass.
+- Adding, removing or bumping a dependency is a change with a plan.
+- At the start of a session, when the `Last checked:` date in
+  [workspace.md](architecture/workspace.md#dependency-check) is 7 or
+  more days old: run `make deps-check`, report what it found and set
+  the date to today. A date-only edit needs no plan. Each update the
+  report suggests is its own change with a plan, vulnerable crates
+  first.
+
+## Git
+
+Never commit or push unless explicitly asked to commit the current
+changes. "yes", "go ahead" or approving a plan is not a request to
+commit; ask first.
+
+## Messages the software shows
+
+Text Locus shows or logs (`locusctl` output and help, config and IPC
+errors, log lines, bar and notification text) never refers to the
+docs: no paths such as `docs/architecture/bar.md`, no step or change
+numbers. It states the fact itself. Code comments may cite docs.
 
 ## Plan format
 
@@ -131,3 +175,9 @@ Short and plain, readable by someone who has not seen the change:
 A new architecture topic gets its own file and a row in
 [architecture/README.md](architecture/README.md); file names are topics,
 not numbers. Links between docs are relative.
+
+- [research/](research/) is a frozen input; never edit it. Current
+  truth lives in `architecture/`, `roadmap.md` and this file; update
+  them in the same change that affects them.
+- After moving or renaming a doc, check that every relative link to and
+  from it still resolves.
