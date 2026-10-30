@@ -3,11 +3,11 @@
 //! that last played, else the one that appeared last.
 
 use std::collections::HashMap;
+use std::num::NonZeroUsize;
 
 use futures_lite::{StreamExt, stream};
 use zbus::message::Type;
-use zbus::zvariant::OwnedValue;
-use zbus::{Connection, MatchRule, MessageStream};
+use zbus::{Connection, MatchRule, MessageStream, OwnedVariant};
 
 use super::{Ctx, get};
 use crate::engine::{MprisAction, MprisCommand};
@@ -144,7 +144,7 @@ async fn refresh(conn: &Connection, players: &mut Players, name: &str) {
     let playback: String = get(conn, name, PATH, PLAYER, "PlaybackStatus")
         .await
         .unwrap_or_default();
-    let metadata: HashMap<String, OwnedValue> = get(conn, name, PATH, PLAYER, "Metadata")
+    let metadata: HashMap<String, OwnedVariant> = get(conn, name, PATH, PLAYER, "Metadata")
         .await
         .unwrap_or_default();
     let title = metadata
@@ -170,19 +170,19 @@ pub(crate) async fn run(ctx: &Ctx, conn: &Connection, ignore: &[String]) -> zbus
 async fn watch(ctx: &Ctx, conn: &Connection, ignore: &[String]) -> zbus::Result<()> {
     let owners = MatchRule::builder()
         .msg_type(Type::Signal)
-        .sender("org.freedesktop.DBus")?
-        .interface("org.freedesktop.DBus")?
-        .member("NameOwnerChanged")?
-        .arg0ns("org.mpris.MediaPlayer2")?
-        .build();
+        .sender("org.freedesktop.DBus")
+        .interface("org.freedesktop.DBus")
+        .member("NameOwnerChanged")
+        .arg0ns("org.mpris.MediaPlayer2")
+        .build()?;
     let changes = MatchRule::builder()
         .msg_type(Type::Signal)
-        .interface("org.freedesktop.DBus.Properties")?
-        .member("PropertiesChanged")?
-        .path(PATH)?
-        .build();
-    let owners = MessageStream::for_match_rule(owners, conn, Some(64)).await?;
-    let changes = MessageStream::for_match_rule(changes, conn, Some(64)).await?;
+        .interface("org.freedesktop.DBus.Properties")
+        .member("PropertiesChanged")
+        .path(PATH)
+        .build()?;
+    let owners = MessageStream::for_match_rule(owners, conn, NonZeroUsize::new(64)).await?;
+    let changes = MessageStream::for_match_rule(changes, conn, NonZeroUsize::new(64)).await?;
     let mut events = stream::or(owners, changes);
 
     let dbus = zbus::fdo::DBusProxy::new(conn).await?;

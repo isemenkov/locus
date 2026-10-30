@@ -1,10 +1,11 @@
 //! `NetworkManager`'s primary connection on the system bus. Any property
 //! change NM signals, and NM appearing or leaving, re-reads the state.
 
+use std::num::NonZeroUsize;
+
 use futures_lite::{StreamExt, stream};
 use zbus::message::Type;
-use zbus::zvariant::OwnedObjectPath;
-use zbus::{Connection, MatchRule, MessageStream};
+use zbus::{Connection, MatchRule, MessageStream, OwnedObjectPath};
 
 use super::{Ctx, get};
 use crate::model::{NetworkKind, NetworkState, SystemUpdate};
@@ -18,19 +19,19 @@ const ACCESS_POINT: &str = "org.freedesktop.NetworkManager.AccessPoint";
 pub(crate) async fn watch(ctx: &Ctx, conn: &Connection) -> zbus::Result<()> {
     let changes = MatchRule::builder()
         .msg_type(Type::Signal)
-        .sender(NM)?
-        .interface("org.freedesktop.DBus.Properties")?
-        .member("PropertiesChanged")?
-        .build();
+        .sender(NM)
+        .interface("org.freedesktop.DBus.Properties")
+        .member("PropertiesChanged")
+        .build()?;
     let owner = MatchRule::builder()
         .msg_type(Type::Signal)
-        .sender("org.freedesktop.DBus")?
-        .interface("org.freedesktop.DBus")?
-        .member("NameOwnerChanged")?
-        .arg(0, NM)?
-        .build();
-    let changes = MessageStream::for_match_rule(changes, conn, Some(64)).await?;
-    let owner = MessageStream::for_match_rule(owner, conn, Some(8)).await?;
+        .sender("org.freedesktop.DBus")
+        .interface("org.freedesktop.DBus")
+        .member("NameOwnerChanged")
+        .arg(0, NM)
+        .build()?;
+    let changes = MessageStream::for_match_rule(changes, conn, NonZeroUsize::new(64)).await?;
+    let owner = MessageStream::for_match_rule(owner, conn, NonZeroUsize::new(8)).await?;
     let mut events = stream::or(changes, owner);
     let mut last: Option<Option<NetworkState>> = None;
     loop {

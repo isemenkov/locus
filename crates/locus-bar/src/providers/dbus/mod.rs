@@ -1,8 +1,9 @@
 //! Network, Bluetooth, MPRIS and the tray over D-Bus, on one thread of
 //! their own.
 //!
-//! zbus runs on `async-io` there: connections are built without zbus's
-//! internal executor thread and ticked by this thread's executor. State
+//! The thread runs zbus's own runtime (zruntime) under `zbus::block_on`,
+//! so the connections, their I/O and the timers all run on it, with the
+//! services as local tasks of an executor inside that call. State
 //! goes to the bar's loop as [`SystemUpdate`]s over a calloop channel;
 //! clicks come back as [`DbusCommand`]s. A bus that cannot be reached
 //! hides its widgets (warned about once) and is retried every 30 s.
@@ -24,6 +25,7 @@ use async_executor::{LocalExecutor, Task};
 use futures_lite::future;
 use tracing::{debug, warn};
 use zbus::Connection;
+use zruntime::SharedRuntime;
 
 use crate::engine::{MprisCommand, TrayCommand};
 use crate::model::SystemUpdate;
@@ -165,6 +167,7 @@ impl Drop for DbusThread {
 /// What every service on the thread shares.
 pub(crate) struct Ctx {
     pub(crate) executor: Rc<LocalExecutor<'static>>,
+    runtime: SharedRuntime,
     updates: calloop::channel::Sender<SystemUpdate>,
     /// The session bus while connected, for commands.
     pub(crate) session: RefCell<Option<Connection>>,
@@ -180,30 +183,10 @@ impl Ctx {
             debug!("bar loop gone; update dropped");
         }
     }
-}
 
-/// A connection and the task that drives it.
-pub(crate) struct Bus {
-    pub(crate) conn: Connection,
-    _ticker: Task<()>,
-}
-
-/// Connects to `address` without zbus's own executor thread.
-pub(crate) async fn connect(ctx: &Ctx, address: &str) -> zbus::Result<Bus> {
-    let conn = zbus::connection::Builder::address(address)?
-        .internal_executor(false)
-        .build()
-        .await?;
-    let executor = conn.executor().clone();
-    let ticker = ctx.executor.spawn(async move {
-        loop {
-            executor.tick().await;
-        }
-    });
-    Ok(Bus {
-        conn,
-        _ticker: ticker,
-    })
+    pub(crate) async fn sleep(&self, duration: Duration) {
+        self.runtime.sleep(duration).await;
+    }
 }
 
 /// Logs a bus failure once per outage.
@@ -221,43 +204,55 @@ fn run(
     updates: calloop::channel::Sender<SystemUpdate>,
     commands: &async_channel::Receiver<Message>,
 ) {
-    let executor = Rc::new(LocalExecutor::new());
-    let icon_size = config.tray.as_ref().map_or(16, |t| t.icon_size);
-    let theme = config
-        .tray
-        .as_ref()
-        .map_or_else(|| "hicolor".to_owned(), |t| t.icon_theme.clone());
-    let ctx = Rc::new(Ctx {
-        executor: executor.clone(),
-        updates,
-        session: RefCell::new(None),
-        tray: RefCell::new(tray::Tray::new(theme)),
-        icon_size: Cell::new(icon_size),
-        menu: RefCell::new(None),
-    });
-    let mut tasks = Vec::new();
-    if config.network || config.bluetooth {
-        tasks.push(executor.spawn(system(
-            ctx.clone(),
-            addresses.system.clone(),
-            config.network,
-            config.bluetooth,
-        )));
-    }
-    if config.mpris.is_some() || config.tray.is_some() {
-        tasks.push(executor.spawn(session(
-            ctx.clone(),
-            addresses.session.clone(),
-            config.mpris.clone(),
-            config.tray.is_some(),
-        )));
-    }
-    async_io::block_on(executor.run(async {
-        while let Ok(Message::Command(command)) = commands.recv().await {
-            handle(&ctx, command);
+    zbus::block_on(async {
+        let runtime = match SharedRuntime::current() {
+            Ok(runtime) => runtime,
+            Err(err) => {
+                warn!(%err, "no D-Bus runtime; network, Bluetooth, MPRIS and tray are hidden");
+                return;
+            }
+        };
+        let executor = Rc::new(LocalExecutor::new());
+        let icon_size = config.tray.as_ref().map_or(16, |t| t.icon_size);
+        let theme = config
+            .tray
+            .as_ref()
+            .map_or_else(|| "hicolor".to_owned(), |t| t.icon_theme.clone());
+        let ctx = Rc::new(Ctx {
+            executor: executor.clone(),
+            runtime,
+            updates,
+            session: RefCell::new(None),
+            tray: RefCell::new(tray::Tray::new(theme)),
+            icon_size: Cell::new(icon_size),
+            menu: RefCell::new(None),
+        });
+        let mut tasks = Vec::new();
+        if config.network || config.bluetooth {
+            tasks.push(executor.spawn(system(
+                ctx.clone(),
+                addresses.system.clone(),
+                config.network,
+                config.bluetooth,
+            )));
         }
-    }));
-    drop(tasks);
+        if config.mpris.is_some() || config.tray.is_some() {
+            tasks.push(executor.spawn(session(
+                ctx.clone(),
+                addresses.session.clone(),
+                config.mpris.clone(),
+                config.tray.is_some(),
+            )));
+        }
+        executor
+            .run(async {
+                while let Ok(Message::Command(command)) = commands.recv().await {
+                    handle(&ctx, command);
+                }
+            })
+            .await;
+        drop(tasks);
+    });
     debug!("D-Bus thread stopped");
 }
 
@@ -328,23 +323,23 @@ fn handle(ctx: &Rc<Ctx>, command: DbusCommand) {
 async fn system(ctx: Rc<Ctx>, address: Option<String>, network: bool, bluetooth: bool) {
     let mut warned = false;
     loop {
-        let bus = match &address {
-            Some(address) => connect(&ctx, address).await,
+        let conn = match &address {
+            Some(address) => connect(address).await,
             None => Err(zbus::Error::Address("no system bus address".into())),
         };
-        match bus {
-            Ok(bus) => {
+        match conn {
+            Ok(conn) => {
                 warned = false;
                 let networks = async {
                     if network {
-                        network::watch(&ctx, &bus.conn).await
+                        network::watch(&ctx, &conn).await
                     } else {
                         future::pending().await
                     }
                 };
                 let devices = async {
                     if bluetooth {
-                        bluetooth::watch(&ctx, &bus.conn).await
+                        bluetooth::watch(&ctx, &conn).await
                     } else {
                         future::pending().await
                     }
@@ -365,7 +360,7 @@ async fn system(ctx: Rc<Ctx>, address: Option<String>, network: bool, bluetooth:
         if bluetooth {
             ctx.send(SystemUpdate::Bluetooth(None));
         }
-        async_io::Timer::after(RETRY).await;
+        ctx.sleep(RETRY).await;
     }
 }
 
@@ -373,25 +368,25 @@ async fn system(ctx: Rc<Ctx>, address: Option<String>, network: bool, bluetooth:
 async fn session(ctx: Rc<Ctx>, address: Option<String>, mpris: Option<Vec<String>>, tray: bool) {
     let mut warned = false;
     loop {
-        let bus = match &address {
-            Some(address) => connect(&ctx, address).await,
+        let conn = match &address {
+            Some(address) => connect(address).await,
             None => Err(zbus::Error::Address(
                 "DBUS_SESSION_BUS_ADDRESS is unset".into(),
             )),
         };
-        match bus {
-            Ok(bus) => {
+        match conn {
+            Ok(conn) => {
                 warned = false;
-                *ctx.session.borrow_mut() = Some(bus.conn.clone());
+                *ctx.session.borrow_mut() = Some(conn.clone());
                 let players = async {
                     match &mpris {
-                        Some(ignore) => mpris::run(&ctx, &bus.conn, ignore).await,
+                        Some(ignore) => mpris::run(&ctx, &conn, ignore).await,
                         None => future::pending().await,
                     }
                 };
                 let items = async {
                     if tray {
-                        tray::run(&ctx, &bus.conn).await
+                        tray::run(&ctx, &conn).await
                     } else {
                         future::pending().await
                     }
@@ -409,8 +404,12 @@ async fn session(ctx: Rc<Ctx>, address: Option<String>, mpris: Option<Vec<String
             ctx.tray.borrow_mut().clear();
             ctx.send(SystemUpdate::Tray(Vec::new()));
         }
-        async_io::Timer::after(RETRY).await;
+        ctx.sleep(RETRY).await;
     }
+}
+
+async fn connect(address: &str) -> zbus::Result<Connection> {
+    zbus::connection::Builder::address(address).build().await
 }
 
 /// `Properties.Get` of one property.
@@ -422,7 +421,7 @@ pub(crate) async fn get<T>(
     name: &str,
 ) -> zbus::Result<T>
 where
-    T: TryFrom<zbus::zvariant::OwnedValue>,
+    T: TryFrom<zbus::OwnedVariant>,
     T::Error: Into<zbus::Error>,
 {
     let reply = conn
@@ -434,6 +433,6 @@ where
             &(interface, name),
         )
         .await?;
-    let value: zbus::zvariant::OwnedValue = reply.body().deserialize()?;
+    let value: zbus::OwnedVariant = reply.body().deserialize()?;
     T::try_from(value).map_err(Into::into)
 }

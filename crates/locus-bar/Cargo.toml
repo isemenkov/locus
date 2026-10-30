@@ -19,20 +19,20 @@ dbus = [
     "dep:zbus",
     "dep:async-channel",
     "dep:async-executor",
-    "dep:async-io",
     "dep:futures-lite",
     "dep:freedesktop-icons",
     "dep:resvg",
+    "dep:zruntime",
 ]
 
 [dependencies]
 async-channel = { workspace = true, optional = true }
 async-executor = { workspace = true, optional = true }
-async-io = { workspace = true, optional = true }
 freedesktop-icons = { workspace = true, optional = true }
 futures-lite = { workspace = true, optional = true }
 resvg = { workspace = true, optional = true }
 zbus = { workspace = true, optional = true }
+zruntime = { workspace = true, optional = true }
 locus-core.workspace = true
 locus-config.workspace = true
 locus-ipc.workspace = true
@@ -52,6 +52,7 @@ tracing-subscriber.workspace = true
 wayland-client.workspace = true
 
 [dev-dependencies]
+zbus = { workspace = true, features = ["object-manager"] }
 locus-compositor = { workspace = true, features = ["test-support"] }
 insta.workspace = true
 proptest.workspace = true

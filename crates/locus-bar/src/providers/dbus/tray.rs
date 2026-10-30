@@ -7,6 +7,7 @@
 //! item when its bus name goes away. When the watcher changes owner the
 //! host starts over. Icons are resolved here, off the bar's loop.
 
+use std::num::NonZeroUsize;
 use std::path::Path;
 use std::time::Duration;
 
@@ -15,8 +16,7 @@ use tracing::debug;
 use zbus::fdo::{DBusProxy, RequestNameFlags, RequestNameReply};
 use zbus::message::{Header, Type};
 use zbus::object_server::SignalEmitter;
-use zbus::zvariant::OwnedValue;
-use zbus::{Connection, MatchRule, MessageStream};
+use zbus::{Connection, MatchRule, MessageStream, OwnedVariant};
 
 use super::icons::{self, NameCache, RawPixmap};
 use super::{Ctx, get};
@@ -298,7 +298,7 @@ pub(crate) async fn run(ctx: &Ctx, conn: &Connection) -> zbus::Error {
                 debug!("the tray watcher changed; starting over");
                 ctx.tray.borrow_mut().clear();
                 ctx.send(SystemUpdate::Tray(Vec::new()));
-                async_io::Timer::after(Duration::from_millis(100)).await;
+                ctx.sleep(Duration::from_millis(100)).await;
             }
             Err(err) => return err,
         }
@@ -321,14 +321,14 @@ fn signal_rule(
 ) -> zbus::Result<MatchRule<'static>> {
     let mut rule = MatchRule::builder()
         .msg_type(Type::Signal)
-        .interface(interface.to_owned())?;
+        .interface(interface.to_owned());
     if let Some(sender) = sender {
-        rule = rule.sender(sender.to_owned())?;
+        rule = rule.sender(sender.to_owned());
     }
     if let Some(member) = member {
-        rule = rule.member(member.to_owned())?;
+        rule = rule.member(member.to_owned());
     }
-    Ok(rule.build())
+    rule.build()
 }
 
 async fn events(
@@ -337,44 +337,48 @@ async fn events(
 ) -> zbus::Result<impl Stream<Item = zbus::Result<Event>> + Unpin> {
     let owners = MatchRule::builder()
         .msg_type(Type::Signal)
-        .sender("org.freedesktop.DBus")?
-        .interface("org.freedesktop.DBus")?
-        .member("NameOwnerChanged")?
-        .build();
-    let owners = MessageStream::for_match_rule(owners, conn, Some(256))
+        .sender("org.freedesktop.DBus")
+        .interface("org.freedesktop.DBus")
+        .member("NameOwnerChanged")
+        .build()?;
+    let owners = MessageStream::for_match_rule(owners, conn, NonZeroUsize::new(256))
         .await?
         .map(|m| {
             let m = m?;
             let (name, _, new): (String, String, String) = m.body().deserialize()?;
             Ok(Event::Owner(name, new))
         });
-    let items = MessageStream::for_match_rule(signal_rule(None, ITEM, None)?, conn, Some(256))
-        .await?
-        .map(|m| {
-            let m = m?;
-            let sender = m
-                .header()
-                .sender()
-                .map(ToString::to_string)
-                .unwrap_or_default();
-            Ok(Event::Changed(sender))
-        });
-    let registrations =
-        MessageStream::for_match_rule(signal_rule(Some(WATCHER), WATCHER, None)?, conn, Some(64))
+    let items =
+        MessageStream::for_match_rule(signal_rule(None, ITEM, None)?, conn, NonZeroUsize::new(256))
             .await?
-            .filter_map(|m| {
-                let m = match m {
-                    Ok(m) => m,
-                    Err(err) => return Some(Err(err)),
-                };
-                let member = m.header().member().map(ToString::to_string);
-                let id: String = m.body().deserialize().ok()?;
-                match member.as_deref() {
-                    Some("StatusNotifierItemRegistered") => Some(Ok(Event::Registered(id))),
-                    Some("StatusNotifierItemUnregistered") => Some(Ok(Event::Unregistered(id))),
-                    _ => None,
-                }
+            .map(|m| {
+                let m = m?;
+                let sender = m
+                    .header()
+                    .sender()
+                    .map(ToString::to_string)
+                    .unwrap_or_default();
+                Ok(Event::Changed(sender))
             });
+    let registrations = MessageStream::for_match_rule(
+        signal_rule(Some(WATCHER), WATCHER, None)?,
+        conn,
+        NonZeroUsize::new(64),
+    )
+    .await?
+    .filter_map(|m| {
+        let m = match m {
+            Ok(m) => m,
+            Err(err) => return Some(Err(err)),
+        };
+        let member = m.header().member().map(ToString::to_string);
+        let id: String = m.body().deserialize().ok()?;
+        match member.as_deref() {
+            Some("StatusNotifierItemRegistered") => Some(Ok(Event::Registered(id))),
+            Some("StatusNotifierItemUnregistered") => Some(Ok(Event::Unregistered(id))),
+            _ => None,
+        }
+    });
     let own = match watched {
         Some(receiver) => receiver
             .map(|WatcherEvent::Registered(id)| Ok(Event::Registered(id)))
@@ -397,10 +401,11 @@ async fn props(conn: &Connection, bus: &str, path: &str) -> zbus::Result<ItemPro
             &(ITEM,),
         )
         .await?;
-    let mut all: std::collections::HashMap<String, OwnedValue> = reply.body().deserialize()?;
+    let mut all: std::collections::HashMap<String, OwnedVariant> = reply.body().deserialize()?;
     let mut take = |key: &str| all.remove(key);
-    let text = |v: Option<OwnedValue>| v.and_then(|v| String::try_from(v).ok()).unwrap_or_default();
-    let pixmaps = |v: Option<OwnedValue>| {
+    let text =
+        |v: Option<OwnedVariant>| v.and_then(|v| String::try_from(v).ok()).unwrap_or_default();
+    let pixmaps = |v: Option<OwnedVariant>| {
         v.and_then(|v| Vec::<(i32, i32, Vec<u8>)>::try_from(v).ok())
             .unwrap_or_default()
     };
@@ -417,7 +422,7 @@ async fn props(conn: &Connection, bus: &str, path: &str) -> zbus::Result<ItemPro
             .and_then(|v| bool::try_from(v).ok())
             .unwrap_or(false),
         menu: take("Menu")
-            .and_then(|v| zbus::zvariant::OwnedObjectPath::try_from(v).ok())
+            .and_then(|v| zbus::OwnedObjectPath::try_from(v).ok())
             .map(|path| path.to_string())
             .unwrap_or_default(),
     })
@@ -461,7 +466,7 @@ async fn claim_watcher(
     dbus: &DBusProxy<'_>,
 ) -> zbus::Result<Option<async_channel::Receiver<WatcherEvent>>> {
     let owned = matches!(
-        dbus.request_name(WATCHER.try_into()?, RequestNameFlags::DoNotQueue.into())
+        dbus.request_name(WATCHER.try_into()?, RequestNameFlags::DO_NOT_QUEUE)
             .await,
         Ok(RequestNameReply::PrimaryOwner | RequestNameReply::AlreadyOwner)
     );
@@ -489,7 +494,7 @@ async fn register_host(conn: &Connection, dbus: &DBusProxy<'_>) {
     let host = format!("org.kde.StatusNotifierHost-{}", std::process::id());
     if let Ok(name) = zbus::names::WellKnownName::try_from(host.as_str()) {
         let _ = dbus
-            .request_name(name, RequestNameFlags::DoNotQueue.into())
+            .request_name(name, RequestNameFlags::DO_NOT_QUEUE)
             .await;
     }
     let registered: zbus::Result<zbus::Message> = conn

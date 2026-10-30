@@ -214,10 +214,19 @@ locus-bar/src/
   MPRIS, network and Bluetooth listen on D-Bus. Only `custom_script` spawns processes, from the bar itself so
   they inherit its environment; click commands go through the compositor.
 - **D-Bus thread** (feature `dbus`, started only for network, Bluetooth,
-  MPRIS or tray): `zbus` 5 on `async-io`, connections built with
-  `internal_executor(false)` and ticked by the thread's `LocalExecutor`,
-  so zbus starts no thread of its own (`async-io` keeps its idle reactor
-  helper thread). Updates go out over `calloop::channel`, commands come in
+  MPRIS or tray): `zbus` 6 on its own runtime, zruntime. The thread body
+  runs under `zbus::block_on`, so this thread drives the thread's
+  zruntime runtime: connection I/O, zbus's tasks and the timers (30 s
+  retry, 100 ms tray restart, `SharedRuntime::sleep`) all run here, and
+  zruntime starts its `zruntime` helper thread only for work left after
+  the call returns (shutdown). The services share `Rc<Ctx>`, so they run
+  as local tasks of an `async-executor` `LocalExecutor` nested in that
+  call: zruntime's `spawn_local` needs a `LocalRuntime`, which would
+  leave zbus's shared runtime to the helper. `zruntime` is a direct
+  dependency (features `runtime`, `helper`) for the timer only; `zbus`
+  takes `default-rt`, `proxy`, `service`, plus `object-manager` in tests
+  for the fake BlueZ. A test checks the bar adds no thread but
+  `locus-bar-dbus`. Updates go out over `calloop::channel`, commands come in
   over `async-channel`. Addresses come from `DbusAddresses::from_env` in
   the bar (tests pass a private bus). A bus that cannot be reached hides
   its widgets, is warned about once and retried every 30 s. Network: any

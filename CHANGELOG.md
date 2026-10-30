@@ -7,6 +7,23 @@ pins one release through its `tag`; `locus-bar` and `locus-wallpaper` must
 come from the same one. Every change has its own version; versions marked
 `(untagged)` have no tag and are reached only through a branch or commit.
 
+## [0.5.3] - 2026-10-30 (untagged)
+
+### Changed
+
+- `zbus` 6.2: the bar's D-Bus thread runs zbus's own runtime (zruntime)
+  under `zbus::block_on` instead of `async-io` with hand-ticked
+  connection executors; its timers use zruntime too, and `async-io` is
+  no longer a dependency. The thread still starts no thread of its own.
+- `resvg` 0.49 for tray SVG icons, and every compatible crate update.
+- Rust 1.99.1, `cargo-nextest` 0.9.150, `cargo-binstall` v1.26.1,
+  `actions/checkout` v7.
+
+### Security
+
+- The unmaintained `zvariant`, `zvariant_derive` and `zbus_names`
+  (merged into `zbus` 6) are gone, so `cargo deny check` passes again.
+
 ## [0.5.2] - 2026-10-30 (untagged)
 
 ### Changed

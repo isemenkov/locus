@@ -7,12 +7,12 @@
 //! `Event(id, "clicked")`.
 
 use std::collections::HashMap;
+use std::num::NonZeroUsize;
 
 use futures_lite::StreamExt;
 use tracing::debug;
 use zbus::message::Type;
-use zbus::zvariant::{OwnedValue, Value};
-use zbus::{Connection, MatchRule, MessageStream};
+use zbus::{Connection, MatchRule, MessageStream, OwnedVariant, Variant};
 
 use super::Ctx;
 use super::tray::split_id;
@@ -22,7 +22,7 @@ pub const INTERFACE: &str = "com.canonical.dbusmenu";
 
 /// One node of a `GetLayout` reply: id, properties, children (each a
 /// variant holding another node).
-pub type Layout = (i32, HashMap<String, OwnedValue>, Vec<OwnedValue>);
+pub type Layout = (i32, HashMap<String, OwnedVariant>, Vec<OwnedVariant>);
 
 /// `label` without its mnemonic: `_` marks the access key, `__` is a
 /// literal underscore.
@@ -48,8 +48,8 @@ pub fn strip_mnemonic(label: &str) -> String {
 pub fn parse(layout: Layout) -> MenuItem {
     let (id, mut props, children) = layout;
     let mut take = |key: &str| props.remove(key);
-    let text = |v: Option<OwnedValue>| v.and_then(|v| String::try_from(v).ok());
-    let flag = |v: Option<OwnedValue>, default: bool| {
+    let text = |v: Option<OwnedVariant>| v.and_then(|v| String::try_from(v).ok());
+    let flag = |v: Option<OwnedVariant>, default: bool| {
         v.and_then(|v| bool::try_from(v).ok()).unwrap_or(default)
     };
     let label = text(take("label")).map_or_else(String::new, |l| strip_mnemonic(&l));
@@ -125,7 +125,7 @@ pub async fn click(conn: &Connection, bus: &str, path: &str, id: i32) -> zbus::R
         path,
         Some(INTERFACE),
         "Event",
-        &(id, "clicked", Value::from(0i32), timestamp),
+        &(id, "clicked", Variant::from(0i32), timestamp),
     )
     .await?;
     Ok(())
@@ -138,10 +138,10 @@ pub(crate) async fn follow(ctx: &Ctx, conn: &Connection, item: String, path: Str
     let rule = MatchRule::builder()
         .msg_type(Type::Signal)
         .interface(INTERFACE)
-        .and_then(|rule| rule.path(path.clone()))
-        .map(zbus::match_rule::Builder::build);
+        .path(path.clone())
+        .build();
     let changes = match rule {
-        Ok(rule) => MessageStream::for_match_rule(rule, conn, Some(64)).await,
+        Ok(rule) => MessageStream::for_match_rule(rule, conn, NonZeroUsize::new(64)).await,
         Err(err) => Err(err),
     };
     let mut changes = match changes {

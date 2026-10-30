@@ -27,8 +27,8 @@ use locus_bar::providers::dbus::icons::{argb_to_rgba, find, from_pixmaps, pick};
 use locus_bar::providers::dbus::mpris::Players;
 use locus_bar::providers::dbus::{DbusAddresses, DbusCommand, DbusConfig, DbusThread, TrayConfig};
 use zbus::object_server::SignalEmitter;
-use zbus::zvariant::{ObjectPath, OwnedObjectPath, OwnedValue, Value};
 use zbus::{Connection, interface};
+use zbus::{ObjectPath, OwnedObjectPath, OwnedVariant, Variant};
 
 /// A private bus in a tempdir, killed on drop.
 struct Daemon {
@@ -79,12 +79,7 @@ impl Daemon {
     }
 
     fn connect(&self) -> Connection {
-        zbus::block_on(
-            zbus::connection::Builder::address(self.address.as_str())
-                .unwrap()
-                .build(),
-        )
-        .unwrap()
+        zbus::block_on(zbus::connection::Builder::address(self.address.as_str()).build()).unwrap()
     }
 
     fn owner(conn: &Connection, name: &str) -> Option<String> {
@@ -229,26 +224,26 @@ const ACTIVE: &str = "/org/freedesktop/NetworkManager/ActiveConnection/1";
 
 fn fake_nm(daemon: &Daemon) -> Connection {
     zbus::block_on(async {
-        zbus::connection::Builder::address(daemon.address.as_str())?
-            .name("org.freedesktop.NetworkManager")?
+        zbus::connection::Builder::address(daemon.address.as_str())
+            .name("org.freedesktop.NetworkManager")
             .serve_at(
                 "/org/freedesktop/NetworkManager",
                 FakeNm {
                     primary: path(ACTIVE),
                 },
-            )?
+            )
             .serve_at(
                 ACTIVE,
                 FakeActive {
                     kind: "802-11-wireless".into(),
                     id: "home".into(),
                 },
-            )?
-            .serve_at("/org/freedesktop/NetworkManager/Devices/1", FakeWireless)?
+            )
+            .serve_at("/org/freedesktop/NetworkManager/Devices/1", FakeWireless)
             .serve_at(
                 "/org/freedesktop/NetworkManager/AccessPoint/1",
                 FakeAp { strength: 70 },
-            )?
+            )
             .build()
             .await
     })
@@ -322,6 +317,39 @@ fn no_network_manager_hides_the_widget() {
     bar.wait("hidden", |u| network(u).filter(Option::is_none));
 }
 
+fn thread_names() -> Vec<String> {
+    let mut names: Vec<String> = std::fs::read_dir("/proc/self/task")
+        .unwrap()
+        .map(|task| {
+            let comm = task.unwrap().path().join("comm");
+            std::fs::read_to_string(comm).unwrap().trim().to_owned()
+        })
+        .collect();
+    names.sort();
+    names
+}
+
+#[test]
+fn the_dbus_thread_runs_its_buses_alone() {
+    let daemon = Daemon::start();
+    let before = thread_names();
+    let mut bar = Bar::start(
+        &daemon,
+        DbusConfig {
+            network: true,
+            mpris: Some(Vec::new()),
+            ..tray_config()
+        },
+    );
+    bar.wait("network hidden", |u| network(u).filter(Option::is_none));
+    bar.wait("tray served", |u| tray(u).filter(Vec::is_empty));
+    std::thread::sleep(Duration::from_millis(200));
+    let mut expected = before;
+    expected.push("locus-bar-dbus".to_owned());
+    expected.sort();
+    assert_eq!(thread_names(), expected);
+}
+
 struct FakeAdapter {
     powered: bool,
 }
@@ -356,24 +384,24 @@ const HEADSET: &str = "/org/bluez/hci0/dev_00_11_22_33_44_55";
 
 fn fake_bluez(daemon: &Daemon) -> Connection {
     zbus::block_on(async {
-        zbus::connection::Builder::address(daemon.address.as_str())?
-            .name("org.bluez")?
-            .serve_at("/", zbus::fdo::ObjectManager)?
-            .serve_at("/org/bluez/hci0", FakeAdapter { powered: true })?
+        zbus::connection::Builder::address(daemon.address.as_str())
+            .name("org.bluez")
+            .serve_at("/", zbus::fdo::ObjectManager)
+            .serve_at("/org/bluez/hci0", FakeAdapter { powered: true })
             .serve_at(
                 HEADSET,
                 FakeDevice {
                     alias: "Headset".into(),
                     connected: true,
                 },
-            )?
+            )
             .serve_at(
                 "/org/bluez/hci0/dev_66_77_88_99_AA_BB",
                 FakeDevice {
                     alias: "Phone".into(),
                     connected: false,
                 },
-            )?
+            )
             .build()
             .await
     })
@@ -446,13 +474,13 @@ fn no_bluez_hides_the_widget() {
     bar.wait("hidden", |u| bluetooth(u).filter(Option::is_none));
 }
 
-fn props(pairs: &[(&str, Value<'static>)]) -> HashMap<String, OwnedValue> {
+fn props(pairs: &[(&str, Variant<'static>)]) -> HashMap<String, OwnedVariant> {
     pairs
         .iter()
         .map(|(k, v)| {
             (
                 (*k).to_owned(),
-                OwnedValue::try_from(v.try_clone().unwrap()).unwrap(),
+                OwnedVariant::try_from(v.try_clone().unwrap()).unwrap(),
             )
         })
         .collect()
@@ -463,10 +491,10 @@ fn bluez_objects_parse_into_state() {
     let adapter = |powered: bool| {
         HashMap::from([(
             "org.bluez.Adapter1".to_owned(),
-            props(&[("Powered", Value::from(powered))]),
+            props(&[("Powered", Variant::from(powered))]),
         )])
     };
-    let device = |props_: HashMap<String, OwnedValue>| {
+    let device = |props_: HashMap<String, OwnedVariant>| {
         HashMap::from([("org.bluez.Device1".to_owned(), props_)])
     };
     let mut objects: Objects = HashMap::new();
@@ -476,23 +504,23 @@ fn bluez_objects_parse_into_state() {
     objects.insert(
         path("/org/bluez/hci0/dev_1"),
         device(props(&[
-            ("Connected", Value::from(true)),
-            ("Name", Value::from("Zed")),
+            ("Connected", Variant::from(true)),
+            ("Name", Variant::from("Zed")),
         ])),
     );
     objects.insert(
         path("/org/bluez/hci0/dev_2"),
         device(props(&[
-            ("Connected", Value::from(true)),
-            ("Alias", Value::from("")),
-            ("Address", Value::from("00:11")),
+            ("Connected", Variant::from(true)),
+            ("Alias", Variant::from("")),
+            ("Address", Variant::from("00:11")),
         ])),
     );
     objects.insert(
         path("/org/bluez/hci0/dev_3"),
         device(props(&[
-            ("Connected", Value::from(false)),
-            ("Alias", Value::from("Off")),
+            ("Connected", Variant::from(false)),
+            ("Alias", Variant::from("Off")),
         ])),
     );
     assert_eq!(
@@ -530,15 +558,15 @@ impl FakePlayer {
     }
 
     #[zbus(property)]
-    fn metadata(&self) -> HashMap<String, OwnedValue> {
+    fn metadata(&self) -> HashMap<String, OwnedVariant> {
         HashMap::from([
             (
                 "xesam:title".to_owned(),
-                OwnedValue::try_from(Value::from(self.title.clone())).unwrap(),
+                OwnedVariant::try_from(Variant::from(self.title.clone())).unwrap(),
             ),
             (
                 "xesam:artist".to_owned(),
-                OwnedValue::try_from(Value::from(vec!["Artist".to_owned()])).unwrap(),
+                OwnedVariant::try_from(Variant::from(vec!["Artist".to_owned()])).unwrap(),
             ),
         ])
     }
@@ -547,8 +575,8 @@ impl FakePlayer {
 fn player(daemon: &Daemon, name: &str, status: &str) -> (Connection, Arc<Mutex<Vec<String>>>) {
     let calls = Arc::new(Mutex::new(Vec::new()));
     let conn = zbus::block_on(async {
-        zbus::connection::Builder::address(daemon.address.as_str())?
-            .name(format!("org.mpris.MediaPlayer2.{name}"))?
+        zbus::connection::Builder::address(daemon.address.as_str())
+            .name(format!("org.mpris.MediaPlayer2.{name}"))
             .serve_at(
                 "/org/mpris/MediaPlayer2",
                 FakePlayer {
@@ -556,7 +584,7 @@ fn player(daemon: &Daemon, name: &str, status: &str) -> (Connection, Arc<Mutex<V
                     title: name.into(),
                     calls: calls.clone(),
                 },
-            )?
+            )
             .build()
             .await
     })
@@ -803,16 +831,20 @@ struct FakeMenu {
     calls: Arc<Mutex<Vec<String>>>,
 }
 
-fn node(id: i32, props: Vec<(&str, Value<'static>)>, children: Vec<OwnedValue>) -> OwnedValue {
-    OwnedValue::try_from(Value::from(raw_node(id, props, children))).unwrap()
+fn node(
+    id: i32,
+    props: Vec<(&str, Variant<'static>)>,
+    children: Vec<OwnedVariant>,
+) -> OwnedVariant {
+    OwnedVariant::try_from(Variant::from(raw_node(id, props, children))).unwrap()
 }
 
-type RawNode = (i32, HashMap<String, OwnedValue>, Vec<OwnedValue>);
+type RawNode = (i32, HashMap<String, OwnedVariant>, Vec<OwnedVariant>);
 
-fn raw_node(id: i32, props: Vec<(&str, Value<'static>)>, children: Vec<OwnedValue>) -> RawNode {
+fn raw_node(id: i32, props: Vec<(&str, Variant<'static>)>, children: Vec<OwnedVariant>) -> RawNode {
     let props = props
         .into_iter()
-        .map(|(k, v)| (k.to_owned(), OwnedValue::try_from(v).unwrap()))
+        .map(|(k, v)| (k.to_owned(), OwnedVariant::try_from(v).unwrap()))
         .collect();
     (id, props, children)
 }
@@ -822,50 +854,50 @@ fn raw_node(id: i32, props: Vec<(&str, Value<'static>)>, children: Vec<OwnedValu
 fn recorded(first: &str) -> RawNode {
     raw_node(
         0,
-        vec![("children-display", Value::from("submenu"))],
+        vec![("children-display", Variant::from("submenu"))],
         vec![
             node(
                 1,
                 vec![
-                    ("label", Value::from(first.to_owned())),
-                    ("toggle-type", Value::from("checkmark")),
-                    ("toggle-state", Value::from(1i32)),
+                    ("label", Variant::from(first.to_owned())),
+                    ("toggle-type", Variant::from("checkmark")),
+                    ("toggle-state", Variant::from(1i32)),
                 ],
                 vec![],
             ),
             node(
                 2,
                 vec![
-                    ("label", Value::from("Wired")),
-                    ("toggle-type", Value::from("radio")),
-                    ("toggle-state", Value::from(0i32)),
+                    ("label", Variant::from("Wired")),
+                    ("toggle-type", Variant::from("radio")),
+                    ("toggle-state", Variant::from(0i32)),
                 ],
                 vec![],
             ),
-            node(3, vec![("type", Value::from("separator"))], vec![]),
+            node(3, vec![("type", Variant::from("separator"))], vec![]),
             node(
                 4,
                 vec![
-                    ("label", Value::from("VPN")),
-                    ("enabled", Value::from(false)),
+                    ("label", Variant::from("VPN")),
+                    ("enabled", Variant::from(false)),
                 ],
                 vec![],
             ),
             node(
                 5,
                 vec![
-                    ("label", Value::from("Hidden")),
-                    ("visible", Value::from(false)),
+                    ("label", Variant::from("Hidden")),
+                    ("visible", Variant::from(false)),
                 ],
                 vec![],
             ),
             node(
                 6,
                 vec![
-                    ("label", Value::from("_Connections")),
-                    ("children-display", Value::from("submenu")),
+                    ("label", Variant::from("_Connections")),
+                    ("children-display", Variant::from("submenu")),
                 ],
-                vec![node(7, vec![("label", Value::from("Edit__me"))], vec![])],
+                vec![node(7, vec![("label", Variant::from("Edit__me"))], vec![])],
             ),
         ],
     )
@@ -886,7 +918,7 @@ impl FakeMenu {
         false
     }
 
-    fn event(&self, id: i32, event: String, _data: OwnedValue, _timestamp: u32) {
+    fn event(&self, id: i32, event: String, _data: OwnedVariant, _timestamp: u32) {
         self.calls
             .lock()
             .unwrap()
@@ -904,22 +936,22 @@ impl FakeMenu {
 fn item(daemon: &Daemon, name: &str) -> (Connection, Arc<Mutex<Vec<String>>>) {
     let calls = Arc::new(Mutex::new(Vec::new()));
     let conn = zbus::block_on(async {
-        let conn = zbus::connection::Builder::address(daemon.address.as_str())?
-            .name(name)?
+        let conn = zbus::connection::Builder::address(daemon.address.as_str())
+            .name(name)
             .serve_at(
                 "/StatusNotifierItem",
                 FakeItem {
                     status: "Active".into(),
                     calls: calls.clone(),
                 },
-            )?
+            )
             .serve_at(
                 MENU_PATH,
                 FakeMenu {
                     first: "_Enable Wi-Fi".into(),
                     calls: calls.clone(),
                 },
-            )?
+            )
             .build()
             .await?;
         conn.call_method(
@@ -1050,14 +1082,14 @@ fn a_running_watcher_is_used_instead_of_claimed() {
     let daemon = Daemon::start();
     let name = "org.kde.StatusNotifierItem-77-1";
     let watcher = zbus::block_on(async {
-        zbus::connection::Builder::address(daemon.address.as_str())?
-            .name("org.kde.StatusNotifierWatcher")?
+        zbus::connection::Builder::address(daemon.address.as_str())
+            .name("org.kde.StatusNotifierWatcher")
             .serve_at(
                 "/StatusNotifierWatcher",
                 FakeWatcher {
                     items: vec![format!("{name}/StatusNotifierItem")],
                 },
-            )?
+            )
             .build()
             .await
     })

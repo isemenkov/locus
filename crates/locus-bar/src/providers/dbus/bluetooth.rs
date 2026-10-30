@@ -3,11 +3,11 @@
 //! or leaving re-read every managed object.
 
 use std::collections::HashMap;
+use std::num::NonZeroUsize;
 
 use futures_lite::{StreamExt, stream};
 use zbus::message::Type;
-use zbus::zvariant::{OwnedObjectPath, OwnedValue};
-use zbus::{Connection, MatchRule, MessageStream};
+use zbus::{Connection, MatchRule, MessageStream, OwnedObjectPath, OwnedVariant};
 
 use super::Ctx;
 use crate::model::{BluetoothState, SystemUpdate};
@@ -17,22 +17,22 @@ const ADAPTER: &str = "org.bluez.Adapter1";
 const DEVICE: &str = "org.bluez.Device1";
 
 /// What `GetManagedObjects` returns.
-pub type Objects = HashMap<OwnedObjectPath, HashMap<String, HashMap<String, OwnedValue>>>;
+pub type Objects = HashMap<OwnedObjectPath, HashMap<String, HashMap<String, OwnedVariant>>>;
 
 pub(crate) async fn watch(ctx: &Ctx, conn: &Connection) -> zbus::Result<()> {
     let signals = MatchRule::builder()
         .msg_type(Type::Signal)
-        .sender(BLUEZ)?
-        .build();
+        .sender(BLUEZ)
+        .build()?;
     let owner = MatchRule::builder()
         .msg_type(Type::Signal)
-        .sender("org.freedesktop.DBus")?
-        .interface("org.freedesktop.DBus")?
-        .member("NameOwnerChanged")?
-        .arg(0, BLUEZ)?
-        .build();
-    let signals = MessageStream::for_match_rule(signals, conn, Some(64)).await?;
-    let owner = MessageStream::for_match_rule(owner, conn, Some(8)).await?;
+        .sender("org.freedesktop.DBus")
+        .interface("org.freedesktop.DBus")
+        .member("NameOwnerChanged")
+        .arg(0, BLUEZ)
+        .build()?;
+    let signals = MessageStream::for_match_rule(signals, conn, NonZeroUsize::new(64)).await?;
+    let owner = MessageStream::for_match_rule(owner, conn, NonZeroUsize::new(8)).await?;
     let mut events = stream::or(signals, owner);
     let mut last: Option<Option<BluetoothState>> = None;
     loop {
@@ -65,9 +65,9 @@ pub async fn read(conn: &Connection) -> Option<BluetoothState> {
     state(&objects)
 }
 
-fn property<T>(properties: &HashMap<String, OwnedValue>, name: &str) -> Option<T>
+fn property<T>(properties: &HashMap<String, OwnedVariant>, name: &str) -> Option<T>
 where
-    T: TryFrom<OwnedValue>,
+    T: TryFrom<OwnedVariant>,
 {
     T::try_from(properties.get(name)?.try_clone().ok()?).ok()
 }
