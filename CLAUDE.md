@@ -115,12 +115,16 @@ step from the current version by
 - One change, one version: add `## [x.y.z] - YYYY-MM-DD` on top of
   `CHANGELOG.md` (Added, Changed, Deprecated, Removed, Fixed, Security);
   breaking entries start with **Breaking:**.
-- Tags are required for breaking changes and features (a section with
-  `### Added` or **Breaking:**). Other versions end their heading with
-  ` (untagged)`; drop it to tag one anyway.
+- Tag only when the maintainer asks; otherwise headings end with
+  ` (untagged)`. A tag is due when an untagged version since the last
+  tag has a **Breaking:** entry, a security, crash or data-loss fix, an
+  IPC protocol or event log format change, or a `config-template/`
+  change the last tag cannot build. `make ci` warns (`tag due: …`) for
+  breaking, `### Security` and wire formats; say "tag due" and why in
+  the report for the rest.
 - A tagged version moves the `config-template/` tags (`tag = "vX.Y.Z"`,
-  `--tag vX.Y.Z`) to itself and states `IPC protocol version N` in its
-  section, in the same commit; untagged ones leave the template on the
+  `--tag vX.Y.Z`) to itself and states `IPC protocol version N; event
+  log format version M` in its section, in the same commit; untagged ones leave the template on the
   last tag. No GitHub CI: `make ci` is the check; after pushing a
   tagged version, `make release` on that `master` commit tags, pushes
   and drafts the GitHub release (needs `gh` on the host).

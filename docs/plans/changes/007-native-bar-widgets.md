@@ -164,7 +164,8 @@ roadmap row.
 ## Status
 
 Done, version `0.1.4` (tagged by CI once `master` is green); manual
-checks on hardware pending.
+checks on hardware pending. CI tagging was removed in
+[019](019-local-ci.md) before it ran, so `v0.1.4` was never tagged.
 
 - Phases A–E implemented. `make ci` green: 869 tests, `cargo deny`,
   the template's `config_is_valid`.

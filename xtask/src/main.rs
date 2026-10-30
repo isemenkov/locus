@@ -97,7 +97,8 @@ pub(crate) fn ci() -> Result<()> {
     lint()?;
     test()?;
     deny()?;
-    template::run()
+    template::run()?;
+    release::warn_tag_due(&workspace_root())
 }
 
 fn workspace_root() -> PathBuf {

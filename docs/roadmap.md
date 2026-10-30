@@ -175,7 +175,7 @@ is added with status `planned` and updated when the change lands.
 | 003 | Release test passes between releases: `this_checkout_names_one_tag` checks the template against the last released version | [003-release-test-between-releases](plans/changes/003-release-test-between-releases.md) | done |
 | 004 | Keyboard LEDs follow Num/Caps/Scroll Lock on udev; `keyboard.numlock` turns Num Lock on at start | [004-keyboard-leds](plans/changes/004-keyboard-leds.md) | done; manual checks pending |
 | 005 | New windows join the layout on their first buffer: configured at their future size on the initial commit, no border-colour placeholder | [005-map-on-first-buffer](plans/changes/005-map-on-first-buffer.md) | done; manual checks pending |
-| 006 | Every change bumps the version and gets a changelog section; features and breaking changes are tagged automatically by CI | [006-version-per-change](plans/changes/006-version-per-change.md) | done; first auto-tag pending |
+| 006 | Every change bumps the version and gets a changelog section; features and breaking changes are tagged automatically by CI | [006-version-per-change](plans/changes/006-version-per-change.md) | done; first `make release` pending (CI tagging removed in 019) |
 | 007 | Native bar widgets replacing the template's scripts: `net_speed`, `bluetooth`, `microphone`, `temperature`, `cpu`, `memory`, `date` | [007-native-bar-widgets](plans/changes/007-native-bar-widgets.md) | done; manual checks pending |
 | 008 | Powerline decorations shape both ends from their neighbours: same-way segments nest (`>===>`), screen-edge ends are flat | [008-powerline-joints](plans/changes/008-powerline-joints.md) | done |
 | 009 | Pending scratchpads close on the event that drops their last pending claimant once the timeout has passed, not on the next tick | [009-pad-expiry-on-every-event](plans/changes/009-pad-expiry-on-every-event.md) | done |
@@ -190,6 +190,7 @@ is added with status `planned` and updated when the change lands.
 | 018 | Faster, smaller dev builds: dependencies without debug info, template check on the shared target dir, stale artifacts swept on a toolchain change, `make clean-target` | [018-faster-builds](plans/changes/018-faster-builds.md) | done |
 | 019 | Local CI and releases only: GitHub workflows removed, `make release` checks, tags, pushes and drafts the GitHub release; mutation testing plan made local | [019-local-ci](plans/changes/019-local-ci.md) | done |
 | 020 | Tests for the missed mutants of the first mutation run in `locus-anim`, `locus-config`, `locus-core`; Bézier solver split into Newton and bisection halves, each tested | [020-mutants-anim-config-core](plans/changes/020-mutants-anim-config-core.md) | planned |
+| 021 | Tags on request with written tag-due rules (breaking, security, wire format, template); `make ci` warns on a due tag instead of requiring one per feature | [021-tags-by-decision](plans/changes/021-tags-by-decision.md) | done |
 
 ## Dependency notes
 Steps 1-7 are pure crates: build and test without GPU, seat or Wayland

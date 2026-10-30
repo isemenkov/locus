@@ -7,6 +7,16 @@ pins one release through its `tag`; `locus-bar` and `locus-wallpaper` must
 come from the same one. Every change has its own version; versions marked
 `(untagged)` have no tag and are reached only through a branch or commit.
 
+## [0.5.7] - 2026-10-30 (untagged)
+
+### Changed
+
+- Versions are tagged on request. `make ci` no longer fails on an
+  untagged version with new features or breaking changes; it prints
+  `tag due: …` and passes when an untagged version since the last tag
+  has a breaking change or a security fix, or the IPC protocol or event
+  log format differs from the last tag's.
+
 ## [0.5.6] - 2026-10-30 (untagged)
 
 ### Added

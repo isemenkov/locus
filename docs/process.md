@@ -157,14 +157,28 @@ not the version is tagged:
   `CHANGELOG.md`, `## [x.y.z] - YYYY-MM-DD`, with Added, Changed,
   Deprecated, Removed, Fixed or Security subsections; breaking entries
   start with **Breaking:**.
-- Tags are required for breaking changes and features: a section with
-  `### Added` or a **Breaking:** entry is tagged. Other versions are
-  untagged, and their heading ends with ` (untagged)`; drop the marker
-  to tag one anyway. `make ci` fails on an untagged section that needs
-  a tag, and `cargo xtask release-check` refuses an untagged one.
+- Versions are tagged when the maintainer asks; the agent never drops
+  the marker or runs `make release` on its own. Untagged versions end
+  their heading with ` (untagged)`; dropping the marker tags one.
+  `cargo xtask release-check` and `dist` refuse an untagged version.
+- A tag is due when any untagged version since the last tagged one has:
+  1. a **Breaking:** entry: configs pinned to the old tag must move
+     deliberately;
+  2. a `### Security` section, or a fix for a crash or data loss that
+     users on the last tag hit;
+  3. a wire format change: the IPC protocol or event log format version
+     differs from the one the last tagged section states;
+  4. a `config-template/` change that uses an API or option the last
+     tag lacks, so a fresh config from the template does not build on
+     that tag.
+
+  `make ci` prints `tag due: <reason>` for rules 1, 2 (`### Security`)
+  and 3, and passes. Crash and data-loss fixes and rule 4 are judged by
+  hand: the agent states "tag due" and why in its report when a change
+  hits one. A feature alone does not make a tag due.
 - A tagged version moves every `tag = "vX.Y.Z"` and `--tag vX.Y.Z` in
-  `config-template/` to its own tag and states `IPC protocol version N`
-  in its section, in the same commit. Untagged versions leave
+  `config-template/` to its own tag and states `IPC protocol version N;
+  event log format version M` in its section, in the same commit. Untagged versions leave
   `config-template/` on the last tagged version. Only tagged versions get
   a link at the bottom of `CHANGELOG.md`.
 - Releases are local: after pushing a tagged version to `master`, run

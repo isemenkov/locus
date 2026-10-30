@@ -81,7 +81,7 @@ pub(crate) fn check(root: &Path, tag: Option<&str>) -> Result<Vec<String>> {
                     "CHANGELOG.md: `{heading}` is marked (untagged); drop the marker to tag it"
                 ));
             }
-            problems.extend(section_problems(heading, body));
+            problems.extend(section_problems(heading));
             let protocol = protocol_version(root)?;
             if !body.contains(&format!("IPC protocol version {protocol}")) {
                 problems.push(format!(
@@ -188,11 +188,11 @@ fn needed_tag(root: &Path) -> Result<Option<String>> {
     let version = version(root)?;
     let changelog =
         fs::read_to_string(root.join("CHANGELOG.md")).context("reading CHANGELOG.md")?;
-    let Some((heading, body)) = section(&changelog, &version) else {
+    let Some((heading, _)) = section(&changelog, &version) else {
         bail!("CHANGELOG.md has no `## [{version}]` section");
     };
     let problems = if untagged(heading) {
-        section_problems(heading, body)
+        section_problems(heading)
     } else {
         check(root, None)?
     };
@@ -208,30 +208,103 @@ fn untagged(heading: &str) -> bool {
     heading.trim_end().ends_with(UNTAGGED)
 }
 
-/// A missing date, or an untagged section that must be tagged: one with
-/// `### Added` or a **Breaking:** entry.
-fn section_problems(heading: &str, body: &str) -> Vec<String> {
-    let mut problems = Vec::new();
+/// A missing date.
+fn section_problems(heading: &str) -> Vec<String> {
     let dated = heading
         .trim_end()
         .trim_end_matches(UNTAGGED)
         .rsplit(" - ")
         .next()
         .is_some_and(|date| is_date(date.trim()));
-    if !dated {
-        problems.push(format!(
+    if dated {
+        Vec::new()
+    } else {
+        vec![format!(
             "CHANGELOG.md: `{heading}` needs the release date (YYYY-MM-DD)"
-        ));
+        )]
     }
-    let needs_tag = body
-        .lines()
-        .any(|line| line.trim_end() == "### Added" || line.starts_with("- **Breaking:**"));
-    if untagged(heading) && needs_tag {
-        problems.push(format!(
-            "CHANGELOG.md: `{heading}` has `### Added` or a **Breaking:** entry, so it must be tagged"
-        ));
+}
+
+/// The wire format versions a build speaks: IPC protocol and event log.
+#[derive(Clone, Copy)]
+struct Formats {
+    protocol: u32,
+    log: u32,
+}
+
+impl Formats {
+    fn read(root: &Path) -> Result<Self> {
+        Ok(Self {
+            protocol: protocol_version(root)?,
+            log: const_u32(&root.join("crates/locus-wm/src/log.rs"), "VERSION")?,
+        })
     }
-    problems
+}
+
+/// Why the untagged versions above the last tagged one need a tag: a
+/// **Breaking:** entry, a `### Security` section, or wire formats other
+/// than the ones the last tagged section states.
+fn tag_due(changelog: &str, formats: Formats) -> Vec<String> {
+    let mut reasons = Vec::new();
+    for (version, heading, body) in sections(changelog) {
+        if !untagged(heading) {
+            for (name, phrase, now) in [
+                ("IPC protocol", "IPC protocol version", formats.protocol),
+                ("event log format", "event log format version", formats.log),
+            ] {
+                if let Some(stated) = stated_version(body, phrase)
+                    && stated != now
+                {
+                    reasons.push(format!("{name} {now}, last tag states {stated}"));
+                }
+            }
+            break;
+        }
+        if body.lines().any(|line| line.starts_with("- **Breaking:**")) {
+            reasons.push(format!("{version}: breaking change"));
+        }
+        if body.lines().any(|line| line.trim_end() == "### Security") {
+            reasons.push(format!("{version}: security fix"));
+        }
+    }
+    reasons
+}
+
+/// Prints `tag due: …` for each reason the changelog in `root` gives.
+pub(crate) fn warn_tag_due(root: &Path) -> Result<()> {
+    let changelog =
+        fs::read_to_string(root.join("CHANGELOG.md")).context("reading CHANGELOG.md")?;
+    for reason in tag_due(&changelog, Formats::read(root)?) {
+        println!("tag due: {reason}");
+    }
+    Ok(())
+}
+
+/// Every `## [x.y.z]` version, heading and body, newest first.
+fn sections(changelog: &str) -> impl Iterator<Item = (&str, &str, &str)> {
+    changelog.match_indices("## [").filter_map(|(at, _)| {
+        if at > 0 && !changelog[..at].ends_with('\n') {
+            return None;
+        }
+        let rest = &changelog[at..];
+        let version = rest.strip_prefix("## [")?.split(']').next()?;
+        if !version.starts_with(|c: char| c.is_ascii_digit()) {
+            return None;
+        }
+        let (heading, body) = section(rest, version)?;
+        Some((version, heading, body))
+    })
+}
+
+/// `N` from the first `{phrase} N` in `body`.
+fn stated_version(body: &str, phrase: &str) -> Option<u32> {
+    let (_, rest) = body.split_once(phrase)?;
+    let digits: String = rest
+        .trim_start()
+        .chars()
+        .take_while(char::is_ascii_digit)
+        .collect();
+    digits.parse().ok()
 }
 
 /// Every tag in `config-template/` other than `want`, each naming its
@@ -274,17 +347,21 @@ fn is_date(s: &str) -> bool {
 }
 
 fn protocol_version(root: &Path) -> Result<u32> {
-    let path = root.join("crates/locus-ipc/src/lib.rs");
-    let source =
-        fs::read_to_string(&path).with_context(|| format!("reading {}", path.display()))?;
+    const_u32(
+        &root.join("crates/locus-ipc/src/lib.rs"),
+        "PROTOCOL_VERSION",
+    )
+}
+
+/// The value of `pub const {name}: u32` in the source at `path`.
+fn const_u32(path: &Path, name: &str) -> Result<u32> {
+    let source = fs::read_to_string(path).with_context(|| format!("reading {}", path.display()))?;
+    let prefix = format!("pub const {name}: u32 = ");
     source
         .lines()
-        .find_map(|line| {
-            line.trim()
-                .strip_prefix("pub const PROTOCOL_VERSION: u32 = ")
-        })
+        .find_map(|line| line.trim().strip_prefix(prefix.as_str()))
         .and_then(|rest| rest.trim_end_matches(';').parse().ok())
-        .with_context(|| format!("{} has no PROTOCOL_VERSION", path.display()))
+        .with_context(|| format!("{} has no {name}", path.display()))
 }
 
 /// Every `vX.Y.Z` after a `tag = "` or `--tag ` in `text`.
@@ -426,31 +503,83 @@ mod tests {
     }
 
     #[test]
-    fn features_and_breaking_changes_must_be_tagged() {
-        let untagged = "## [0.2.0] - 2026-11-02 (untagged)";
-        let tagged = "## [0.2.0] - 2026-11-02";
-        for (heading, body, needs_tag) in [
-            (untagged, "\n### Fixed\n\n- A fix.\n", false),
-            (untagged, "\n### Added\n\n- A feature.\n", true),
-            (
-                untagged,
-                "\n### Changed\n\n- **Breaking:** a rename.\n",
-                true,
-            ),
-            (tagged, "\n### Added\n\n- A feature.\n", false),
-            (tagged, "\n### Fixed\n\n- A fix.\n", false),
-            (
-                untagged,
-                "\n### Fixed\n\n- Mentions **Breaking:** entries.\n",
-                false,
-            ),
+    fn an_untagged_section_only_needs_a_date() {
+        for body in [
+            "\n### Added\n\n- A feature.\n",
+            "\n### Changed\n\n- **Breaking:** a rename.\n",
         ] {
-            let problems = section_problems(heading, body);
-            assert_eq!(problems.len(), usize::from(needs_tag), "{heading}{body}");
-            if needs_tag {
-                assert!(problems[0].contains("must be tagged"), "{problems:?}");
-            }
+            let dir = tree(
+                &format!("## [0.2.0] - 2026-11-02 (untagged)\n{body}\n## [0.1.0] - 2026-10-09\n"),
+                "v0.1.0",
+            );
+            assert_eq!(needed_tag(dir.path()).unwrap(), None, "{body}");
         }
+        assert_eq!(
+            section_problems("## [0.2.0] - soon (untagged)"),
+            ["CHANGELOG.md: `## [0.2.0] - soon (untagged)` needs the release date (YYYY-MM-DD)"]
+        );
+    }
+
+    const FORMATS: Formats = Formats {
+        protocol: 1,
+        log: 1,
+    };
+
+    const TAGGED: &str = "## [0.1.0] - 2026-10-09\n\nIPC protocol version 1; event log format version 1.\n\n### Changed\n\n- **Breaking:** old.\n\n### Security\n\n- Old.\n";
+
+    #[test]
+    fn a_feature_is_no_reason_to_tag() {
+        let changelog = format!(
+            "# Changelog\n\n## [0.1.2] - 2026-11-03 (untagged)\n\n### Added\n\n- A feature.\n\n\
+             ## [0.1.1] - 2026-11-02 (untagged)\n\n### Fixed\n\n- Mentions **Breaking:** entries.\n\n{TAGGED}"
+        );
+        assert_eq!(tag_due(&changelog, FORMATS), Vec::<String>::new());
+    }
+
+    #[test]
+    fn breaking_and_security_entries_below_the_top_are_due() {
+        let changelog = format!(
+            "# Changelog\n\n## [0.1.3] - 2026-11-04 (untagged)\n\n### Added\n\n- A feature.\n\n\
+             ## [0.1.2] - 2026-11-03 (untagged)\n\n### Changed\n\n- **Breaking:** a rename.\n\n\
+             ## [0.1.1] - 2026-11-02 (untagged)\n\n### Security\n\n- A fix.\n\n{TAGGED}"
+        );
+        assert_eq!(
+            tag_due(&changelog, FORMATS),
+            ["0.1.2: breaking change", "0.1.1: security fix"]
+        );
+    }
+
+    #[test]
+    fn wire_formats_other_than_the_last_tag_states_are_due() {
+        let changelog = format!(
+            "## [0.1.1] - 2026-11-02 (untagged)\n\n### Fixed\n\n{TAGGED}\n\
+             ## [0.0.9] - 2026-10-01\n\nIPC protocol version 0; event log format version 0.\n"
+        );
+        assert_eq!(tag_due(&changelog, FORMATS), Vec::<String>::new());
+        assert_eq!(
+            tag_due(
+                &changelog,
+                Formats {
+                    protocol: 2,
+                    log: 3
+                }
+            ),
+            [
+                "IPC protocol 2, last tag states 1",
+                "event log format 3, last tag states 1"
+            ]
+        );
+    }
+
+    #[test]
+    fn without_a_tagged_section_only_entries_count() {
+        assert_eq!(
+            tag_due(
+                "## [0.1.0] - 2026-10-09 (untagged)\n\n### Security\n\n- A fix.\n",
+                FORMATS
+            ),
+            ["0.1.0: security fix"]
+        );
     }
 
     #[test]
@@ -486,13 +615,6 @@ mod tests {
             "v0.1.0",
         );
         assert_eq!(needed_tag(dir.path()).unwrap(), None);
-
-        let dir = tree(
-            "## [0.2.0] - 2026-11-02 (untagged)\n\n### Added\n\n## [0.1.0] - 2026-10-09\n",
-            "v0.1.0",
-        );
-        let err = needed_tag(dir.path()).unwrap_err().to_string();
-        assert!(err.contains("must be tagged"), "{err}");
 
         let dir = tree(GOOD, "v0.1.0");
         let err = needed_tag(dir.path()).unwrap_err().to_string();
@@ -555,10 +677,10 @@ mod tests {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
         let version = version(root).unwrap();
         let changelog = fs::read_to_string(root.join("CHANGELOG.md")).unwrap();
-        let (heading, body) = section(&changelog, &version)
+        let (heading, _) = section(&changelog, &version)
             .unwrap_or_else(|| panic!("CHANGELOG.md has no `## [{version}]` section"));
         let problems = if untagged(heading) {
-            let mut problems = section_problems(heading, body);
+            let mut problems = section_problems(heading);
             let tagged = latest_tag(&changelog).unwrap();
             problems.extend(template_problems(root, &format!("v{tagged}")).unwrap());
             problems
