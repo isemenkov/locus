@@ -7,6 +7,19 @@ pins one release through its `tag`; `locus-bar` and `locus-wallpaper` must
 come from the same one. Every change has its own version; versions marked
 `(untagged)` have no tag and are reached only through a branch or commit.
 
+## [0.5.4] - 2026-10-30 (untagged)
+
+### Changed
+
+- Dev builds: dependencies build without debug info and workspace
+  crates with line tables only, set in `.cargo/config.toml`.
+- `cargo xtask template` builds into the shared target dir instead of
+  `target/template`, so it reuses the workspace's dependency artifacts.
+- `cargo xtask lint`, `test` and `ci` empty the target dir when it
+  holds artifacts of another Rust release.
+- `make clean-target` empties the build output and keeps downloaded
+  crates.
+
 ## [0.5.3] - 2026-10-30 (untagged)
 
 ### Changed

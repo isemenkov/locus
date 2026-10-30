@@ -33,7 +33,7 @@ pub(crate) fn run() -> Result<()> {
     fs::copy(root.join("Cargo.lock"), dir.join("Cargo.lock"))
         .context("copying Cargo.lock so the template builds the pinned versions")?;
 
-    let result = test(&root, &dir);
+    let result = test(&dir);
     let cleanup = fs::remove_dir_all(&dir).with_context(|| format!("removing {}", dir.display()));
     result.and(cleanup)
 }
@@ -57,10 +57,9 @@ fn local_manifest(manifest: &str, locus: &str) -> Result<String> {
     Ok(lines.join("\n") + "\n")
 }
 
-fn test(root: &Path, dir: &Path) -> Result<()> {
+fn test(dir: &Path) -> Result<()> {
     let manifest = dir.join("Cargo.toml");
     let manifest = manifest.to_str().context("temp path is not UTF-8")?;
-    let target = root.join("target").join("template");
     for args in [
         vec!["fmt", "--check", "--manifest-path", manifest],
         vec!["test", "--manifest-path", manifest],
@@ -68,7 +67,6 @@ fn test(root: &Path, dir: &Path) -> Result<()> {
         println!("$ cargo {}", args.join(" "));
         let status = Command::new(crate::cargo_bin())
             .args(&args)
-            .env("CARGO_TARGET_DIR", &target)
             .status()
             .with_context(|| format!("spawning cargo {}", args[0]))?;
         if !status.success() {

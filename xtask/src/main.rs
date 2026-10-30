@@ -3,6 +3,7 @@ mod deps_check;
 mod install;
 mod release;
 mod replay;
+mod sweep;
 mod template;
 
 use std::env;
@@ -46,7 +47,10 @@ commands:
   replay <log> [--redact <out>]
           replay a LOCUS_RECORD event log against locus-wm; with --redact,
           also write a copy with window titles replaced
-  ci      lint, test, deny, template";
+  ci      lint, test, deny, template
+
+lint, test and ci first empty the target dir when it holds artifacts of
+another Rust release";
 
 fn main() -> Result<()> {
     let mut args = env::args().skip(1);
@@ -57,6 +61,9 @@ fn main() -> Result<()> {
     let rest: Vec<String> = args.collect();
 
     env::set_current_dir(workspace_root()).context("entering workspace root")?;
+    if matches!(cmd.as_str(), "lint" | "test" | "ci") {
+        sweep::run()?;
+    }
     match cmd.as_str() {
         "lint" => lint(),
         "test" => test(),
@@ -93,6 +100,10 @@ fn workspace_root() -> PathBuf {
         .map_or_else(|| PathBuf::from("."), Path::to_path_buf)
 }
 
+pub(crate) fn target_dir() -> PathBuf {
+    env::var_os("CARGO_TARGET_DIR").map_or_else(|| workspace_root().join("target"), PathBuf::from)
+}
+
 pub(crate) fn cargo_bin() -> OsString {
     env::var_os("CARGO").unwrap_or_else(|| "cargo".into())
 }
@@ -114,8 +125,7 @@ pub(crate) fn cargo(args: &[&str]) -> Result<()> {
 /// session uses the clients of this checkout.
 fn run_nested() -> Result<()> {
     cargo(&["build", "-p", "locus-bar", "-p", "locus-wallpaper"])?;
-    let target = env::var_os("CARGO_TARGET_DIR")
-        .map_or_else(|| workspace_root().join("target"), PathBuf::from);
+    let target = target_dir();
     let bar = target.join("debug").join("locus-bar");
     let wallpaper = target.join("debug").join("locus-wallpaper");
     let args = ["run", "-p", "locus", "--features", "winit"];

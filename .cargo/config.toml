@@ -1,2 +1,11 @@
 [alias]
 xtask = "run --package xtask --"
+
+# Here rather than in Cargo.toml so `cargo xtask template`, which builds
+# a crate outside this workspace, uses the same profile and reuses its
+# dependency artifacts.
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false

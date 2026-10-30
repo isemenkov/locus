@@ -8,7 +8,7 @@ DEV := docker compose run --rm dev
 GUI := docker compose run --rm gui
 
 .DEFAULT_GOAL := help
-.PHONY: help build test lint fmt ci deps-check shell gui-shell nested stage install docker-build clean
+.PHONY: help build test lint fmt ci deps-check shell gui-shell nested stage install docker-build clean-target clean
 
 help: ## List targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-12s %s\n", $$1, $$2}'
@@ -59,6 +59,10 @@ install: ## Copy stage/ into PREFIX (run with sudo, no build)
 
 docker-build: ## Rebuild the dev images
 	docker compose build
+
+clean-target: ## Empty the target volume and target/, keep downloads
+	$(DEV) sh -c 'rm -rf "$$CARGO_TARGET_DIR"/* "$$CARGO_TARGET_DIR"/.[!.]*'
+	rm -rf target
 
 clean: ## Remove all build caches and staged files
 	docker compose down --volumes

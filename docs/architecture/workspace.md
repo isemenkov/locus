@@ -128,6 +128,29 @@ expect_used = "warn"
   (MIT/Apache-2.0/BSD/ISC/Zlib; GPL/LGPL flagged) in CI and bans `tokio`
   (calloop only, [compositor](compositor.md) and [bar](bar.md)).
 
+## Dev builds
+
+- The dev profile lives in `.cargo/config.toml`, not `Cargo.toml`:
+  dependencies build without debug info, workspace crates with line
+  tables only, so backtraces and panics still name files and lines.
+  Cargo reads that file from the working directory, so `cargo xtask
+  template`, whose copied crate is its own workspace, builds with the
+  same profile. Tests inherit `dev`. The release profile is Cargo's
+  default. To step into a dependency, set
+  `[profile.dev.package.<name>] debug = true` locally.
+- Every build, the template check included, shares one target dir:
+  `/home/dev/target` in the container (`CARGO_TARGET_DIR`, the `target`
+  volume), so the template reuses the workspace's dependency
+  artifacts.
+- `xtask` writes the `rustc -vV` release it built with to
+  `<target>/.locus-toolchain`. `lint`, `test` and `ci` empty the
+  target dir first when that stamp is missing or names another release
+  and the dir holds anything else: artifacts of an old toolchain are
+  never reused and only fill the disk. A plain `cargo build` does not
+  check.
+- `make clean-target` empties the `target` volume and `target/` and
+  keeps the registry and git volumes; `make clean` drops those too.
+
 ## Dependency check
 
 Last checked: 2026-10-30
