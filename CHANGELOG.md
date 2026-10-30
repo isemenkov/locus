@@ -7,6 +7,16 @@ pins one release through its `tag`; `locus-bar` and `locus-wallpaper` must
 come from the same one. Every change has its own version; versions marked
 `(untagged)` have no tag and are reached only through a branch or commit.
 
+## [0.5.6] - 2026-10-30 (untagged)
+
+### Added
+
+- Mutation testing: `cargo xtask mutants` runs `cargo-mutants` (now in
+  the dev image) over `locus-core`, `locus-layout`, `locus-rules`,
+  `locus-anim`, `locus-wm`, `locus-ipc` and `locus-config`, locally over
+  a diff (`--in-diff`) or in full, split with `--shard k/n`. Not part of
+  `make ci`.
+
 ## [0.5.5] - 2026-10-30 (untagged)
 
 ### Changed

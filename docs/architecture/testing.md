@@ -18,3 +18,44 @@
 The bulk of behaviour lives in the pure crates, so `cargo nextest run` over
 them is the primary feedback loop. It runs without a GPU, a seat, or a
 Wayland session.
+
+## Mutation testing
+
+Last run: never
+
+`cargo-mutants` (pinned in the dev image) changes one piece of logic at
+a time (a comparison flipped, a branch dropped, a function returning a
+constant), rebuilds, and runs the tests. A mutant the tests still pass
+is `MISSED`: code whose behaviour no test pins. `cargo xtask mutants
+[args...]` runs it over the pure crates `locus-core`, `locus-layout`,
+`locus-rules`, `locus-anim`, `locus-wm`, `locus-ipc` and
+`locus-config`; the rest is Wayland, GPU, D-Bus and pixels, where a
+survivor mostly means "not observable by a test". It is not part of
+`make ci`.
+
+Settings live in `.cargo/mutants.toml`: nextest as the runner, only the
+mutated crate's own tests per mutant (`test_workspace = false`), the
+copy of the tree without git-ignored files, and `exclude_re` for
+mutants that are equivalent (no behaviour can tell them apart), each
+with a reason. `Debug` impls are excluded. The xtask builds into
+`$CARGO_TARGET_DIR/mutants`, so a run does not invalidate the normal
+build.
+
+Running it, in the dev container (`docker compose run --rm dev ...`):
+
+- Over a change: `git diff master > mutants.diff`, then
+  `cargo xtask mutants --in-diff mutants.diff`. Only functions the diff
+  touches are mutated, so it takes minutes.
+- Full: `cargo xtask mutants`, or in parts with `--shard 1/4` ...
+  `--shard 4/4`; each shard is a quarter of the mutants.
+- Narrower: `--file 'crates/locus-layout/**'` for one crate (not
+  `--package`, which adds to the xtask's list), `--file` with one
+  source path, `--list` to see the mutants without running them.
+
+The exit is non-zero when a mutant was missed or timed out. Results go
+to `mutants.out/`: `missed.txt`, `caught.txt`, `timeout.txt` (an
+infinite loop, counts as caught), `unviable.txt` (did not compile,
+counts for nothing), and `log/` with each mutant's build and test
+output. A missed mutant is fixed with a test that fails on it; an
+equivalent one goes to `exclude_re`. When to run it:
+[process](../process.md#mutation-testing).

@@ -41,6 +41,42 @@ never on the host: `make build`, `make test`, `make lint`, `make fmt`,
 system libraries. Nothing runs on GitHub: `make ci` is the only check,
 run before pushing.
 
+After building a new `locus-dev` or `locus-gui` image, remove the
+project's old containers and the images the build replaced:
+`docker compose rm -f` and `docker image prune -f --filter
+label=com.docker.compose.project=locus`. Leave other projects'
+containers and every volume alone.
+
+## Mutation testing
+
+`cargo xtask mutants` mutates the pure crates (`locus-core`,
+`locus-layout`, `locus-rules`, `locus-anim`, `locus-wm`, `locus-ipc`,
+`locus-config`) and checks that their own tests notice. How to run it
+and read its output: [testing](architecture/testing.md#mutation-testing).
+
+It runs on request, not after each change, and at least once a week.
+A diff run (`git diff master > mutants.diff`, then `cargo xtask mutants
+--in-diff mutants.diff`) takes minutes; a full run about an hour.
+
+| When | Run |
+|---|---|
+| On request | What was asked: diff, one crate (`--file 'crates/<crate>/**'`) or full |
+| `Last run:` under `## Mutation testing` in [testing](architecture/testing.md#mutation-testing) is 7 or more days old, at the start of a session | Full run in the background, then set the date (a date-only edit needs no plan) |
+| Before a tagged version (`make release`) | Full run of the crates changed since the last tag |
+| A plan rewrites a large part of one of those crates or adds a module there | Diff run of that change, named in the plan's Tests |
+| A toolchain or `cargo-mutants` bump | Full run, to check the numbers did not shift |
+| Any other change | None |
+
+- Missed mutants of a full run are reported; they go to follow-up
+  changes, a phase per crate, several crates in one change when
+  their fixes are small. Missed mutants of a diff run that a plan
+  asked for get a test in the same change.
+- An equivalent mutant (no behaviour can tell it apart) gets an
+  `exclude_re` entry in `.cargo/mutants.toml` with a one-line reason.
+  Timeouts count as caught.
+- Long runs go in the background; never two runs at once, they share
+  `mutants.out/` and the target dir.
+
 ## Questioning decisions
 
 Architecture, plans and research may be wrong: much of

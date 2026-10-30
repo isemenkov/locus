@@ -33,7 +33,8 @@ Out of scope:
   test".
 - Fixing the tests behind surviving mutants. The first full run's
   survivors are triaged in the Status table and fixed in follow-up
-  changes, one per crate, so this change stays tooling.
+  changes with a phase per crate (020 for `locus-anim`,
+  `locus-config`, `locus-core`), so this change stays tooling.
 - Making mutation runs part of `make ci`. Decided after a few weeks of
   reports.
 

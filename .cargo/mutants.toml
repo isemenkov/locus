@@ -1,0 +1,9 @@
+test_tool = "nextest"
+test_workspace = false
+# Keeps config-template/target and other build output out of the copy.
+gitignore = true
+
+exclude_re = [
+    # Debug output is for logs and assertion messages; no test pins it.
+    "<impl (std::)?(fmt::)?Debug for ",
+]

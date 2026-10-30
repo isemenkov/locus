@@ -57,7 +57,7 @@ RUN apt-get update \
 
 RUN curl -fsSL "https://github.com/cargo-bins/cargo-binstall/releases/download/v1.26.1/cargo-binstall-$(uname -m)-unknown-linux-musl.tgz" \
       | tar -xz -C /usr/local/cargo/bin \
- && cargo binstall --no-confirm --locked cargo-nextest@0.9.150 cargo-deny@0.20.2 cargo-insta@1.49.0 \
+ && cargo binstall --no-confirm --locked cargo-nextest@0.9.150 cargo-deny@0.20.2 cargo-insta@1.49.0 cargo-mutants@27.1.0 \
  && rm -rf /usr/local/cargo/registry /usr/local/cargo/git
 
 RUN groupadd -g "$GID" dev \

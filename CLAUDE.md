@@ -47,6 +47,25 @@ Never run `cargo` on the host. Use `make build|test|lint|fmt|ci`, or
 `docker compose run --rm dev <command>` for anything narrower (e.g.
 `docker compose run --rm dev cargo test -p locus-wm --test pending`).
 
+After building a new image, remove the project's old containers and
+replaced images (`docker compose rm -f`, `docker image prune -f
+--filter label=com.docker.compose.project=locus`); never other
+projects' containers or any volume.
+
+## Mutation testing
+
+`cargo xtask mutants` runs on request, not after each change, and at
+least weekly: at session start, if `Last run:` under `## Mutation
+testing` in `docs/architecture/testing.md` is 7 or more days old, start
+a full run in the background, report missed mutants per crate, set the
+date (date-only edit, no plan). Also: full run of the changed crates
+before a tagged version and after a toolchain or `cargo-mutants` bump;
+a diff run (`git diff master > mutants.diff`, `--in-diff mutants.diff`)
+when a plan rewrites a large part of a pure crate or adds a module.
+Missed mutants go to follow-up changes, a phase per crate; equivalent ones
+to `exclude_re` in `.cargo/mutants.toml` with a reason. One run at a
+time.
+
 ## Dependencies
 
 Std and existing `[workspace.dependencies]` first. A new crate only when

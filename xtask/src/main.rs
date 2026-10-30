@@ -44,6 +44,11 @@ commands:
           version's CHANGELOG.md section) and tag; refuses an (untagged) one
   bench   divan benchmarks of the pure hot paths (rules, layout, wm, render)
           [args...] go to every bench binary; not part of ci
+  mutants [args...]
+          cargo mutants over the pure crates (core, layout, rules, anim,
+          wm, ipc, config), each mutant tested by its own crate's tests;
+          args such as --in-diff FILE, --shard K/N, --list go to cargo
+          mutants; not part of ci
   replay <log> [--redact <out>]
           replay a LOCUS_RECORD event log against locus-wm; with --redact,
           also write a copy with window titles replaced
@@ -75,6 +80,7 @@ fn main() -> Result<()> {
         "run-nested" => run_nested(),
         "replay" => replay::run(&rest),
         "bench" => bench(&rest),
+        "mutants" => mutants(&rest),
         "install" => install::run(&rest),
         "release-check" => release::run(&rest),
         "dist" => release::run_dist(&rest),
@@ -215,6 +221,43 @@ fn bench(extra: &[String]) -> Result<()> {
         args.extend(extra.iter().map(String::as_str));
     }
     cargo(&args)
+}
+
+const MUTATED: [&str; 7] = [
+    "locus-core",
+    "locus-layout",
+    "locus-rules",
+    "locus-anim",
+    "locus-wm",
+    "locus-ipc",
+    "locus-config",
+];
+
+fn mutants(extra: &[String]) -> Result<()> {
+    require("mutants", "cargo-mutants")?;
+    let mut args = vec!["mutants"];
+    for package in MUTATED {
+        args.extend(["-p", package]);
+    }
+    args.extend(extra.iter().map(String::as_str));
+    let target = target_dir().join("mutants");
+    println!(
+        "$ CARGO_TARGET_DIR={} cargo {}",
+        target.display(),
+        args.join(" ")
+    );
+    let status = Command::new(cargo_bin())
+        .args(&args)
+        .env("CARGO_TARGET_DIR", &target)
+        .status()
+        .context("spawning cargo mutants")?;
+    match status.code() {
+        Some(0) => Ok(()),
+        Some(2) => bail!("some mutants were missed; see mutants.out/missed.txt"),
+        Some(3) => bail!("some mutants timed out; see mutants.out/timeout.txt"),
+        Some(4) => bail!("the tests fail without mutations; see mutants.out/log/baseline.log"),
+        _ => bail!("cargo {} failed ({status})", args.join(" ")),
+    }
 }
 
 fn snap(extra: &[String]) -> Result<()> {
