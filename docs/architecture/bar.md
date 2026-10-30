@@ -252,7 +252,7 @@ locus-bar/src/
   Icon size: `widgets::tray_icon_size` at the largest output scale.
   Tokio stays out of this crate too.
 - **Features.** `pipewire` and `dbus`, both default. Without one its
-  widgets are hidden and the bar says so once at `info`. CI lints
+  widgets are hidden and the bar says so once at `info`. `make ci` lints
   `--all-features` and `locus-bar --no-default-features`.
 - **Minimap:** the workspaces widget draws, for the active workspace, a thin
   second line split into one segment per column. Segment widths are

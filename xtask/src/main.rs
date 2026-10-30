@@ -24,7 +24,7 @@ commands:
   deny    cargo deny check
   deps    dependency DAG check
   deps-check
-          report newer crates, newer toolchain, tool and action pins, and
+          report newer crates, newer toolchain and tool pins, and
           advisories from a fresh database; changes nothing
   snap    cargo insta review [args...]
   template  build and test config-template/ against this checkout
@@ -39,9 +39,9 @@ commands:
           a clean tree, a dated CHANGELOG.md section for the workspace
           version with the IPC protocol version, every config-template tag
           equal to v{version}; then ci
-  release-tag
-          print v{version} when its CHANGELOG.md section is tagged and ready,
-          nothing when it is (untagged)
+  dist    for a tagged version: release-check --tag v{version}, then into
+          dist-bin/ the install tree, its .tar.gz and .sha256, notes.md (the
+          version's CHANGELOG.md section) and tag; refuses an (untagged) one
   bench   divan benchmarks of the pure hot paths (rules, layout, wm, render)
           [args...] go to every bench binary; not part of ci
   replay <log> [--redact <out>]
@@ -77,7 +77,7 @@ fn main() -> Result<()> {
         "bench" => bench(&rest),
         "install" => install::run(&rest),
         "release-check" => release::run(&rest),
-        "release-tag" => release::run_tag(&rest),
+        "dist" => release::run_dist(&rest),
         "ci" => ci(),
         "help" | "-h" | "--help" => {
             println!("{USAGE}");

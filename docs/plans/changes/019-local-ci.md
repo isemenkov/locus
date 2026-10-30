@@ -140,10 +140,17 @@ changelog, roadmap.
 
 | Planned | Implemented | Why |
 |---|---|---|
+| Plan 018's out-of-scope lines naming GitHub CI edited | Left as they are | 018 has landed; `process.md` keeps a landed plan's text as a record, and those lines were true when it landed. |
+| Host check: `HEAD == origin/master` unless the tag exists at `HEAD` | The tag name is read from `Cargo.toml` on the host for that check, before the container runs; after `dist`, `dist-bin/tag` drives tagging | The re-draft exception needs the tag name before `dist` has written it. |
 
 ## Status
 
-Planned.
+Done. `make ci` green, 932 tests (930 before, plus the `dist` tag,
+notes and archive-name tests, minus the workflow pin test). `cargo
+xtask dist` on the untagged `0.5.5` stops with "0.5.5 is marked
+(untagged) in CHANGELOG.md; there is nothing to release". The `make
+release` host checks (refusal with `HEAD` ahead of `origin/master`) are
+checked by hand; the full run is exercised by the next tagged version.
 
 | Deferred | Why | Where it would go |
 |---|---|---|

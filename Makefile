@@ -8,7 +8,7 @@ DEV := docker compose run --rm dev
 GUI := docker compose run --rm gui
 
 .DEFAULT_GOAL := help
-.PHONY: help build test lint fmt ci deps-check shell gui-shell nested stage install docker-build clean-target clean
+.PHONY: help build test lint fmt ci release deps-check shell gui-shell nested stage install docker-build clean-target clean
 
 help: ## List targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-12s %s\n", $$1, $$2}'
@@ -25,8 +25,30 @@ lint: ## fmt check and clippy
 fmt: ## Format the code
 	$(DEV) cargo fmt --all
 
-ci: ## Everything CI runs: lint, tests, cargo deny, template
+ci: ## Every check: lint, tests, cargo deny, template
 	$(DEV) cargo xtask ci
+
+# Tags and drafts only a pushed master commit; with the tag already at
+# HEAD, drafts its release again. git and gh run on the host for its
+# credentials.
+release: ## Check, tag, push and draft the GitHub release of a tagged version
+	@command -v gh >/dev/null || { echo "make release needs gh, the GitHub CLI" >&2; exit 1; }
+	git fetch --tags origin
+	@tag=v$$(sed -n '/^\[workspace.package\]/,/^\[/s/^version = "\(.*\)"/\1/p' Cargo.toml); \
+	if [ "$$(git rev-parse HEAD)" != "$$(git rev-parse origin/master)" ] && \
+		[ "$$(git rev-parse -q --verify "refs/tags/$$tag^{commit}")" != "$$(git rev-parse HEAD)" ]; then \
+		echo "HEAD is not origin/master; release a pushed master commit" >&2; exit 1; \
+	fi
+	$(DEV) cargo xtask dist
+	@tag=$$(cat dist-bin/tag); version=$${tag#v}; name=locus-$$version-x86_64-linux; \
+	if at=$$(git rev-parse -q --verify "refs/tags/$$tag^{commit}"); then \
+		[ "$$at" = "$$(git rev-parse HEAD)" ] || { echo "$$tag already exists at another commit" >&2; exit 1; }; \
+	else \
+		git tag "$$tag" || exit 1; \
+	fi; \
+	git push origin "refs/tags/$$tag" && \
+	gh release create "$$tag" --draft --verify-tag --title "Locus $$version" \
+		--notes-file dist-bin/notes.md "dist-bin/$$name.tar.gz" "dist-bin/$$name.tar.gz.sha256"
 
 deps-check: ## Report newer dependencies, tools and advisories
 	$(DEV) cargo xtask deps-check

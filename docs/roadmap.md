@@ -188,7 +188,7 @@ is added with status `planned` and updated when the change lands.
 | 016 | Weekly dependency check: `make deps-check` reports newer crates, toolchain, tools and actions, and advisories; session-start rule when the last check is 7+ days old | [016-dependency-check](plans/changes/016-dependency-check.md) | done |
 | 017 | Dependency upgrade from the first check: zbus 6 with the D-Bus thread on its runtime (drops unmaintained `zvariant`, `zbus_names`), resvg 0.49, compatible crate updates, Rust 1.99.1, nextest, binstall, `actions/checkout` v7 | [017-dependency-upgrade](plans/changes/017-dependency-upgrade.md) | done |
 | 018 | Faster, smaller dev builds: dependencies without debug info, template check on the shared target dir, stale artifacts swept on a toolchain change, `make clean-target` | [018-faster-builds](plans/changes/018-faster-builds.md) | done |
-| 019 | Local CI and releases only: GitHub workflows removed, `make release` checks, tags, pushes and drafts the GitHub release; mutation testing plan made local | [019-local-ci](plans/changes/019-local-ci.md) | planned |
+| 019 | Local CI and releases only: GitHub workflows removed, `make release` checks, tags, pushes and drafts the GitHub release; mutation testing plan made local | [019-local-ci](plans/changes/019-local-ci.md) | done |
 
 ## Dependency notes
 Steps 1-7 are pure crates: build and test without GPU, seat or Wayland

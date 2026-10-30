@@ -22,7 +22,7 @@ locus/
     locusctl/                 CLI binary over locus-ipc
   config-template/            starter user-config crate (copied to ~/.config/locus); own [workspace],
                               tested by `cargo xtask template` against the checkout
-  xtask/                      dev automation: lint, test, deny, deps (DAG check), snap, template, ci, run-nested, release-check, release-tag
+  xtask/                      dev automation: lint, test, deny, deps (DAG check), snap, template, ci, run-nested, release-check, dist
   docs/                       architecture/, plans/, research/, roadmap, process (docs/README.md)
 ```
 
@@ -114,7 +114,7 @@ expect_used = "warn"
   older dependency versions for a toolchain nothing tests.
 - `module_name_repetitions` is not listed: Clippy moved it to `restriction`,
   so `pedantic` no longer enables it.
-- CI runs clippy with `-D warnings`, so every pedantic lint and
+- `make ci` runs clippy with `-D warnings`, so every pedantic lint and
   `expect_used` are effectively errors outside tests (`clippy.toml` allows
   `unwrap`/`expect` in tests). A relaxed lint goes into
   `[workspace.lints.clippy]` with a reason, never a file-level `allow`.
@@ -125,7 +125,7 @@ expect_used = "warn"
 - All third-party versions live once in `[workspace.dependencies]`; member
   crates write `smithay = { workspace = true, features = [...] }`.
 - `cargo-deny` enforces the permissive-license policy from the crate research
-  (MIT/Apache-2.0/BSD/ISC/Zlib; GPL/LGPL flagged) in CI and bans `tokio`
+  (MIT/Apache-2.0/BSD/ISC/Zlib; GPL/LGPL flagged) in `make ci` and bans `tokio`
   (calloop only, [compositor](compositor.md) and [bar](bar.md)).
 
 ## Dev builds
@@ -169,10 +169,8 @@ nothing. It prints:
   `rust-toolchain.toml`, `rust-version`, the `rust:` base images, the
   `cargo binstall` tools and `cargo-binstall` itself, the
   `xwayland-satellite` and `libdisplay-info` tags in
-  `docker/dev/Dockerfile`, and every `uses:` and `tool:` in
-  `.github/workflows/`. The newest version comes from `git ls-remote
-  --tags` (release tags only) or `cargo info`; an action pinned to a
-  major (`v5`) is compared by major. Rust pins that disagree with the
+  `docker/dev/Dockerfile`. The newest version comes from `git ls-remote
+  --tags` (release tags only) or `cargo info`. Rust pins that disagree with the
   toolchain channel are listed as mismatches.
 - **Advisories**: `cargo deny check advisories` against a freshly
   fetched database, with `deny.toml`'s ignore list; vulnerabilities

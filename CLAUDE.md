@@ -24,7 +24,7 @@ dependency bump, tooling change):
    and roadmap row change.
 
 Only exception: config-only changes, which edit configuration values alone
-(`config-template/` settings, `*.toml` tool configs, CI or docker settings)
+(`config-template/` settings, `*.toml` tool configs, docker settings)
 and touch no Rust code in `crates/`, `xtask/` or the `locus-config` schema.
 If a config change turns out to need code, write the plan before the code.
 
@@ -102,8 +102,9 @@ step from the current version by
 - A tagged version moves the `config-template/` tags (`tag = "vX.Y.Z"`,
   `--tag vX.Y.Z`) to itself and states `IPC protocol version N` in its
   section, in the same commit; untagged ones leave the template on the
-  last tag. CI creates the tag and drafts the release after `master` is
-  green; no manual tagging needed.
+  last tag. No GitHub CI: `make ci` is the check; after pushing a
+  tagged version, `make release` on that `master` commit tags, pushes
+  and drafts the GitHub release (needs `gh` on the host).
 - Wire formats version separately and bump only when their format breaks:
   `locus_ipc::PROTOCOL_VERSION` (`crates/locus-ipc/src/lib.rs`) and the
   event log `locus_wm::log::VERSION` (`crates/locus-wm/src/log.rs`). Either

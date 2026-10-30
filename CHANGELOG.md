@@ -7,6 +7,24 @@ pins one release through its `tag`; `locus-bar` and `locus-wallpaper` must
 come from the same one. Every change has its own version; versions marked
 `(untagged)` have no tag and are reached only through a branch or commit.
 
+## [0.5.5] - 2026-10-30 (untagged)
+
+### Changed
+
+- `make release` releases a tagged version locally: it checks that
+  `HEAD` is the pushed `master`, runs the new `cargo xtask dist`
+  (release check, `make ci`'s checks, install tree, tarball, checksum
+  and notes in `dist-bin/`), then creates and pushes the tag and drafts
+  the GitHub release with `gh`.
+- `cargo xtask deps-check` reads no GitHub workflows; it reports the
+  toolchain, Dockerfile and crate pins.
+
+### Removed
+
+- The GitHub CI and release workflows: `make ci` in the dev container
+  is the only check.
+- `cargo xtask release-tag`.
+
 ## [0.5.4] - 2026-10-30 (untagged)
 
 ### Changed

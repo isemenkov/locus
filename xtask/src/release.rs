@@ -96,15 +96,88 @@ pub(crate) fn check(root: &Path, tag: Option<&str>) -> Result<Vec<String>> {
     Ok(problems)
 }
 
-/// `release-tag`: prints `v{version}` when the workspace version's
-/// section is tagged and `check` passes, nothing when it is untagged.
-pub(crate) fn run_tag(args: &[String]) -> Result<()> {
+/// `dist`: for a tagged version, `release-check --tag v{version}`, then
+/// the install tree, its tarball and checksum, the release notes and the
+/// tag name in `dist-bin/`.
+pub(crate) fn run_dist(args: &[String]) -> Result<()> {
     if let Some(arg) = args.first() {
-        bail!("usage: cargo xtask release-tag (not {arg})");
+        bail!("usage: cargo xtask dist (not {arg})");
     }
     let root = std::env::current_dir().context("reading workspace root")?;
-    if let Some(tag) = needed_tag(&root)? {
-        println!("{tag}");
+    let version = version(&root)?;
+    let tag = dist_tag(&root)?;
+    let out = root.join(DIST_DIR);
+    if out.exists() {
+        fs::remove_dir_all(&out).with_context(|| format!("removing {DIST_DIR}"))?;
+    }
+    run(&["--tag".to_owned(), tag.clone()])?;
+
+    let tree = format!("locus-{version}");
+    crate::install::run(&[
+        "--prefix".to_owned(),
+        "/".to_owned(),
+        "--destdir".to_owned(),
+        out.join(&tree).display().to_string(),
+    ])?;
+    let (tarball, checksum) = archive_names(&version);
+    spawn(
+        Command::new("tar")
+            .current_dir(&out)
+            .args(["-czf", &tarball, &tree]),
+    )?;
+    let sum = Command::new("sha256sum")
+        .current_dir(&out)
+        .arg(&tarball)
+        .output()
+        .context("spawning sha256sum")?;
+    if !sum.status.success() {
+        bail!("sha256sum {tarball} failed ({})", sum.status);
+    }
+    fs::write(out.join(&checksum), sum.stdout).context("writing the checksum")?;
+
+    let changelog =
+        fs::read_to_string(root.join("CHANGELOG.md")).context("reading CHANGELOG.md")?;
+    let notes = notes(&changelog, &version)
+        .with_context(|| format!("CHANGELOG.md has no `## [{version}]` section"))?;
+    fs::write(out.join("notes.md"), notes).context("writing the release notes")?;
+    fs::write(out.join("tag"), format!("{tag}\n")).context("writing the tag name")?;
+    for file in [&tarball, &checksum, "notes.md", "tag"] {
+        println!("{DIST_DIR}/{file}");
+    }
+    Ok(())
+}
+
+const DIST_DIR: &str = "dist-bin";
+
+/// The tag `dist` releases; an untagged version is an error.
+fn dist_tag(root: &Path) -> Result<String> {
+    match needed_tag(root)? {
+        Some(tag) => Ok(tag),
+        None => bail!(
+            "{} is marked (untagged) in CHANGELOG.md; there is nothing to release",
+            version(root)?
+        ),
+    }
+}
+
+/// The tarball and checksum file names of `version`.
+fn archive_names(version: &str) -> (String, String) {
+    let tarball = format!("locus-{version}-x86_64-linux.tar.gz");
+    let checksum = format!("{tarball}.sha256");
+    (tarball, checksum)
+}
+
+/// The body of the `## [version]` section, without its heading.
+fn notes(changelog: &str, version: &str) -> Option<String> {
+    let (_, body) = section(changelog, version)?;
+    Some(format!("{}\n", body.trim()))
+}
+
+fn spawn(cmd: &mut Command) -> Result<()> {
+    let name = cmd.get_program().to_string_lossy().into_owned();
+    let status = cmd.status().with_context(|| format!("spawning {name}"))?;
+    if !status.success() {
+        bail!("{name} failed ({status})");
     }
     Ok(())
 }
@@ -424,6 +497,42 @@ mod tests {
         let dir = tree(GOOD, "v0.1.0");
         let err = needed_tag(dir.path()).unwrap_err().to_string();
         assert!(err.contains("names tag v0.1.0"), "{err}");
+    }
+
+    #[test]
+    fn dist_refuses_an_untagged_version() {
+        let dir = tree(
+            "## [0.2.0] - 2026-11-02 (untagged)\n\n### Fixed\n\n## [0.1.0] - 2026-10-09\n",
+            "v0.1.0",
+        );
+        let err = dist_tag(dir.path()).unwrap_err().to_string();
+        assert_eq!(
+            err,
+            "0.2.0 is marked (untagged) in CHANGELOG.md; there is nothing to release"
+        );
+        let dir = tree(GOOD, "v0.2.0");
+        assert_eq!(dist_tag(dir.path()).unwrap(), "v0.2.0");
+    }
+
+    #[test]
+    fn the_notes_are_the_section_body() {
+        assert_eq!(
+            notes(GOOD, "0.2.0").as_deref(),
+            Some("### Added\n\nIPC protocol version 3.\n")
+        );
+        assert_eq!(notes(GOOD, "0.1.0").as_deref(), Some("\n"));
+        assert_eq!(notes(GOOD, "0.3.0"), None);
+    }
+
+    #[test]
+    fn the_archive_names_carry_the_version() {
+        assert_eq!(
+            archive_names("0.2.0"),
+            (
+                "locus-0.2.0-x86_64-linux.tar.gz".to_owned(),
+                "locus-0.2.0-x86_64-linux.tar.gz.sha256".to_owned()
+            )
+        );
     }
 
     #[test]

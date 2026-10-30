@@ -24,7 +24,7 @@ A landed plan is a record: afterwards only its status section,
 `Deviations` table and roadmap row change.
 
 Exempt: config-only changes, ones that edit configuration values alone
-(`config-template/` settings, `*.toml` tool configs, CI or docker
+(`config-template/` settings, `*.toml` tool configs, docker
 settings) and touch no Rust code in `crates/`, `xtask/` or the
 `locus-config` schema. A change that starts as config-only and turns out
 to need code gets a plan at that point, before the code.
@@ -38,7 +38,8 @@ Every build, test, lint and `cargo` command runs in the dev container,
 never on the host: `make build`, `make test`, `make lint`, `make fmt`,
 `make ci`, or `docker compose run --rm dev <command>` for anything else
 (one test binary, one crate). The container pins the toolchain and
-system libraries CI uses.
+system libraries. Nothing runs on GitHub: `make ci` is the only check,
+run before pushing.
 
 ## Questioning decisions
 
@@ -130,11 +131,16 @@ not the version is tagged:
   in its section, in the same commit. Untagged versions leave
   `config-template/` on the last tagged version. Only tagged versions get
   a link at the bottom of `CHANGELOG.md`.
-- CI tags: on a push to `master`, once `check` and `deny` pass, the `tag`
-  job runs `cargo xtask release-tag`; when the current version's section
-  is tagged and `vX.Y.Z` does not exist yet, it pushes the tag and runs
-  the release workflow, which drafts the GitHub release. Pushing a tag by
-  hand starts the same workflow.
+- Releases are local: after pushing a tagged version to `master`, run
+  `make release` on that commit. On the host it checks that `HEAD` is
+  `origin/master` (after `git fetch`); in the container `cargo xtask
+  dist` refuses an untagged version, runs `release-check --tag vX.Y.Z`
+  (clean tree, changelog, template tags, then `ci`) and writes the
+  install tree, its tarball, checksum and release notes to
+  `dist-bin/`; back on the host it creates and pushes `vX.Y.Z` and
+  drafts the GitHub release with `gh`, which must be installed and
+  logged in. A tag already at `HEAD` is kept and its release drafted
+  again; a tag at another commit is refused, never moved.
 - Wire formats version separately and bump only when their format breaks:
   `locus_ipc::PROTOCOL_VERSION` (`crates/locus-ipc/src/lib.rs`) and the
   event log `locus_wm::log::VERSION` (`crates/locus-wm/src/log.rs`). Either

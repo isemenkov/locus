@@ -265,19 +265,6 @@ fn pins(root: &Path, manifest: &str) -> Result<Vec<Pin>> {
     found.extend(rust_version_pin(manifest));
     let dockerfile = "docker/dev/Dockerfile";
     found.extend(dockerfile_pins(&read(root, dockerfile)?, dockerfile));
-    let mut workflows = fs::read_dir(root.join(".github/workflows"))
-        .context("reading .github/workflows")?
-        .map(|entry| Ok(entry?.path()))
-        .collect::<Result<Vec<_>>>()?;
-    workflows.sort();
-    for path in workflows {
-        let file = path
-            .strip_prefix(root)
-            .unwrap_or(&path)
-            .display()
-            .to_string();
-        found.extend(workflow_pins(&read(root, &file)?, &file));
-    }
     Ok(found)
 }
 
@@ -357,27 +344,6 @@ fn dockerfile_pins(text: &str, file: &str) -> Vec<Pin> {
 fn last_segment(url: &str) -> &str {
     let name = url.trim_end_matches('/').rsplit('/').next().unwrap_or(url);
     name.strip_suffix(".git").unwrap_or(name)
-}
-
-fn workflow_pins(text: &str, file: &str) -> Vec<Pin> {
-    let mut found = Vec::new();
-    for line in text.lines() {
-        let line = line.trim().trim_start_matches("- ");
-        if let Some(action) = line.strip_prefix("uses: ")
-            && !action.starts_with("./")
-            && let Some((name, tag)) = action.split_once('@')
-        {
-            let repo: Vec<&str> = name.split('/').take(2).collect();
-            let url = format!("https://github.com/{}", repo.join("/"));
-            found.push(pin(name, file, tag, Source::Git(url)));
-        }
-        if let Some(tools) = line.strip_prefix("tool: ") {
-            for (name, v) in tools.split(',').filter_map(|t| t.trim().split_once('@')) {
-                found.push(pin(name, file, v, Source::Crate(name.to_owned())));
-            }
-        }
-    }
-    found
 }
 
 fn source_newest(source: &Source) -> Result<String> {
@@ -778,49 +744,6 @@ RUN curl -fsSL "https://github.com/cargo-bins/cargo-binstall/releases/download/v
                     f,
                     "v1.25.3",
                     git("https://github.com/cargo-bins/cargo-binstall")
-                ),
-            ]
-        );
-    }
-
-    #[test]
-    fn workflow_pins_are_found() {
-        let text = "    steps:
-      - uses: actions/checkout@v5
-      - uses: taiki-e/install-action@v2
-        with:
-          tool: cargo-deny@0.20.2
-    uses: ./.github/workflows/release.yml
-      - uses: github/codeql-action/init@v3
-";
-        let f = "ci.yml";
-        let git = |url: &str| Source::Git(url.to_owned());
-        assert_eq!(
-            workflow_pins(text, f),
-            [
-                pin(
-                    "actions/checkout",
-                    f,
-                    "v5",
-                    git("https://github.com/actions/checkout")
-                ),
-                pin(
-                    "taiki-e/install-action",
-                    f,
-                    "v2",
-                    git("https://github.com/taiki-e/install-action")
-                ),
-                pin(
-                    "cargo-deny",
-                    f,
-                    "0.20.2",
-                    Source::Crate("cargo-deny".to_owned())
-                ),
-                pin(
-                    "github/codeql-action/init",
-                    f,
-                    "v3",
-                    git("https://github.com/github/codeql-action")
                 ),
             ]
         );
