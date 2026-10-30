@@ -168,7 +168,21 @@ remain; set `Last checked`. Version, changelog, roadmap row.
 
 ## Status
 
-Planned.
+Done 2026-10-30, `0.5.3` (untagged). `make ci` green: 930 tests,
+including `the_dbus_thread_runs_its_buses_alone`; `cargo deny check`
+reports advisories, bans, licences and sources ok. `make deps-check`:
+no advisories, no lock updates, `generic-array` held, `libdisplay-info`
+0.4.0 the only newer pin.
+
+- `cargo deny` duplicate warnings (18 crates): `calloop`,
+  `calloop-wayland-source`, `font-types`, `getrandom`, `linux-raw-sys`,
+  `miniz_oxide`, `nom`, `rand_core`, `read-fonts`, `roxmltree`,
+  `rustix`, `shlex`, `skrifa`, `smithay-client-toolkit`, `smol_str`,
+  `syn`, `thiserror`, `thiserror-impl`. Warnings only.
+- nextest marks `locus-bar::session
+  scripts_and_ipc_text_redraw_the_bar_and_click_commands_spawn` leaky
+  (cause not investigated); it passes and touches no D-Bus code.
+- Manual check on a TTY session (network, MPRIS, tray) pending.
 
 | Deferred | Why | Where it would go |
 |---|---|---|
