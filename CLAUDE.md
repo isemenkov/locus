@@ -56,6 +56,10 @@ When a task is finished, every time: clear the rebuildable cache,
 `docker compose run --rm dev sh -c 'rm -rf /home/dev/target/*/incremental'`
 (gigabytes per session; `deps/` stays so the next build is not cold).
 
+Before `make ci`, check free disk space (`df -h /`). Under 10 GiB:
+clear the incremental cache first; still under 10 GiB, stop and tell
+the maintainer (a full disk kills the linker with `signal 7`).
+
 ## Mutation testing
 
 `make mutants` (`cargo xtask mutants` capped at 80% of host memory)

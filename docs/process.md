@@ -54,6 +54,12 @@ caches grow by gigabytes per session and only speed up the next edit;
 compiled dependencies in `deps/` stay, so the next build does not start
 from scratch. Do it every time, also when the disk is not full.
 
+Before `make ci`, check free space on the disk holding the target
+volume (`df -h /`). Under 10 GiB free, clear the incremental cache as
+above first; still under 10 GiB, stop and tell the maintainer instead
+of running it. A full disk makes the linker die with a bus error
+(`signal 7`), which reads like a toolchain bug.
+
 ## Mutation testing
 
 `cargo xtask mutants` mutates the pure crates (`locus-core`,
