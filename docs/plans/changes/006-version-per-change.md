@@ -162,6 +162,5 @@ CI tagging was removed in [019](019-local-ci.md) and tagging made a
 maintainer decision in [021](021-tags-by-decision.md); the first
 `make release` is pending.
 
-| Deferred | Why | Where it would go |
-|---|---|---|
-| Watch the first CI-created tag and release | Needs a tagged version merged to `master` | The first change with `### Added` or **Breaking:** |
+First `make release` run 2026-10-31: `v0.5.13` tagged, pushed and
+released on GitHub.
