@@ -47,6 +47,13 @@ project's old containers and the images the build replaced:
 label=com.docker.compose.project=locus`. Leave other projects'
 containers and every volume alone.
 
+When a task is finished (its last build or test done), clear the
+rebuildable compiler cache in the target volume: `docker compose run
+--rm dev sh -c 'rm -rf /home/dev/target/*/incremental'`. Incremental
+caches grow by gigabytes per session and only speed up the next edit;
+compiled dependencies in `deps/` stay, so the next build does not start
+from scratch. Do it every time, also when the disk is not full.
+
 ## Mutation testing
 
 `cargo xtask mutants` mutates the pure crates (`locus-core`,

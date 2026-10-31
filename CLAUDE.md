@@ -52,6 +52,10 @@ replaced images (`docker compose rm -f`, `docker image prune -f
 --filter label=com.docker.compose.project=locus`); never other
 projects' containers or any volume.
 
+When a task is finished, every time: clear the rebuildable cache,
+`docker compose run --rm dev sh -c 'rm -rf /home/dev/target/*/incremental'`
+(gigabytes per session; `deps/` stays so the next build is not cold).
+
 ## Mutation testing
 
 `make mutants` (`cargo xtask mutants` capped at 80% of host memory)
