@@ -129,10 +129,17 @@ table by crate. `testing.md` section; version and changelog.
 | Planned | Implemented | Why |
 |---|---|---|
 | Not planned: where mutant builds go | First built into a shared `$CARGO_TARGET_DIR/mutants`; now `CARGO_TARGET_DIR` is unset, so each worker builds in its own copy of the tree | The 2026-10-31 full run (4 workers) tested 604 of 1420 mutants without rebuilding them: workers ran each other's binaries (`solve_t` returning `0.0` passed `css_ease_reference_values`). That run's results are void; the full run is repeated. |
+| Version `0.5.2` | Landed as `0.5.6` (untagged) | `0.5.2` to `0.5.5` went to changes 016 to 019, implemented first. |
+| `mutants` subcommand in `xtask/src/main.rs` | Its own module, `xtask/src/mutants.rs` | Grew with change 024 (memory limit, worker sizing, killed-process report). |
+| Run with `cargo xtask mutants` in the dev service | `make mutants` in its own `mutants` compose service, memory capped | Change 024: the repeated full run ran the host out of memory. |
+| Initial excludes: `Debug`/`Display` impls, `tests/` helpers | `Debug` impls plus equivalent mutants, each with a reason | No `Display` or `tests/` helper mutant turned out equivalent; equivalent ones came from changes 020, 023, 027. |
 
 ## Status
 
-Planned.
+Done. Implemented 2026-10-30 as `0.5.6` (untagged): `cargo-mutants`
+27.1.0 in the dev image, `cargo xtask mutants`, `.cargo/mutants.toml`,
+the `testing.md` section. A sharded run is recorded in change 024
+(`locus-wm --shard 1/8`); no `--in-diff` run is recorded.
 
 Repeated full run, 2026-10-31 (one worker, each in its own copy of the
 tree; 8305 s): 1420 mutants, 1010 caught, 126 missed, 14 timeouts, 270
