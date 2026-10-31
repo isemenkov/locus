@@ -175,6 +175,8 @@ hardware pending: icon size at 18 px in the template bar, colour flag
 emoji rendering (needs an emoji font such as Noto Color Emoji), layout
 switches from `grp:` options and from clicks updating the bar.
 
+Manual checks run by the maintainer 2026-10-31, nested and on hardware: all passed.
+
 | Deferred | Why | Where it would go |
 |---|---|---|
 | Tray icon size option | Not glyphs; separate request | `TrayOptions::icon_size` |

@@ -303,3 +303,5 @@ Phases A–E implemented. `v0.1.0` tagged and pushed 2026-10-11, ahead of
 phase F: the combined manual checklists of steps 9–15 and a display
 manager starting the session are still not run. A failure they find is
 fixed in `v0.1.1`, never by moving the tag.
+
+Phase F done 2026-10-31: the maintainer ran the manual checklists, nested and on hardware, and a display manager starting the session; all passed.

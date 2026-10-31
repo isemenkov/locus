@@ -281,3 +281,5 @@ checklist is **not done**: no Wayland client application is installed on
 the machine it was implemented on. Run `cargo xtask run-nested` with
 `foot` and a GTK app before relying on the winit path. The urgent border
 needs `xdg_activation` (step 14) and is covered by tests only.
+
+Manual checks run by the maintainer 2026-10-31, nested and on hardware: all passed.

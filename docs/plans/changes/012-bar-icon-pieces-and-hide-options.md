@@ -180,6 +180,8 @@ Done, 0.4.0. `make ci` green: 906 tests, 0 failures. `~/.config/locus`
 builds and its test passes. Manual check on hardware pending: tray and
 `{icon}` sizes at `icon_size` 18, hide options toggling live.
 
+Manual checks run by the maintainer 2026-10-31, nested and on hardware: all passed.
+
 | Deferred | Why | Where it would go |
 |---|---|---|
 | `keyboard_layout.hide_single` | Bar does not know the layout count | `KeyboardLayout` in IPC state |

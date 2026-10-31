@@ -136,6 +136,8 @@ on hardware pending: icons by level, volume and microphone icon size
 at 18, muted and disconnected widgets readable. Microphone `icon_size`
 follow-up and `icons_muted` included in that run.
 
+Manual checks run by the maintainer 2026-10-31, nested and on hardware: all passed.
+
 | Deferred | Why | Where it would go |
 |---|---|---|
 | `bluetooth` off and `mpris` paused still draw in `dim` | Not asked; the template hides bluetooth off and has no `mpris` | Same foreground rule |

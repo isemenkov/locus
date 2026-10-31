@@ -238,8 +238,9 @@ clippy, 848 nextest tests (new `locus-wm` `pending.rs`, the
 `record` tests listed above), doctests, `cargo deny`, template. Version
 `0.1.3` (untagged).
 
+Manual checks run by the maintainer 2026-10-31, nested and on hardware: all passed.
+
 | Deferred | Why | Where it would go |
 |---|---|---|
-| Manual checks: ghostty and a GTK app on udev and nested winit show no gray block, neighbours resize in the frame the content appears, first frame sharp at scale 1.5; GTK4, Qt6, Firefox, Chromium draw on the pending configure | Needs a real session | This plan's status, once checked |
 | Open animation for new windows | Separate feature; this change only removes the placeholder | A new change request |
 | Timeout mapping a window that never draws | Matches other compositors; no known client needs it | A fix change request if one shows up |

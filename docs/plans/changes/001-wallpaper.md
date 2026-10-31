@@ -280,6 +280,8 @@ under Locus, so the swaybg diagnosis phase is dropped (no compositor
 fault to fix) and the change is the first-party tool alone; phases
 renumbered A–E.
 
+Manual checks run by the maintainer 2026-10-31, nested and on hardware: all passed.
+
 | Deferred | Why | Where it would go |
 |---|---|---|
 | Crossfade / slide transition on workspace switch | Needs two buffers, a frame timer and alpha in the client; instant swap first | `compose.rs` + transport frame callbacks |

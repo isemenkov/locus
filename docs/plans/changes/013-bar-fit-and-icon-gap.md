@@ -131,6 +131,8 @@ so they catch the bug. `~/.config/locus` copied from the template; its
 build is pending (the dev container ran out of disk). Manual check on
 hardware pending: ethernet icon shown, padding 8, icon gap 3.
 
+Manual checks run by the maintainer 2026-10-31, nested and on hardware: all passed.
+
 | Deferred | Why | Where it would go |
 |---|---|---|
 | Separate left/right or per-widget padding | Not wanted: raising `padding` is enough | `WidgetStyle::padding` |

@@ -351,3 +351,5 @@ tests, doctests, `cargo deny`, the template's `config_is_valid`. Per
 crate: `locus-config` 43, `locus-ipc` 33, `locus-compositor` 100,
 `locus-bar` 92, `locusctl` 21. Natively green without the `pipewire`
 feature (no `libclang`).
+
+Manual checks run by the maintainer 2026-10-31, nested and on hardware: all passed.

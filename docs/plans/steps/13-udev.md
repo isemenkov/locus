@@ -339,3 +339,5 @@ Implemented (phases A–F), phase G (hardware) pending.
   natively.
 - Pending: `make ci` test stage (disk full in the container run), phase G
   hardware checklist from a TTY.
+
+Manual checks run by the maintainer 2026-10-31, nested and on hardware: all passed.

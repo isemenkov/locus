@@ -364,3 +364,5 @@ ids; `locus-render` 1 (shell levels around the scene); `locus-compositor`
 `layer_shell.rs` 9, `pointer.rs` 8, `bar_supervisor.rs` 6; `locus-bar`
 unit 1, `layout.rs` 7 (one proptest), `model.rs` 8, `paint.rs` 14 (11 PNG
 snapshots), `ipc_provider.rs` 6, `session.rs` 1.
+
+Manual checks run by the maintainer 2026-10-31, nested and on hardware: all passed.

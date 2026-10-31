@@ -136,7 +136,8 @@ doctests, `cargo deny`, template. A first run failed once in
 (`Broken pipe` after 26 s under full-suite load); it passed 3/3 alone
 and in the next full run. Version stays `0.1.1`.
 
+Manual checks run by the maintainer 2026-10-31, nested and on hardware: all passed.
+
 | Deferred | Why | Where it would go |
 |---|---|---|
-| Manual hardware checks: LEDs toggle, `numlock` lit at start, VT switch restores, hotplugged keyboard matches | Needs a real seat and keyboard | This plan's status, once checked |
 | `locus-bar` session test flaking under load | Unrelated to this change; seen once | A fix change request if it recurs |

@@ -431,3 +431,5 @@ tests and `locus-bar --no-default-features --features dbus` 106;
   choose.
 - Phase I: hardware checklist not run; ARCHITECTURE.md and
   implementation-plan.md updated.
+
+Manual checks run by the maintainer 2026-10-31, nested and on hardware: all passed.

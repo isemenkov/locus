@@ -3,7 +3,7 @@
 Where Locus stands and how it got there. Steps 0–16 built it, pure core
 first (morphly's "core end to end before anything else"), so the
 compositor shell was written against a core that was already tested;
-every step is done or implemented with manual checklists pending, and
+every step is done, manual checklists included, and
 `v0.1.0` is tagged. Work since then runs as numbered change requests.
 Each step and change has a plan under [plans/](plans/); how plans are
 written and what every change must update is in [process.md](process.md).
@@ -72,7 +72,7 @@ scratchpads, rule examples), `xkeysym` keys + `bitflags` modifiers.
 first, then real client surfaces. `locus` composition root + `run(config)`.
 Integration tests with in-process `wayland-client` test clients.
 
-### Step 9 — Render (done; manual client checklist pending)
+### Step 9 — Render (done)
 Borders take space in `wm` (`WmConfig::border_width`, `Scene` items with
 frame + content). `locus-render`: pure `Planner` (layers: surfaces or
 solids, borders, scrim below the lowest dialog, ghosts of windows sliding
@@ -83,7 +83,7 @@ only what changed. `frame.rs` feeds the compositor's `AnimationSet`;
 winit renders on redraw requests while anything moves. See
 [09-render.md](plans/steps/09-render.md) for status.
 
-### Step 10 — IPC + locusctl (done; nested-session checklist pending)
+### Step 10 — IPC + locusctl (done)
 `locus-ipc`: `Request`/`Event`/`Envelope`/`IpcError` + `ErrorCode`,
 newline-JSON `Codec`, client, `insta` schema snapshots, codec round-trip
 proptest. `ipc_server.rs` calloop source at
@@ -92,7 +92,7 @@ from `Effect::Broadcast`. `locusctl` (`clap`): `action`, `subscribe`,
 `debug state`. See
 [10-ipc.md](plans/steps/10-ipc.md) for status.
 
-### Step 11 — Bar engine + navigator widgets (done; nested-session checklist pending)
+### Step 11 — Bar engine + navigator widgets (done)
 `locus-bar` process: hand-off JSON on stdin, layer-shell transport per
 output, engine (layout groups, `tiny-skia` decorations, `cosmic-text` font
 stacks), `locus_ipc` provider, workspaces widget with minimap +
@@ -103,7 +103,7 @@ area, layer items in the plan, backend-independent `pointer.rs`
 backoff. `Action::FocusWindow`. PNG paint snapshots. See
 [11-bar-engine.md](plans/steps/11-bar-engine.md) for status.
 
-### Step 12 — Bar system widgets (done; nested-session checklist pending)
+### Step 12 — Bar system widgets (done)
 Providers as calloop sources: sysfs (battery), PipeWire (volume), `zbus`
 on dedicated thread (SNI tray, MPRIS, NetworkManager), script
 (line-per-update stdout). Widgets: clock, battery, volume, network, tray,
@@ -111,7 +111,7 @@ mpris, `custom_script`, `ipc_text`. IPC `set_bar_text`/`bar_texts`,
 `locusctl bar-text`. See
 [12-bar-widgets.md](plans/steps/12-bar-widgets.md) for status.
 
-### Step 13 — udev backend (implemented; hardware checklist pending)
+### Step 13 — udev backend (done)
 `udev` feature: DRM/KMS, libseat session, libinput (feeding step 11's
 `PointerInput`), cursor rendering and client cursor images, pointer
 motion across outputs, output hotplug into `OutputAdded/Removed/Changed`,
@@ -119,7 +119,7 @@ multi-GPU basics, per-connector output config and libinput settings,
 `linux_dmabuf` (moved from step 14: Mesa GL clients need it). See
 [13-udev.md](plans/steps/13-udev.md).
 
-### Step 14 — Daily-driver protocols (implemented; hardware checklist pending)
+### Step 14 — Daily-driver protocols (done)
 Layer-shell keyboard interactivity and popups for third-party clients
 (and for the bar: tray context menus over `com.canonical.dbusmenu`), `data_device`, `xdg_decoration`,
 `xdg_activation` (→ urgent), `fractional_scale`, `viewporter`,
@@ -131,9 +131,9 @@ Locus now advertises what `xwayland-satellite` uses from its host:
 `wp_viewporter`, `zwp_linux_dmabuf_v1`, `zwp_primary_selection_v1`,
 `zwp_relative_pointer_v1`, `zwp_pointer_constraints_v1`,
 `xdg_activation_v1`, `wp_fractional_scale_v1`, `zxdg_output_manager_v1`;
-running satellite once on hardware (step 14 phase I) confirms the list.
+running satellite on hardware (step 14 phase I) confirmed the list.
 
-### Step 15 — XWayland (implemented; nested and hardware checklist pending)
+### Step 15 — XWayland (done)
 `xwayland` feature launching `xwayland-satellite` as a supervised child,
 `DISPLAY` exported to spawned processes. No X11 code in Locus: satellite
 presents X11 windows as ordinary `xdg_toplevel`s, so they go through the
@@ -147,7 +147,7 @@ first X client. See
 [15-xwayland.md](plans/steps/15-xwayland.md) for
 status.
 
-### Step 16 — Hardening (implemented, `v0.1.0` tagged; manual checklists pending)
+### Step 16 — Hardening (done, `v0.1.0` tagged)
 Recorded event-log replay as regression suite, performance pass (frame
 time, damage coverage, rule prefilter under large rule sets), crash
 isolation checks (bar kill/restart, misbehaving clients), packaging
@@ -158,9 +158,8 @@ with `cargo xtask replay` and a replay suite of recorded seed logs,
 (`locusctl debug frames`) and damage tests, the crash-isolation suite
 with a non-blocking bar hand-off, the session entry, `locus-session` and
 `cargo xtask install`, `CHANGELOG.md`, `cargo xtask release-check` and the
-tag workflow. `v0.1.0` tagged 2026-10-11 (with change 001). Pending:
-the combined manual run of steps 9–15's checklists and a display manager
-starting the session, which step 16 meant to run before the tag. See [16-hardening.md](plans/steps/16-hardening.md).
+tag workflow. `v0.1.0` tagged 2026-10-11 (with change 001). The combined manual run of steps 9–15's checklists and a display manager
+starting the session, meant for before the tag, passed 2026-10-31. See [16-hardening.md](plans/steps/16-hardening.md).
 
 ## Change requests
 
@@ -170,20 +169,20 @@ is added with status `planned` and updated when the change lands.
 
 | # | Change | Plan | Status |
 | --- | --- | --- | --- |
-| 001 | First-party wallpaper tool: `locus-wallpaper` client with per-workspace images | [001-wallpaper](plans/changes/001-wallpaper.md) | released in `v0.1.0`; manual checks pending |
+| 001 | First-party wallpaper tool: `locus-wallpaper` client with per-workspace images | [001-wallpaper](plans/changes/001-wallpaper.md) | released in `v0.1.0` |
 | 002 | Documentation reorganization: `docs/` by kind, architecture split per section, root README, one process doc | [002-docs-reorg](plans/changes/002-docs-reorg.md) | done |
 | 003 | Release test passes between releases: `this_checkout_names_one_tag` checks the template against the last released version | [003-release-test-between-releases](plans/changes/003-release-test-between-releases.md) | done |
-| 004 | Keyboard LEDs follow Num/Caps/Scroll Lock on udev; `keyboard.numlock` turns Num Lock on at start | [004-keyboard-leds](plans/changes/004-keyboard-leds.md) | done; manual checks pending |
-| 005 | New windows join the layout on their first buffer: configured at their future size on the initial commit, no border-colour placeholder | [005-map-on-first-buffer](plans/changes/005-map-on-first-buffer.md) | done; manual checks pending |
+| 004 | Keyboard LEDs follow Num/Caps/Scroll Lock on udev; `keyboard.numlock` turns Num Lock on at start | [004-keyboard-leds](plans/changes/004-keyboard-leds.md) | done |
+| 005 | New windows join the layout on their first buffer: configured at their future size on the initial commit, no border-colour placeholder | [005-map-on-first-buffer](plans/changes/005-map-on-first-buffer.md) | done |
 | 006 | Every change bumps the version and gets a changelog section; features and breaking changes are tagged automatically by CI | [006-version-per-change](plans/changes/006-version-per-change.md) | done; first `make release` pending (CI tagging removed in 019) |
-| 007 | Native bar widgets replacing the template's scripts: `net_speed`, `bluetooth`, `microphone`, `temperature`, `cpu`, `memory`, `date` | [007-native-bar-widgets](plans/changes/007-native-bar-widgets.md) | done; manual checks pending |
+| 007 | Native bar widgets replacing the template's scripts: `net_speed`, `bluetooth`, `microphone`, `temperature`, `cpu`, `memory`, `date` | [007-native-bar-widgets](plans/changes/007-native-bar-widgets.md) | done |
 | 008 | Powerline decorations shape both ends from their neighbours: same-way segments nest (`>===>`), screen-edge ends are flat | [008-powerline-joints](plans/changes/008-powerline-joints.md) | done |
 | 009 | Pending scratchpads close on the event that drops their last pending claimant once the timeout has passed, not on the next tick | [009-pad-expiry-on-every-event](plans/changes/009-pad-expiry-on-every-event.md) | done |
-| 010 | Widget options move into the bar's widget lists, one set per instance; `bar.widgets` and `date` removed | [010-per-instance-widget-options](plans/changes/010-per-instance-widget-options.md) | done; manual check pending |
-| 011 | Bar icon size (`icon_size` for glyph icons), `layout` widget icon form, `keyboard_layout` widget with layout switching actions and IPC event | [011-bar-icons-and-keyboard-layout](plans/changes/011-bar-icons-and-keyboard-layout.md) | done; manual checks pending |
-| 012 | Icons drawn as their own pieces (`{icon}`, workspace icons, tray) so `icon_size` reaches every icon; `hide_<state>` options on bluetooth, battery, network, volume, microphone, mpris | [012-bar-icon-pieces-and-hide-options](plans/changes/012-bar-icon-pieces-and-hide-options.md) | done; manual check pending |
-| 013 | Labels no longer cut to `…` by float round-off (network icon shown as `..`); `icon_gap` between icons and text; template padding 8 | [013-bar-fit-and-icon-gap](plans/changes/013-bar-fit-and-icon-gap.md) | done; manual check pending |
-| 014 | Template bar icons from Material Design, by level where widgets support it; muted volume and microphone and disconnected network keep the widget foreground; `icons_muted` for volume and microphone | [014-template-icons-and-muted-colour](plans/changes/014-template-icons-and-muted-colour.md) | done; manual check pending |
+| 010 | Widget options move into the bar's widget lists, one set per instance; `bar.widgets` and `date` removed | [010-per-instance-widget-options](plans/changes/010-per-instance-widget-options.md) | done |
+| 011 | Bar icon size (`icon_size` for glyph icons), `layout` widget icon form, `keyboard_layout` widget with layout switching actions and IPC event | [011-bar-icons-and-keyboard-layout](plans/changes/011-bar-icons-and-keyboard-layout.md) | done |
+| 012 | Icons drawn as their own pieces (`{icon}`, workspace icons, tray) so `icon_size` reaches every icon; `hide_<state>` options on bluetooth, battery, network, volume, microphone, mpris | [012-bar-icon-pieces-and-hide-options](plans/changes/012-bar-icon-pieces-and-hide-options.md) | done |
+| 013 | Labels no longer cut to `…` by float round-off (network icon shown as `..`); `icon_gap` between icons and text; template padding 8 | [013-bar-fit-and-icon-gap](plans/changes/013-bar-fit-and-icon-gap.md) | done |
+| 014 | Template bar icons from Material Design, by level where widgets support it; muted volume and microphone and disconnected network keep the widget foreground; `icons_muted` for volume and microphone | [014-template-icons-and-muted-colour](plans/changes/014-template-icons-and-muted-colour.md) | done |
 | 015 | Mutation testing with `cargo-mutants` on the pure crates: `cargo xtask mutants`, advisory PR job over the diff, weekly sharded full run | [015-mutation-testing](plans/changes/015-mutation-testing.md) | planned |
 | 016 | Weekly dependency check: `make deps-check` reports newer crates, toolchain, tools and actions, and advisories; session-start rule when the last check is 7+ days old | [016-dependency-check](plans/changes/016-dependency-check.md) | done |
 | 017 | Dependency upgrade from the first check: zbus 6 with the D-Bus thread on its runtime (drops unmaintained `zvariant`, `zbus_names`), resvg 0.49, compatible crate updates, Rust 1.99.1, nextest, binstall, `actions/checkout` v7 | [017-dependency-upgrade](plans/changes/017-dependency-upgrade.md) | done |

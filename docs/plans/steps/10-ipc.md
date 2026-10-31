@@ -324,3 +324,5 @@ focus-workspace 2`, `locusctl action spawn -- foot` (child has
 `LOCUS_SOCKET`), `socat - UNIX-CONNECT:$LOCUS_SOCKET` with a hand-typed
 request, `locusctl action quit`. The step 9 visual checklist can run in
 the same session.
+
+Manual checks run by the maintainer 2026-10-31, nested and on hardware: all passed.

@@ -247,3 +247,5 @@ Phases A–D implemented; phase E's manual checks pending.
   E): `xeyes`, Steam, JetBrains/featherpad over xcb, clipboard both ways,
   DnD, scale 1.5 and 2, two outputs, `pkill xwayland-satellite`, no lock
   left after exit.
+
+Manual checks run by the maintainer 2026-10-31, nested and on hardware: all passed.

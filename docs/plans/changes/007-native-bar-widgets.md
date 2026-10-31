@@ -179,9 +179,10 @@ checks on hardware pending. CI tagging was removed in
   times out now and then on `master` too (1 in 30 runs of the untouched
   `HEAD`); it failed the first `make ci` run here and passed the second.
 
+Manual checks run by the maintainer 2026-10-31, nested and on hardware: all passed.
+
 | Deferred | Why | Where it would go |
 |---|---|---|
-| Manual check against `sensors`, `free`, `pactl`, `bluetoothctl` on hardware | Needs a real session | Before the next release notes |
 | Per-instance options (two `cpu` widgets with different formats) | Out of scope | A later change to `WidgetConfig` |
 | Bluetooth connect on click | Out of scope; the template binds `bzmenu` | A later change |
 | Flaky `a_failing_continuous_script_is_restarted` | Exists on `master`, not touched here | Its own change request |

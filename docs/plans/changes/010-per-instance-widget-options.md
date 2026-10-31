@@ -217,6 +217,8 @@ The default wire-format snapshots (`serde__default_bar_wire_format`,
 `default_config__default_config_wire_format`) changed to the map form
 as expected. Manual check of the template bar in a session pending.
 
+Manual checks run by the maintainer 2026-10-31, nested and on hardware: all passed.
+
 | Deferred | Why | Where it would go |
 |---|---|---|
 | One provider shared by instances with equal options | Correct without it; costs one extra `/proc` read per duplicate | `layer_shell.rs` provider start, keyed by options |
