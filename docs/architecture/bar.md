@@ -238,7 +238,13 @@ locus-bar/src/
   `locus-bar-dbus`. Updates go out over `calloop::channel`, commands come in
   over `async-channel`. Addresses come from `DbusAddresses::from_env` in
   the bar (tests pass a private bus). A bus that cannot be reached hides
-  its widgets, is warned about once and retried every 30 s. Network: any
+  its widgets, is warned about once and retried every 30 s. Every call on
+  the bar's connections gives up after 25 s (`METHOD_TIMEOUT`, libdbus's
+  default reply timeout), so a peer that never answers fails that call.
+  `DbusThread::stop(limit)` sends `Stop` and waits up to `limit` for the
+  thread, then leaves it to end with the process; dropping the thread
+  (the bar's exit) waits `STOP_LIMIT`, 2 s, and warns when it is still
+  running. Network: any
   `PropertiesChanged` from NetworkManager or its name changing hands
   re-reads `PrimaryConnection` → `Type`, `Id`, wifi access point `Ssid`
   and `Strength`. Bluetooth shares that system-bus connection: any
@@ -250,10 +256,16 @@ locus-bar/src/
   (`ignore` by short name), refreshed on their `PropertiesChanged`; shown
   is the last to switch to `Playing` among those playing, else the last
   to play, else the newest. Tray: owns `org.kde.StatusNotifierWatcher`
-  when free and serves it, else follows the running watcher (and starts
-  over when it changes hands); registers `StatusNotifierHost-<pid>`;
-  items refetched (`GetAll`, including their `Menu` path) on their
-  signals and dropped with their bus name. Icons are resolved on this thread: `IconPixmap` ARGB32 (the
+  when free and serves it (the object is served before the name is
+  requested, so no registration finds the name without it), else follows
+  the running watcher (and starts over when it changes hands); registers
+  `StatusNotifierHost-<pid>`. Registrations come from the bar's own
+  watcher over a channel, or from the running watcher's signals, never
+  both. Items are read (`GetAll`, including their `Menu` path) on
+  registration and refetched on their signals, each read a task of its
+  own (one per item: a newer read replaces the older, a read of an item
+  that went away is cancelled), so an item that never answers holds up
+  only itself; items are dropped with their bus name. Icons are resolved on this thread: `IconPixmap` ARGB32 (the
   smallest size at least the icon's, else the largest) to premultiplied
   RGBA; `IconName` in `IconThemePath`, then the `tray.icon_theme` through
   `freedesktop-icons`, PNG by `tiny-skia`, SVG by `resvg`; attention

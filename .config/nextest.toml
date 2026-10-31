@@ -1,3 +1,8 @@
+# Slowest test 19 s (2026-10-31): a hung test fails after 300 s instead
+# of stalling the run.
+[profile.default]
+slow-timeout = { period = "60s", terminate-after = 5 }
+
 [profile.ci]
 fail-fast = false
 failure-output = "immediate-final"

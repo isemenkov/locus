@@ -7,6 +7,8 @@
 //! goes to the bar's loop as [`SystemUpdate`]s over a calloop channel;
 //! clicks come back as [`DbusCommand`]s. A bus that cannot be reached
 //! hides its widgets (warned about once) and is retried every 30 s.
+//! Every call the bar makes gives up after 25 s, and the bar's exit waits
+//! at most 2 s for the thread.
 
 pub mod bluetooth;
 pub mod icons;
@@ -19,7 +21,7 @@ use std::cell::{Cell, RefCell};
 use std::ffi::OsString;
 use std::rc::Rc;
 use std::thread::JoinHandle;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use async_executor::{LocalExecutor, Task};
 use futures_lite::future;
@@ -32,6 +34,13 @@ use crate::model::SystemUpdate;
 
 /// How long a bus that could not be reached waits for the next try.
 pub const RETRY: Duration = Duration::from_secs(30);
+
+/// How long a call on the bar's connections waits for its reply: the
+/// reference implementation's default.
+pub const METHOD_TIMEOUT: Duration = Duration::from_secs(25);
+
+/// How long dropping a [`DbusThread`] waits for the thread.
+pub const STOP_LIMIT: Duration = Duration::from_secs(2);
 
 const SYSTEM_BUS: &str = "unix:path=/run/dbus/system_bus_socket";
 
@@ -109,7 +118,8 @@ enum Message {
     Stop,
 }
 
-/// The running thread; dropping it stops and joins it.
+/// The running thread; dropping it stops it, waiting at most
+/// [`STOP_LIMIT`].
 #[derive(Debug)]
 pub struct DbusThread {
     commands: async_channel::Sender<Message>,
@@ -151,15 +161,33 @@ impl DbusThread {
             debug!("D-Bus thread gone; command dropped");
         }
     }
+
+    /// Asks the thread to stop and waits up to `limit` for it; `false`
+    /// when it is still running, which leaves it to end with the process.
+    pub fn stop(&mut self, limit: Duration) -> bool {
+        let _ = self.commands.try_send(Message::Stop);
+        let Some(thread) = self.thread.take() else {
+            return true;
+        };
+        let deadline = Instant::now() + limit;
+        while !thread.is_finished() {
+            if Instant::now() >= deadline {
+                self.thread = Some(thread);
+                return false;
+            }
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        if thread.join().is_err() {
+            warn!("the D-Bus thread panicked");
+        }
+        true
+    }
 }
 
 impl Drop for DbusThread {
     fn drop(&mut self) {
-        let _ = self.commands.try_send(Message::Stop);
-        if let Some(thread) = self.thread.take()
-            && thread.join().is_err()
-        {
-            warn!("the D-Bus thread panicked");
+        if !self.stop(STOP_LIMIT) {
+            warn!("the D-Bus thread did not stop within 2 s; leaving it to end with the bar");
         }
     }
 }
@@ -409,7 +437,10 @@ async fn session(ctx: Rc<Ctx>, address: Option<String>, mpris: Option<Vec<String
 }
 
 async fn connect(address: &str) -> zbus::Result<Connection> {
-    zbus::connection::Builder::address(address).build().await
+    zbus::connection::Builder::address(address)
+        .method_timeout(METHOD_TIMEOUT)
+        .build()
+        .await
 }
 
 /// `Properties.Get` of one property.

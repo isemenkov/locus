@@ -10,7 +10,10 @@
 )]
 
 use std::collections::HashMap;
-use std::io::{BufRead, BufReader};
+use std::future::Future;
+use std::io::{Read, Write};
+use std::os::unix::fs::MetadataExt;
+use std::os::unix::net::UnixStream;
 use std::process::{Child, Command, Stdio};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -25,10 +28,26 @@ use locus_bar::model::{
 use locus_bar::providers::dbus::bluetooth::{Objects, state};
 use locus_bar::providers::dbus::icons::{argb_to_rgba, find, from_pixmaps, pick};
 use locus_bar::providers::dbus::mpris::Players;
-use locus_bar::providers::dbus::{DbusAddresses, DbusCommand, DbusConfig, DbusThread, TrayConfig};
+use locus_bar::providers::dbus::{
+    DbusAddresses, DbusCommand, DbusConfig, DbusThread, STOP_LIMIT, TrayConfig,
+};
 use zbus::object_server::SignalEmitter;
 use zbus::{Connection, interface};
 use zbus::{ObjectPath, OwnedObjectPath, OwnedVariant, Variant};
+
+/// The longest any step of these tests waits.
+const STEP: Duration = Duration::from_secs(10);
+
+/// Runs `future`, failing the test with `what` when it takes over [`STEP`].
+fn bounded<F: Future>(what: &str, future: F) -> F::Output {
+    zbus::block_on(async {
+        let runtime = zruntime::SharedRuntime::current().unwrap();
+        runtime
+            .timeout(STEP, future)
+            .await
+            .unwrap_or_else(|_| panic!("timed out: {what}"))
+    })
+}
 
 /// A private bus in a tempdir, killed on drop.
 struct Daemon {
@@ -41,6 +60,7 @@ impl Daemon {
     fn start() -> Self {
         let dir = tempfile::tempdir().unwrap();
         let config = dir.path().join("bus.conf");
+        let socket = dir.path().join("bus");
         std::fs::write(
             &config,
             format!(
@@ -48,7 +68,7 @@ impl Daemon {
  "http://www.freedesktop.org/standards/dbus/1.0/busconfig.dtd">
 <busconfig>
   <type>session</type>
-  <listen>unix:dir={}</listen>
+  <listen>unix:path={}</listen>
   <auth>EXTERNAL</auth>
   <policy context="default">
     <allow send_destination="*" eavesdrop="true"/>
@@ -56,34 +76,45 @@ impl Daemon {
     <allow own="*"/>
   </policy>
 </busconfig>"#,
-                dir.path().display()
+                socket.display()
             ),
         )
         .unwrap();
         let mut child = Command::new("dbus-daemon")
             .arg(format!("--config-file={}", config.display()))
-            .args(["--nofork", "--print-address"])
-            .stdout(Stdio::piped())
+            .arg("--nofork")
+            .stdout(Stdio::null())
             .stderr(Stdio::inherit())
             .spawn()
             .unwrap_or_else(|err| panic!("these tests need `dbus-daemon` (install dbus): {err}"));
-        let mut line = String::new();
-        BufReader::new(child.stdout.take().unwrap())
-            .read_line(&mut line)
-            .unwrap();
+        let deadline = Instant::now() + STEP;
+        while UnixStream::connect(&socket).is_err() {
+            if let Some(status) = child.try_wait().unwrap() {
+                panic!("dbus-daemon exited with {status}");
+            }
+            assert!(
+                Instant::now() < deadline,
+                "timed out: dbus-daemon listening"
+            );
+            std::thread::sleep(Duration::from_millis(5));
+        }
         Self {
             child,
-            address: line.trim().to_owned(),
+            address: format!("unix:path={}", socket.display()),
             _dir: dir,
         }
     }
 
+    fn builder(&self) -> zbus::connection::Builder<'static> {
+        zbus::connection::Builder::address(self.address.as_str()).method_timeout(STEP)
+    }
+
     fn connect(&self) -> Connection {
-        zbus::block_on(zbus::connection::Builder::address(self.address.as_str()).build()).unwrap()
+        bounded("connecting to the bus", self.builder().build()).unwrap()
     }
 
     fn owner(conn: &Connection, name: &str) -> Option<String> {
-        zbus::block_on(async {
+        bounded(&format!("the owner of {name}"), async {
             let dbus = zbus::fdo::DBusProxy::new(conn).await.unwrap();
             dbus.get_name_owner(name.try_into().unwrap())
                 .await
@@ -132,7 +163,7 @@ impl Bar {
 
     /// The first update from now on that `pick` accepts.
     fn wait<T>(&mut self, what: &str, mut pick: impl FnMut(&SystemUpdate) -> Option<T>) -> T {
-        let deadline = Instant::now() + Duration::from_secs(10);
+        let deadline = Instant::now() + STEP;
         loop {
             let mut fresh = Vec::new();
             self.event_loop
@@ -150,6 +181,15 @@ impl Bar {
                 "timed out waiting for {what}; saw {:#?}",
                 self.seen
             );
+        }
+    }
+}
+
+impl Drop for Bar {
+    fn drop(&mut self) {
+        let stopped = self.thread.stop(STEP);
+        if !std::thread::panicking() {
+            assert!(stopped, "the D-Bus thread did not stop within {STEP:?}");
         }
     }
 }
@@ -223,8 +263,9 @@ impl FakeAp {
 const ACTIVE: &str = "/org/freedesktop/NetworkManager/ActiveConnection/1";
 
 fn fake_nm(daemon: &Daemon) -> Connection {
-    zbus::block_on(async {
-        zbus::connection::Builder::address(daemon.address.as_str())
+    bounded("serving NetworkManager", async {
+        daemon
+            .builder()
             .name("org.freedesktop.NetworkManager")
             .serve_at(
                 "/org/freedesktop/NetworkManager",
@@ -279,7 +320,7 @@ fn network_follows_network_manager() {
         Some(wifi)
     );
 
-    zbus::block_on(async {
+    bounded("switching NetworkManager to ethernet", async {
         let iface = nm
             .object_server()
             .interface::<_, FakeActive>(ACTIVE)
@@ -383,8 +424,9 @@ impl FakeDevice {
 const HEADSET: &str = "/org/bluez/hci0/dev_00_11_22_33_44_55";
 
 fn fake_bluez(daemon: &Daemon) -> Connection {
-    zbus::block_on(async {
-        zbus::connection::Builder::address(daemon.address.as_str())
+    bounded("serving BlueZ", async {
+        daemon
+            .builder()
             .name("org.bluez")
             .serve_at("/", zbus::fdo::ObjectManager)
             .serve_at("/org/bluez/hci0", FakeAdapter { powered: true })
@@ -434,7 +476,7 @@ fn bluetooth_follows_bluez() {
         }
     );
 
-    zbus::block_on(async {
+    bounded("disconnecting the headset", async {
         let iface = bluez
             .object_server()
             .interface::<_, FakeDevice>(HEADSET)
@@ -451,7 +493,7 @@ fn bluetooth_follows_bluez() {
         bluetooth(u).flatten().filter(|s| s.devices.is_empty())
     });
 
-    zbus::block_on(async {
+    bounded("removing the adapter", async {
         bluez
             .object_server()
             .remove::<FakeAdapter, _>("/org/bluez/hci0")
@@ -574,8 +616,9 @@ impl FakePlayer {
 
 fn player(daemon: &Daemon, name: &str, status: &str) -> (Connection, Arc<Mutex<Vec<String>>>) {
     let calls = Arc::new(Mutex::new(Vec::new()));
-    let conn = zbus::block_on(async {
-        zbus::connection::Builder::address(daemon.address.as_str())
+    let conn = bounded(&format!("serving player {name}"), async {
+        daemon
+            .builder()
             .name(format!("org.mpris.MediaPlayer2.{name}"))
             .serve_at(
                 "/org/mpris/MediaPlayer2",
@@ -593,7 +636,7 @@ fn player(daemon: &Daemon, name: &str, status: &str) -> (Connection, Arc<Mutex<V
 }
 
 fn set_status(conn: &Connection, status: &str) {
-    zbus::block_on(async {
+    bounded(&format!("announcing status {status}"), async {
         let iface = conn
             .object_server()
             .interface::<_, FakePlayer>("/org/mpris/MediaPlayer2")
@@ -676,7 +719,7 @@ fn the_player_that_starts_playing_is_shown() {
 }
 
 fn wait_calls(calls: &Arc<Mutex<Vec<String>>>, expected: &[&str]) {
-    let deadline = Instant::now() + Duration::from_secs(10);
+    let deadline = Instant::now() + STEP;
     loop {
         let got = calls.lock().unwrap().clone();
         if got == expected {
@@ -935,8 +978,9 @@ impl FakeMenu {
 
 fn item(daemon: &Daemon, name: &str) -> (Connection, Arc<Mutex<Vec<String>>>) {
     let calls = Arc::new(Mutex::new(Vec::new()));
-    let conn = zbus::block_on(async {
-        let conn = zbus::connection::Builder::address(daemon.address.as_str())
+    let conn = bounded(&format!("registering item {name}"), async {
+        let conn = daemon
+            .builder()
             .name(name)
             .serve_at(
                 "/StatusNotifierItem",
@@ -987,7 +1031,7 @@ fn tray_config() -> DbusConfig {
 
 fn wait_owner(daemon: &Daemon, name: &str) -> String {
     let conn = daemon.connect();
-    let deadline = Instant::now() + Duration::from_secs(10);
+    let deadline = Instant::now() + STEP;
     loop {
         if let Some(owner) = Daemon::owner(&conn, name) {
             return owner;
@@ -1014,7 +1058,7 @@ fn the_bar_serves_the_watcher_and_shows_items() {
     assert_eq!((icon.width, icon.height), (2, 2));
     assert_eq!(&icon.rgba[..8], &[255, 0, 0, 255, 0, 128, 0, 128]);
 
-    zbus::block_on(async {
+    bounded("announcing NeedsAttention", async {
         let iface = conn
             .object_server()
             .interface::<_, FakeItem>("/StatusNotifierItem")
@@ -1057,6 +1101,144 @@ fn the_bar_serves_the_watcher_and_shows_items() {
     bar.wait("item gone", |u| tray(u).filter(Vec::is_empty));
 }
 
+/// A peer that registers tray item `/Silent` with the watcher over a raw
+/// socket and then stops reading it, so calls to it are never answered.
+struct Silent {
+    stream: UnixStream,
+}
+
+impl Silent {
+    fn register(daemon: &Daemon) -> Self {
+        let socket = daemon
+            .address
+            .split(',')
+            .find_map(|part| part.strip_prefix("unix:path="))
+            .unwrap();
+        let mut stream = UnixStream::connect(socket).unwrap();
+        stream.set_read_timeout(Some(STEP)).unwrap();
+        let uid = std::fs::metadata("/proc/self").unwrap().uid();
+        let hex = uid.to_string().bytes().fold(String::new(), |mut hex, b| {
+            use std::fmt::Write as _;
+            let _ = write!(hex, "{b:02x}");
+            hex
+        });
+        stream
+            .write_all(format!("\0AUTH EXTERNAL {hex}\r\n").as_bytes())
+            .unwrap();
+        let mut reply = Vec::new();
+        while !reply.ends_with(b"\r\n") {
+            let mut byte = [0];
+            stream
+                .read_exact(&mut byte)
+                .expect("timed out: authenticating the silent peer");
+            reply.push(byte[0]);
+        }
+        assert!(
+            reply.starts_with(b"OK "),
+            "{}",
+            String::from_utf8_lossy(&reply)
+        );
+        stream.write_all(b"BEGIN\r\n").unwrap();
+        let hello = zbus::Message::method_call("/org/freedesktop/DBus", "Hello")
+            .destination("org.freedesktop.DBus")
+            .interface("org.freedesktop.DBus")
+            .serial(1.try_into().unwrap())
+            .build(&())
+            .unwrap();
+        let register =
+            zbus::Message::method_call("/StatusNotifierWatcher", "RegisterStatusNotifierItem")
+                .destination("org.kde.StatusNotifierWatcher")
+                .interface("org.kde.StatusNotifierWatcher")
+                .serial(2.try_into().unwrap())
+                .build(&("/Silent",))
+                .unwrap();
+        stream.write_all(hello.data().bytes()).unwrap();
+        stream.write_all(register.data().bytes()).unwrap();
+        Self { stream }
+    }
+
+    /// Reads until a message naming `member` arrives, then reads no more.
+    fn wait_for(&mut self, member: &str) {
+        let mut seen = Vec::new();
+        while !seen.windows(member.len()).any(|w| w == member.as_bytes()) {
+            let mut chunk = [0; 4096];
+            let n = self
+                .stream
+                .read(&mut chunk)
+                .unwrap_or_else(|err| panic!("timed out: the bar calling {member}: {err}"));
+            assert!(n > 0, "the bus closed the silent peer");
+            seen.extend_from_slice(&chunk[..n]);
+        }
+    }
+}
+
+#[test]
+fn a_silent_tray_item_does_not_keep_the_thread_from_stopping() {
+    let daemon = Daemon::start();
+    let mut bar = Bar::start(&daemon, tray_config());
+    wait_owner(&daemon, "org.kde.StatusNotifierWatcher");
+    let mut silent = Silent::register(&daemon);
+    silent.wait_for("GetAll");
+    let started = Instant::now();
+    assert!(bar.thread.stop(STOP_LIMIT), "stuck on the silent item");
+    assert!(started.elapsed() < STOP_LIMIT);
+    drop(silent);
+}
+
+#[test]
+fn a_silent_tray_item_does_not_stall_the_tray() {
+    let daemon = Daemon::start();
+    let mut bar = Bar::start(&daemon, tray_config());
+    wait_owner(&daemon, "org.kde.StatusNotifierWatcher");
+    let mut silent = Silent::register(&daemon);
+    silent.wait_for("GetAll");
+    let (_conn, _) = item(&daemon, "org.kde.StatusNotifierItem-4245-1");
+    let items = bar.wait("the item after the silent one", |u| {
+        tray(u).filter(|i| !i.is_empty())
+    });
+    assert_eq!(items.len(), 1);
+    assert_eq!(items[0].title, "Fake");
+    drop(silent);
+}
+
+#[test]
+fn the_dbus_thread_stops_with_every_service_running() {
+    let daemon = Daemon::start();
+    let _nm = fake_nm(&daemon);
+    let _bluez = fake_bluez(&daemon);
+    let (_player, _) = player(&daemon, "one", "Playing");
+    let mut bar = Bar::start(
+        &daemon,
+        DbusConfig {
+            network: true,
+            bluetooth: true,
+            mpris: Some(Vec::new()),
+            ..tray_config()
+        },
+    );
+    wait_owner(&daemon, "org.kde.StatusNotifierWatcher");
+    let (_item, _) = item(&daemon, "org.kde.StatusNotifierItem-4246-1");
+    let mut missing = vec!["network", "bluetooth", "mpris", "tray"];
+    bar.wait("every service", |u| {
+        let shown = match u {
+            SystemUpdate::Network(Some(_)) => "network",
+            SystemUpdate::Bluetooth(Some(_)) => "bluetooth",
+            SystemUpdate::Mpris(Some(_)) => "mpris",
+            SystemUpdate::Tray(items) if !items.is_empty() => "tray",
+            _ => return None,
+        };
+        missing.retain(|m| *m != shown);
+        missing.is_empty().then_some(())
+    });
+    let started = Instant::now();
+    assert!(bar.thread.stop(STEP), "still running after {STEP:?}");
+    assert!(
+        started.elapsed() < STOP_LIMIT,
+        "took {:?}",
+        started.elapsed()
+    );
+}
+
 struct FakeWatcher {
     items: Vec<String>,
 }
@@ -1081,8 +1263,9 @@ impl FakeWatcher {
 fn a_running_watcher_is_used_instead_of_claimed() {
     let daemon = Daemon::start();
     let name = "org.kde.StatusNotifierItem-77-1";
-    let watcher = zbus::block_on(async {
-        zbus::connection::Builder::address(daemon.address.as_str())
+    let watcher = bounded("serving a watcher", async {
+        daemon
+            .builder()
             .name("org.kde.StatusNotifierWatcher")
             .serve_at(
                 "/StatusNotifierWatcher",
@@ -1222,7 +1405,7 @@ fn tray_menus_open_click_and_follow_layout_changes() {
     });
     wait_calls(&calls, &["AboutToShow 0", "Event 2 clicked"]);
 
-    zbus::block_on(async {
+    bounded("announcing a new menu layout", async {
         let iface = conn
             .object_server()
             .interface::<_, FakeMenu>(MENU_PATH)

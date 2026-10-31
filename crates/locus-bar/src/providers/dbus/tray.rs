@@ -4,13 +4,19 @@
 //! serves it; otherwise it follows the running watcher. Either way it
 //! registers `org.kde.StatusNotifierHost-<pid>`, reads each item's
 //! properties, refetches them on the item's `New*` signals and drops an
-//! item when its bus name goes away. When the watcher changes owner the
-//! host starts over. Icons are resolved here, off the bar's loop.
+//! item when its bus name goes away. Each read runs as a task of its own,
+//! so an item that never answers holds up only itself. When the watcher
+//! changes owner the host starts over. Icons are resolved here, off the
+//! bar's loop.
 
+use std::cell::Cell;
+use std::collections::HashMap;
 use std::num::NonZeroUsize;
 use std::path::Path;
+use std::rc::Rc;
 use std::time::Duration;
 
+use async_executor::Task;
 use futures_lite::{Stream, StreamExt, stream};
 use tracing::debug;
 use zbus::fdo::{DBusProxy, RequestNameFlags, RequestNameReply};
@@ -291,7 +297,7 @@ impl Watcher {
 }
 
 /// Follows the tray until the connection fails.
-pub(crate) async fn run(ctx: &Ctx, conn: &Connection) -> zbus::Error {
+pub(crate) async fn run(ctx: &Rc<Ctx>, conn: &Connection) -> zbus::Error {
     loop {
         match serve(ctx, conn).await {
             Ok(()) => {
@@ -360,7 +366,25 @@ async fn events(
                     .unwrap_or_default();
                 Ok(Event::Changed(sender))
             });
-    let registrations = MessageStream::for_match_rule(
+    let Some(own) = watched else {
+        return Ok(stream::or(
+            stream::or(owners.boxed_local(), items.boxed_local()),
+            watcher_signals(conn).await?.boxed_local(),
+        ));
+    };
+    let own = own.map(|WatcherEvent::Registered(id)| Ok(Event::Registered(id)));
+    Ok(stream::or(
+        stream::or(owners.boxed_local(), items.boxed_local()),
+        own.boxed_local(),
+    ))
+}
+
+/// The running watcher's registrations. The bar's own watcher reports
+/// them over its channel instead: its signals come back to it as well.
+async fn watcher_signals(
+    conn: &Connection,
+) -> zbus::Result<impl Stream<Item = zbus::Result<Event>> + use<>> {
+    let stream = MessageStream::for_match_rule(
         signal_rule(Some(WATCHER), WATCHER, None)?,
         conn,
         NonZeroUsize::new(64),
@@ -379,16 +403,7 @@ async fn events(
             _ => None,
         }
     });
-    let own = match watched {
-        Some(receiver) => receiver
-            .map(|WatcherEvent::Registered(id)| Ok(Event::Registered(id)))
-            .boxed_local(),
-        None => stream::pending().boxed_local(),
-    };
-    Ok(stream::or(
-        stream::or(owners.boxed_local(), items.boxed_local()),
-        stream::or(registrations.boxed_local(), own),
-    ))
+    Ok(stream)
 }
 
 async fn props(conn: &Connection, bus: &str, path: &str) -> zbus::Result<ItemProps> {
@@ -465,14 +480,6 @@ async fn claim_watcher(
     conn: &Connection,
     dbus: &DBusProxy<'_>,
 ) -> zbus::Result<Option<async_channel::Receiver<WatcherEvent>>> {
-    let owned = matches!(
-        dbus.request_name(WATCHER.try_into()?, RequestNameFlags::DO_NOT_QUEUE)
-            .await,
-        Ok(RequestNameReply::PrimaryOwner | RequestNameReply::AlreadyOwner)
-    );
-    if !owned {
-        return Ok(None);
-    }
     let (sender, receiver) = async_channel::unbounded();
     let server = conn.object_server();
     let _ = server.remove::<Watcher, _>(WATCHER_PATH).await;
@@ -485,6 +492,15 @@ async fn claim_watcher(
             },
         )
         .await?;
+    let owned = matches!(
+        dbus.request_name(WATCHER.try_into()?, RequestNameFlags::DO_NOT_QUEUE)
+            .await,
+        Ok(RequestNameReply::PrimaryOwner | RequestNameReply::AlreadyOwner)
+    );
+    if !owned {
+        let _ = server.remove::<Watcher, _>(WATCHER_PATH).await;
+        return Ok(None);
+    }
     debug!("serving the tray watcher");
     Ok(Some(receiver))
 }
@@ -511,8 +527,54 @@ async fn register_host(conn: &Connection, dbus: &DBusProxy<'_>) {
     }
 }
 
+/// The item reads in flight, one per item. A read asked for while one
+/// runs makes that one read again when it is done, so the latest state
+/// is always read; a read of an item that went away is dropped, which
+/// cancels it.
+#[derive(Default)]
+struct Fetches(HashMap<String, (Task<()>, Rc<Cell<bool>>)>);
+
+impl Fetches {
+    fn start(&mut self, ctx: &Rc<Ctx>, conn: &Connection, dbus: &DBusProxy<'static>, id: String) {
+        self.0.retain(|_, (task, _)| !task.is_finished());
+        if let Some((_, again)) = self.0.get(&id) {
+            again.set(true);
+            return;
+        }
+        let again = Rc::new(Cell::new(false));
+        let (task_ctx, conn, dbus, item, task_again) = (
+            ctx.clone(),
+            conn.clone(),
+            dbus.clone(),
+            id.clone(),
+            again.clone(),
+        );
+        let task = ctx.executor.spawn(async move {
+            loop {
+                task_again.set(false);
+                if fetch(&task_ctx, &conn, &dbus, &item).await {
+                    task_ctx.send(SystemUpdate::Tray(task_ctx.tray.borrow().snapshot()));
+                }
+                if !task_again.get() {
+                    break;
+                }
+            }
+        });
+        self.0.insert(id, (task, again));
+    }
+
+    fn cancel(&mut self, id: &str) {
+        self.0.remove(id);
+    }
+
+    /// Cancels the reads of items on bus name `name`.
+    fn cancel_bus(&mut self, name: &str) {
+        self.0.retain(|id, _| split_id(id).0 != name);
+    }
+}
+
 /// One host session; `Ok` when the watcher changed hands.
-async fn serve(ctx: &Ctx, conn: &Connection) -> zbus::Result<()> {
+async fn serve(ctx: &Rc<Ctx>, conn: &Connection) -> zbus::Result<()> {
     let dbus = DBusProxy::new(conn).await?;
     let watched = claim_watcher(conn, &dbus).await?;
     let owned = watched.is_some();
@@ -523,6 +585,7 @@ async fn serve(ctx: &Ctx, conn: &Connection) -> zbus::Result<()> {
         .await
         .map(|o| o.to_string())
         .unwrap_or_default();
+    let mut fetches = Fetches::default();
 
     if !owned {
         let ids: Vec<String> = get(
@@ -535,22 +598,27 @@ async fn serve(ctx: &Ctx, conn: &Connection) -> zbus::Result<()> {
         .await
         .unwrap_or_default();
         for id in ids {
-            fetch(ctx, conn, &dbus, &id).await;
+            fetches.start(ctx, conn, &dbus, id);
         }
     }
     ctx.send(SystemUpdate::Tray(ctx.tray.borrow().snapshot()));
 
     while let Some(event) = events.next().await {
         let changed = match event? {
-            Event::Registered(id) => fetch(ctx, conn, &dbus, &id).await,
-            Event::Unregistered(id) => ctx.tray.borrow_mut().remove(&id),
+            Event::Registered(id) => {
+                fetches.start(ctx, conn, &dbus, id);
+                false
+            }
+            Event::Unregistered(id) => {
+                fetches.cancel(&id);
+                ctx.tray.borrow_mut().remove(&id)
+            }
             Event::Changed(sender) => {
-                let mut changed = false;
                 let items = ctx.tray.borrow().sent_by(&sender);
                 for (id, _) in items {
-                    changed |= fetch(ctx, conn, &dbus, &id).await;
+                    fetches.start(ctx, conn, &dbus, id);
                 }
-                changed
+                false
             }
             Event::Owner(name, new) if name == WATCHER => {
                 if new != watcher_owner {
@@ -565,6 +633,7 @@ async fn serve(ctx: &Ctx, conn: &Connection) -> zbus::Result<()> {
                 false
             }
             Event::Owner(name, new) if new.is_empty() => {
+                fetches.cancel_bus(&name);
                 let gone = ctx.tray.borrow_mut().remove_bus(&name);
                 if owned && !gone.is_empty() {
                     unregister(conn, &gone).await;

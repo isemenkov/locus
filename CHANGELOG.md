@@ -7,6 +7,24 @@ pins one release through its `tag`; `locus-bar` and `locus-wallpaper` must
 come from the same one. Every change has its own version; versions marked
 `(untagged)` have no tag and are reached only through a branch or commit.
 
+## [0.5.13] - 2026-10-31 (untagged)
+
+### Fixed
+
+- The bar's exit no longer waits forever for its D-Bus services; it
+  waits at most 2 s.
+- A tray item or player that never answers no longer stalls its widget:
+  every D-Bus call the bar makes gives up after 25 s, and each tray item
+  is read on its own, so a silent item holds up only itself.
+- A tray item that registered just as the bar started serving the
+  watcher could be lost.
+- Every tray item registered with the bar's own watcher was read twice.
+
+### Changed
+
+- `make test` ends a test that runs past 300 s instead of waiting for
+  it; the D-Bus tests fail with the step that took over 10 s.
+
 ## [0.5.12] - 2026-10-31 (untagged)
 
 ### Fixed
