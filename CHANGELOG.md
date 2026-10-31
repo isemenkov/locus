@@ -7,7 +7,9 @@ pins one release through its `tag`; `locus-bar` and `locus-wallpaper` must
 come from the same one. Every change has its own version; versions marked
 `(untagged)` have no tag and are reached only through a branch or commit.
 
-## [0.5.13] - 2026-10-31 (untagged)
+## [0.5.13] - 2026-10-31
+
+IPC protocol version 1; event log format version 1.
 
 ### Fixed
 
@@ -19,6 +21,9 @@ come from the same one. Every change has its own version; versions marked
 - A tray item that registered just as the bar started serving the
   watcher could be lost.
 - Every tray item registered with the bar's own watcher was read twice.
+- The config template pinned `v0.5.1`, a tag that was never created, so
+  a fresh config did not build. Versions 0.1.4 to 0.5.1 were never
+  tagged and are now marked (untagged); the template pins `v0.5.13`.
 
 ### Changed
 
@@ -177,7 +182,7 @@ come from the same one. Every change has its own version; versions marked
 - The dev image pins `cargo-binstall` to v1.25.3 instead of the latest
   release.
 
-## [0.5.1] - 2026-10-16
+## [0.5.1] - 2026-10-16 (untagged)
 
 IPC protocol version 1; event log format version 1.
 
@@ -203,7 +208,7 @@ IPC protocol version 1; event log format version 1.
   the widget's foreground instead of `bar.style.dim`, which in the
   template was near invisible on the widget's background.
 
-## [0.5.0] - 2026-10-15
+## [0.5.0] - 2026-10-15 (untagged)
 
 IPC protocol version 1; event log format version 1.
 
@@ -237,7 +242,7 @@ IPC protocol version 1; event log format version 1.
   `docs/research/system-gui-review.md`; listed as deferred until a
   change plan takes each phase.
 
-## [0.4.0] - 2026-10-14
+## [0.4.0] - 2026-10-14 (untagged)
 
 IPC protocol version 1; event log format version 1.
 
@@ -268,7 +273,7 @@ IPC protocol version 1; event log format version 1.
   that lists every field of these structs no longer compiles; add the
   new fields or end the literal with `..Default::default()`.
 
-## [0.3.0] - 2026-10-13
+## [0.3.0] - 2026-10-13 (untagged)
 
 IPC protocol version 1; event log format version 1.
 
@@ -299,7 +304,7 @@ IPC protocol version 1; event log format version 1.
   `PrevKeyboardLayout`; a config matching every `Action` needs the two
   arms.
 
-## [0.2.0] - 2026-10-13
+## [0.2.0] - 2026-10-13 (untagged)
 
 IPC protocol version 1; event log format version 1.
 
@@ -350,7 +355,7 @@ IPC protocol version 1; event log format version 1.
   nest into each other with no bar background around the tips, and the
   ends at the screen edge are flat.
 
-## [0.1.4] - 2026-10-13
+## [0.1.4] - 2026-10-13 (untagged)
 
 IPC protocol version 1; event log format version 1.
 
@@ -518,8 +523,5 @@ version 1.
   from GDM or SDDM.
 - `locusctl debug frames` reports no damage share on the udev backend.
 
-[0.5.0]: https://github.com/isemenkov/locus/releases/tag/v0.5.0
-[0.3.0]: https://github.com/isemenkov/locus/releases/tag/v0.3.0
-[0.2.0]: https://github.com/isemenkov/locus/releases/tag/v0.2.0
-[0.1.4]: https://github.com/isemenkov/locus/releases/tag/v0.1.4
+[0.5.13]: https://github.com/isemenkov/locus/releases/tag/v0.5.13
 [0.1.0]: https://github.com/isemenkov/locus/releases/tag/v0.1.0
