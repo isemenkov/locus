@@ -541,7 +541,7 @@ fn diff_lines<'a>(old: &[&'a str], new: &[&'a str]) -> Vec<Op<'a>> {
             ops.push(Op::Same(old[i]));
             i += 1;
             j += 1;
-        } else if lcs[i + 1][j] >= lcs[i][j + 1] {
+        } else if lcs[i + 1][j] == lcs[i][j] {
             ops.push(Op::Removed(old[i]));
             i += 1;
         } else {
@@ -818,6 +818,12 @@ mod tests {
         assert_eq!(ops(&[], &["a"]), ["+ a"]);
         assert_eq!(ops(&["a"], &["a", "b", "c"]), ["  a", "+ b", "+ c"]);
         assert_eq!(ops(&["a", "b", "c"], &["c"]), ["- a", "- b", "  c"]);
+        assert_eq!(ops(&["a", "a"], &["b", "a", "a"]), ["+ b", "  a", "  a"]);
+        assert_eq!(ops(&["a", "a"], &["b", "a"]), ["- a", "+ b", "  a"]);
+        assert_eq!(
+            ops(&["a", "b", "a"], &["c", "a"]),
+            ["- a", "- b", "+ c", "  a"]
+        );
     }
 
     #[test]

@@ -7,6 +7,13 @@ pins one release through its `tag`; `locus-bar` and `locus-wallpaper` must
 come from the same one. Every change has its own version; versions marked
 `(untagged)` have no tag and are reached only through a branch or commit.
 
+## [0.5.14] - 2026-10-31 (untagged)
+
+### Changed
+
+- Tests for the event log diff's minimal-edit cases that mutation
+  testing found untested.
+
 ## [0.5.13] - 2026-10-31
 
 IPC protocol version 1; event log format version 1.

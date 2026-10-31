@@ -184,10 +184,11 @@ Invariant checker tests, `check_invariants`, log and diff tests,
 ## Status
 
 Implemented 2026-10-31 as `0.5.10` (untagged), with change 020; every
-new test passes and `make test` is green (995 tests). The check run
-(the four crates' `make mutants` with 0 missed, counts here) is not
-done yet: the maintainer asked to run mutation testing later. Until
-then, which mutants the new tests catch is reasoned, not measured.
+new test passes and `make test` is green (995 tests). Done: the second
+full run of 2026-10-31 (cargo-mutants 27.1.0, `0.5.13`) shows 0 missed
+in ipc 86/25 and layout 148/27 (caught / unviable) and left 1 missed in
+rules and 4 in wm's `diff_lines`; change 027 closed those, and its runs
+show rules 76/22 and wm 359/73 with 0 missed.
 
 | Deferred | Why | Where it would go |
 |---|---|---|

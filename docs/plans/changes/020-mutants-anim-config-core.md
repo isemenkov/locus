@@ -140,10 +140,9 @@ tests, excludes. Check: 0 missed in `crates/locus-config/**`.
 ## Status
 
 Implemented 2026-10-31 as `0.5.9` (untagged); every new test passes
-and `make test` is green (995 tests). The check run (the three crates'
-`make mutants` with 0 missed, counts here) is not done yet: the
-maintainer asked to run mutation testing later. Until then, which
-mutants the new tests catch is reasoned, not measured.
+and `make test` is green (995 tests). Done: the second full run of
+2026-10-31 (cargo-mutants 27.1.0, `0.5.13`) shows 0 missed in all three
+crates (caught / unviable): core 37/20, anim 149/27, config 313/75.
 
 | Deferred | Why | Where it would go |
 |---|---|---|
