@@ -3,7 +3,9 @@
 mod common;
 
 use common::{name, ws};
-use locus_core::{OutputName, ScratchpadName, WindowProps};
+use std::collections::HashMap;
+
+use locus_core::{LayoutKind, OutputName, ScratchpadName, WindowProps};
 use locus_rules::{Matcher, Pattern, Rule, RuleEffects, RuleExample, RuleSet};
 
 fn app(s: &str) -> Matcher {
@@ -147,6 +149,50 @@ fn every_error_reported_in_declaration_order() {
 }
 
 #[test]
+fn errors_hold_every_problem_and_join_with_one_newline() {
+    let mut empty = ok_rule("nothing", "a");
+    empty.then = RuleEffects::default();
+    let mut regex = ok_rule("broken", "b");
+    regex.when = Matcher::app_id(Pattern::regex("("));
+    let errors = RuleSet::compile(vec![empty, regex]).unwrap_err();
+    let codes = errors.codes();
+    assert_eq!(codes, ["no_effects", "invalid_regex"]);
+    let listed: Vec<_> = errors
+        .errors()
+        .iter()
+        .map(locus_rules::RuleError::code)
+        .collect();
+    assert_eq!(listed, codes);
+    let messages: Vec<String> = errors.errors().iter().map(ToString::to_string).collect();
+    assert_eq!(errors.to_string(), messages.join("\n"));
+    let owned: Vec<_> = errors
+        .into_vec()
+        .iter()
+        .map(locus_rules::RuleError::code)
+        .collect();
+    assert_eq!(owned, codes);
+}
+
+#[test]
+fn rule_names_are_found_by_str() {
+    let map = HashMap::from([(name("browser"), 1)]);
+    assert_eq!(map.get("browser"), Some(&1));
+}
+
+#[test]
+fn layout_effect_resolves() {
+    let rule = Rule::new(
+        name("grid"),
+        app("gimp"),
+        RuleEffects::default().with_layout(LayoutKind::Grid),
+    )
+    .example(RuleExample::matches(WindowProps::toplevel("gimp")));
+    let set = RuleSet::compile(vec![rule]).unwrap();
+    let placement = set.resolve(&WindowProps::toplevel("gimp"));
+    assert_eq!(placement.effects.layout, Some(LayoutKind::Grid));
+}
+
+#[test]
 fn errors_read_like_compiler_output() {
     insta::assert_snapshot!(RuleSet::compile(bad_set()).unwrap_err().to_string());
 }
@@ -158,6 +204,7 @@ fn valid_sets_compile() {
 
     let set = RuleSet::compile(vec![ok_rule("one", "a")]).unwrap();
     assert_eq!(set.len(), 1);
+    assert!(!set.is_empty());
 
     let rules: Vec<Rule> = (0..100)
         .map(|i| {

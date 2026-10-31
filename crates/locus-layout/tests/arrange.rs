@@ -118,6 +118,55 @@ fn grid_counts() {
     }
 }
 
+fn grid_xs(width: f64, gap: f64) -> Vec<(f64, f64)> {
+    let columns = common::columns(&full(2));
+    let style = LayoutStyle::new(gap, 0.0).unwrap();
+    let view = WorkspaceView {
+        columns: &columns,
+        focus: None,
+        scroll: ScrollOffset(0.0),
+        style: &style,
+    };
+    arrange(LayoutKind::Grid, &view, rect(0.0, 0.0, width, 100.0))
+        .tiles
+        .iter()
+        .map(|t| (t.rect.origin.x, t.rect.size.width))
+        .collect()
+}
+
+#[test]
+fn grid_keeps_gaps_that_leave_one_pixel_per_span() {
+    assert_eq!(grid_xs(22.0, 20.0), [(0.0, 1.0), (21.0, 1.0)]);
+}
+
+#[test]
+fn grid_drops_gaps_that_leave_less_than_one_pixel() {
+    assert_eq!(grid_xs(21.0, 20.0), [(0.0, 10.5), (10.5, 10.5)]);
+}
+
+#[test]
+fn scroll_track_snapshot_lists_columns_in_order() {
+    let columns = common::columns(&[prop(0.5), fixed(300)]);
+    let style = style();
+    let view = WorkspaceView {
+        columns: &columns,
+        focus: Some(window(2)),
+        scroll: ScrollOffset(0.0),
+        style: &style,
+    };
+    let arrangement = arrange(LayoutKind::Scroll, &view, area());
+    let snapshot = arrangement.track_snapshot(&view, area()).unwrap();
+    let windows: Vec<_> = snapshot.columns.iter().map(|c| c.window).collect();
+    assert_eq!(windows, [window(1), window(2)]);
+    assert_eq!(snapshot.columns[1].width, 300.0);
+    assert_eq!(snapshot.viewport_width, area().size.width);
+    assert!(
+        arrange(LayoutKind::Grid, &view, area())
+            .track_snapshot(&view, area())
+            .is_none()
+    );
+}
+
 fn show_rect(area: Rect<Logical>, label: &str, placed: Rect<Logical>, extra: &[Shape]) -> String {
     let mut shapes = vec![Shape {
         label: label.to_owned(),

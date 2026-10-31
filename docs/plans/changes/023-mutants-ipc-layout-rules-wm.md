@@ -173,11 +173,21 @@ Invariant checker tests, `check_invariants`, log and diff tests,
 
 | Planned | Implemented | Why |
 |---|---|---|
+| Version "the next free patch" | `0.5.10`, after 020's `0.5.9` | Landed together with 020. |
+| Two scroll excludes on `arrange` | The focus edge check moved into `scroll.rs` `reveal`; one exclude for `reveal` | `grid`, `scroll` and `stack` each have an `arrange`, and scroll's own `arrange` has caught `<` mutants in the visibility check; an exclude by that name would hide them. |
+| `snapshot_diff` tested on two texts | Its text part split into `text_diff(old, new)`, tested with exact lines | `snapshot_diff` takes snapshots; plain text makes the context window and `  ...` cuts exact. |
+| `home_area`: a shown pad's pending window sized from its output | A dialog moved to a second, smaller output while the first keeps focus is sized to the second | `home_area` only sizes dialogs (its owner's output, else the focused one). |
+| Pad test: switched to another window while shown | Not added | Not reachable: unmapping a shown pad's window closes the pad. The two guards are caught by the moved-output and gone-output tests. |
+| Invariant test "no pools" | "a pool missing a workspace" | With no pools, later checks also fail (or index out of range), so `check_pools` as `Ok(())` would still be caught by accident. |
+| `Borrow<str>` test maybe in `src/rule.rs` | `tests/compile.rs` | Public API is enough. |
 
 ## Status
 
-Planned. Rewritten from the 2026-10-31 full run; the earlier draft
-listed the void run of the same day.
+Implemented 2026-10-31 as `0.5.10` (untagged), with change 020; every
+new test passes and `make test` is green (995 tests). The check run
+(the four crates' `make mutants` with 0 missed, counts here) is not
+done yet: the maintainer asked to run mutation testing later. Until
+then, which mutants the new tests catch is reasoned, not measured.
 
 | Deferred | Why | Where it would go |
 |---|---|---|

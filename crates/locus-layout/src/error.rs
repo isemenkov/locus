@@ -19,6 +19,11 @@ mod tests {
     use super::*;
 
     #[test]
+    fn invalid_gap_code() {
+        assert_eq!(LayoutError::InvalidGap(-1.0).code(), "invalid_gap");
+    }
+
+    #[test]
     fn codes_are_snake_case() {
         let all = [LayoutError::InvalidGap(-1.0)];
         for e in &all {

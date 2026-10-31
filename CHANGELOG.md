@@ -7,6 +7,16 @@ pins one release through its `tag`; `locus-bar` and `locus-wallpaper` must
 come from the same one. Every change has its own version; versions marked
 `(untagged)` have no tag and are reached only through a branch or commit.
 
+## [0.5.10] - 2026-10-31 (untagged)
+
+### Changed
+
+- Tests for the gaps mutation testing found in `locus-ipc`,
+  `locus-layout`, `locus-rules` and `locus-wm`: error replies for
+  another request, grid spacing at the 1 px limit, rule error lists,
+  the wm invariant checker, event log replay and diff, scratchpad
+  animations across outputs and dialog sizes on another output.
+
 ## [0.5.9] - 2026-10-31 (untagged)
 
 ### Changed

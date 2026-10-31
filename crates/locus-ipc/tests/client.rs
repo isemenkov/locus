@@ -145,6 +145,27 @@ fn remote_error_keeps_its_code() {
 }
 
 #[test]
+fn error_reply_for_another_id_is_skipped() {
+    let dir = tempfile::tempdir().unwrap();
+    let error = IpcError::new(ErrorCode::NoOutput, "no output is connected");
+    let (path, server) = serve(
+        dir.path(),
+        vec![vec![
+            line(Some(999), Message::Error(error)),
+            r#"{"v":1,"id":{id},"type":"ok"}"#.to_owned(),
+        ]],
+    );
+    let mut client = Client::connect(&path).unwrap();
+    let reply = client
+        .request(&Request::Action {
+            action: locus_core::Action::FocusNext,
+        })
+        .unwrap();
+    server.join().unwrap();
+    assert_eq!(reply, Message::Ok);
+}
+
+#[test]
 fn close_before_reply_is_closed() {
     let dir = tempfile::tempdir().unwrap();
     let (path, server) = serve(dir.path(), vec![vec![]]);

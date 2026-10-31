@@ -20,4 +20,12 @@ exclude_re = [
     # No ConfigErrorKind has a source yet; drop this once one gains
     # #[source].
     "replace <impl std::error::Error for ConfigError>::source -> ",
+    # For a one-component WAYLAND_DISPLAY, its file name is the display
+    # itself (or None, which falls back to the display).
+    "replace > with >= in socket_path",
+    # The scroll lands exactly 1e-9 from the focused column's edge only by
+    # chance, and then moves by 1e-9; the epsilon exists so both agree.
+    "replace (> with >=|< with <=) in reveal",
+    # `pool == removed` is handled by the branch before the comparison.
+    "replace > with >= in State::remove_output",
 ]

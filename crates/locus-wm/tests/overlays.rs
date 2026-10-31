@@ -265,6 +265,21 @@ fn send_to_output_carries_dialogs() {
 }
 
 #[test]
+fn a_dialog_fits_its_owners_output_not_the_focused_one() {
+    let mut s = Scenario::desktop();
+    s.output_at(1920.0, 0.0, 1280.0, 720.0);
+    let a = s.map("a");
+    let d = s.map_dialog("save", Some(a));
+    s.act(Action::SendToOutput {
+        target: OutputRef::Next,
+        follow: false,
+    });
+    assert_eq!(s.focused_output(), Some(output_id(1)));
+    let effects = s.resize(d, 3000.0, 3000.0);
+    assert_eq!(configures(&effects), [&configure(d, 1280.0, 720.0, true)]);
+}
+
+#[test]
 fn workspace_dialogs_follow_migration() {
     let mut s = Scenario::desktop();
     s.output_at(1920.0, 0.0, 1920.0, 1080.0);

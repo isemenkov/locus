@@ -5,6 +5,18 @@ use crate::{Arrangement, Tile, WorkspaceView, resolve_width};
 
 const EPSILON: f64 = 1e-9;
 
+/// The scroll nearest to `scroll` that shows `[show_left, show_right]`;
+/// left edge first when the span is wider than the viewport.
+fn reveal(scroll: f64, show_left: f64, show_right: f64) -> f64 {
+    if scroll > show_left + EPSILON {
+        show_left
+    } else if scroll < show_right - EPSILON {
+        show_right
+    } else {
+        scroll
+    }
+}
+
 pub(crate) fn arrange(view: &WorkspaceView<'_>, area: Rect<Logical>) -> Arrangement {
     let inner_gap = view.style.inner_gap();
     let viewport = inset(area, view.style.outer_gap());
@@ -37,12 +49,7 @@ pub(crate) fn arrange(view: &WorkspaceView<'_>, area: Rect<Logical>) -> Arrangem
     if let Some(i) = view.focus_index() {
         let show_left = starts[i] - lead;
         let show_right = starts[i] + widths[i] + lead - area.size.width;
-        if scroll > show_left + EPSILON {
-            scroll = show_left;
-        } else if scroll < show_right - EPSILON {
-            scroll = show_right;
-        }
-        scroll = clamp(scroll);
+        scroll = clamp(reveal(scroll, show_left, show_right));
     }
 
     let tiles = view

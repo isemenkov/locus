@@ -128,6 +128,13 @@ mod tests {
     }
 
     #[test]
+    fn one_usable_pixel_resolves_to_one() {
+        let area = Rect::new(Point::new(0.0, 0.0), Size::new(1.0, 100.0));
+        let style = LayoutStyle::new(0.0, 0.0).unwrap();
+        assert_eq!(resolve_width(ColumnWidth::FULL, area, &style), 1.0);
+    }
+
+    #[test]
     fn degenerate_inset_collapses_to_origin() {
         let area = Rect::new(Point::new(10.0, 20.0), Size::new(10.0, 100.0));
         let r = inset(area, 5.0);

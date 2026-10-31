@@ -83,6 +83,35 @@ fn a_rule_elsewhere_predicts_hidden_and_props_changes_re_predict() {
 }
 
 #[test]
+fn a_window_bound_for_a_hidden_workspace_lands_on_its_output() {
+    let mut s = grid(rules(vec![rule(
+        "mail",
+        "mail",
+        RuleEffects::default().with_workspace(num(2)),
+    )]));
+    let x = s.pend("mail");
+    assert_eq!(
+        configures(s.effects()),
+        [&configure(x, 1920.0, 1080.0, false)]
+    );
+    assert_eq!(s.state.pending_output(x), Some(output_id(1)));
+}
+
+#[test]
+#[should_panic(expected = "pending twice")]
+fn pending_a_mapped_window_is_a_bug() {
+    let mut s = Scenario::desktop();
+    let a = s.map("a");
+    s.state.handle(
+        locus_wm::Event::WindowPending {
+            id: a,
+            props: WindowProps::toplevel("a"),
+        },
+        &locus_core::ManualClock::new(),
+    );
+}
+
+#[test]
 fn a_rule_output_is_the_pending_output() {
     let mut s = grid(rules(vec![rule(
         "web",

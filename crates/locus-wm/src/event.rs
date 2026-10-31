@@ -77,6 +77,66 @@ mod tests {
     use super::*;
 
     #[test]
+    fn kinds_name_every_variant() {
+        let window = WindowId::from_raw(NonZeroU64::MIN);
+        let output = OutputId::from_raw(NonZeroU32::MIN);
+        let area = Rect::new(Point::origin(), Size::new(100.0, 100.0));
+        let props = WindowProps::toplevel("foot");
+        let cases = [
+            (Event::Action(Action::FocusNext), "action"),
+            (
+                Event::WindowPending {
+                    id: window,
+                    props: props.clone(),
+                },
+                "window_pending",
+            ),
+            (
+                Event::WindowMapped {
+                    id: window,
+                    props: props.clone(),
+                },
+                "window_mapped",
+            ),
+            (Event::WindowUnmapped(window), "window_unmapped"),
+            (
+                Event::WindowPropsChanged { id: window, props },
+                "window_props_changed",
+            ),
+            (
+                Event::WindowSizeChanged {
+                    id: window,
+                    size: Size::new(1.0, 1.0),
+                },
+                "window_size_changed",
+            ),
+            (
+                Event::OutputAdded {
+                    id: output,
+                    name: OutputName::new("DP-1").unwrap(),
+                    area,
+                    scale: Scale::new(1.0),
+                },
+                "output_added",
+            ),
+            (Event::OutputRemoved(output), "output_removed"),
+            (
+                Event::OutputChanged {
+                    id: output,
+                    area,
+                    scale: Scale::new(1.0),
+                },
+                "output_changed",
+            ),
+            (Event::Urgent(window), "urgent"),
+            (Event::Tick, "tick"),
+        ];
+        for (event, kind) in cases {
+            assert_eq!(event.kind(), kind);
+        }
+    }
+
+    #[test]
     fn events_round_trip_through_json() {
         let window = WindowId::from_raw(NonZeroU64::MIN);
         let output = OutputId::from_raw(NonZeroU32::MIN);

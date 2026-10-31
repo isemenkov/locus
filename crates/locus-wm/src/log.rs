@@ -482,7 +482,10 @@ fn parse_header(text: &[u8]) -> Result<Header, ReplayError> {
 #[must_use]
 pub fn snapshot_diff(expected: &StateSnapshot, actual: &StateSnapshot) -> String {
     let pretty = |s: &StateSnapshot| serde_json::to_string_pretty(s).unwrap_or_default();
-    let (old, new) = (pretty(expected), pretty(actual));
+    text_diff(&pretty(expected), &pretty(actual))
+}
+
+fn text_diff(old: &str, new: &str) -> String {
     let ops = diff_lines(
         &old.lines().collect::<Vec<_>>(),
         &new.lines().collect::<Vec<_>>(),
@@ -754,6 +757,84 @@ mod tests {
         );
         let replayed = redacted.replay().unwrap();
         assert_eq!(replayed.checkpoints, 1);
+    }
+
+    #[test]
+    fn recorder_counts_events() {
+        let state = State::new(&WmConfig::default(), RuleSet::default());
+        let clock = ManualClock::new();
+        let mut recorder = Recorder::new(Vec::new(), clock.now(), &state).unwrap();
+        for expected in 1..=3 {
+            recorder.event(clock.now(), &Event::Tick).unwrap();
+            assert_eq!(recorder.events(), expected);
+        }
+    }
+
+    #[test]
+    fn replay_starts_with_the_recorded_border_width() {
+        let log = Log::parse(record(&[]).as_slice()).unwrap();
+        let state = log.state().unwrap();
+        assert!((state.config.border_width - 2.0).abs() < f64::EPSILON);
+    }
+
+    fn ops(old: &[&str], new: &[&str]) -> Vec<String> {
+        diff_lines(old, new)
+            .iter()
+            .map(|op| match op {
+                Op::Same(l) => format!("  {l}"),
+                Op::Removed(l) => format!("- {l}"),
+                Op::Added(l) => format!("+ {l}"),
+            })
+            .collect()
+    }
+
+    #[test]
+    fn diff_lines_is_minimal() {
+        assert_eq!(
+            ops(&["a", "b", "c"], &["a", "x", "c"]),
+            ["  a", "- b", "+ x", "  c"]
+        );
+        assert_eq!(
+            ops(&["a", "b", "c", "d"], &["z", "b", "c", "d"]),
+            ["- a", "+ z", "  b", "  c", "  d"]
+        );
+        assert_eq!(
+            ops(&["a", "b", "c"], &["a", "b", "q"]),
+            ["  a", "  b", "- c", "+ q"]
+        );
+        assert_eq!(
+            ops(&["a", "b", "c", "d", "e"], &["b", "c", "x", "d", "e", "f"]),
+            ["- a", "  b", "  c", "+ x", "  d", "  e", "+ f"]
+        );
+        assert_eq!(
+            ops(&["x", "a", "b", "c"], &["a", "b", "c", "x"]),
+            ["- x", "  a", "  b", "  c", "+ x"]
+        );
+        assert_eq!(
+            ops(&["a", "b", "c", "x"], &["x", "a", "b", "c"]),
+            ["+ x", "  a", "  b", "  c", "- x"]
+        );
+        assert_eq!(ops(&["a", "b"], &[]), ["- a", "- b"]);
+        assert_eq!(ops(&[], &["a"]), ["+ a"]);
+        assert_eq!(ops(&["a"], &["a", "b", "c"]), ["  a", "+ b", "+ c"]);
+        assert_eq!(ops(&["a", "b", "c"], &["c"]), ["- a", "- b", "  c"]);
+    }
+
+    #[test]
+    fn text_diff_keeps_two_lines_of_context_and_marks_cuts() {
+        let old: Vec<String> = (1..=10).map(|n| format!("l{n}")).collect();
+        let mut new = old.clone();
+        new[0] = "x1".into();
+        new[9] = "x10".into();
+        let diff = text_diff(&old.join("\n"), &new.join("\n"));
+        assert_eq!(
+            diff,
+            "- l1\n+ x1\n  l2\n  l3\n  ...\n  l8\n  l9\n- l10\n+ x10\n"
+        );
+        let mut middle = old.clone();
+        middle[4] = "x5".into();
+        let diff = text_diff(&old.join("\n"), &middle.join("\n"));
+        assert_eq!(diff, "  ...\n  l3\n  l4\n- l5\n+ x5\n  l6\n  l7\n");
     }
 
     #[test]

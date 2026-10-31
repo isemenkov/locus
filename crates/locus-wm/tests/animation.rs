@@ -169,6 +169,55 @@ fn scratchpads_slide_in_and_out() {
     assert_eq!(animations(&s.toggle("term")), [shown]);
 }
 
+fn term_pad() -> Scenario {
+    let config = WmConfig {
+        scratchpads: vec![pad_def("term", None)],
+        ..WmConfig::default()
+    };
+    let mut s = Scenario::new(
+        &config,
+        rules(vec![rule(
+            "term",
+            "term",
+            RuleEffects::default().with_scratchpad(pad_name("term")),
+        )]),
+    );
+    s.output(1920.0, 1080.0);
+    s.output_at(1920.0, 0.0, 1280.0, 720.0);
+    s
+}
+
+#[test]
+fn a_pad_moved_to_another_output_slides_in_there() {
+    let mut s = term_pad();
+    s.toggle("term");
+    let term = s.map("term");
+    s.act(Action::FocusOutput(OutputRef::Next));
+    let effects = s.toggle("term");
+    let area = rect(1920.0, 0.0, 1280.0, 720.0);
+    assert_eq!(
+        animations(&effects),
+        [AnimationRequest {
+            window: term,
+            from: place_scratchpad(area, 0.0),
+            to: place_scratchpad(area, 1.0),
+        }]
+    );
+}
+
+#[test]
+fn a_pad_whose_output_is_gone_does_not_slide_out() {
+    let mut s = term_pad();
+    s.act(Action::FocusOutput(OutputRef::Next));
+    s.toggle("term");
+    let term = s.map("term");
+    let effects = s.remove_output(output_id(2));
+    assert!(
+        animations(&effects).iter().all(|r| r.window != term),
+        "{effects:?}"
+    );
+}
+
 #[test]
 fn animation_session() {
     let mut s = Scenario::desktop();

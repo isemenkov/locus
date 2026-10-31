@@ -205,3 +205,152 @@ fn check_pads(state: &State, placed: &mut HashSet<locus_core::WindowId>) -> Resu
     }
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used, reason = "tests")]
+
+    use std::num::{NonZeroU32, NonZeroU64};
+
+    use locus_core::{
+        ManualClock, OutputId, OutputName, Point, Rect, Scale, Size, WindowId, WindowProps,
+    };
+    use locus_rules::RuleSet;
+
+    use super::*;
+    use crate::model::Pool;
+    use crate::{Event, WmConfig};
+
+    fn window(n: u64) -> WindowId {
+        WindowId::from_raw(NonZeroU64::new(n).unwrap())
+    }
+
+    /// One output with two tiles on workspace 1 and a dialog of the first.
+    fn desktop() -> State {
+        let clock = ManualClock::new();
+        let mut state = State::new(&WmConfig::default(), RuleSet::compile(vec![]).unwrap());
+        state.handle(
+            Event::OutputAdded {
+                id: OutputId::from_raw(NonZeroU32::MIN),
+                name: OutputName::new("DP-1").unwrap(),
+                area: Rect::new(Point::origin(), Size::new(1000.0, 500.0)),
+                scale: Scale::new(1.0),
+            },
+            &clock,
+        );
+        for (id, props) in [
+            (1, WindowProps::toplevel("a")),
+            (2, WindowProps::toplevel("b")),
+            (3, WindowProps::toplevel("d").with_parent(window(1))),
+        ] {
+            state.handle(
+                Event::WindowMapped {
+                    id: window(id),
+                    props,
+                },
+                &clock,
+            );
+        }
+        check(&state).unwrap();
+        assert_eq!(state.dialogs, [window(3)]);
+        state
+    }
+
+    fn broken(edit: impl FnOnce(&mut State)) -> String {
+        let mut state = desktop();
+        edit(&mut state);
+        check(&state).unwrap_err()
+    }
+
+    fn set_owner(state: &mut State, owner: Owner) {
+        let entry = state.windows.get_mut(&window(3)).unwrap();
+        let Location::Overlay { owner: o, .. } = &mut entry.location else {
+            panic!("not a dialog");
+        };
+        *o = owner;
+    }
+
+    #[test]
+    fn missing_workspaces_are_found() {
+        let err = broken(|s| {
+            s.pools[0].workspaces.pop();
+        });
+        assert!(err.contains("workspaces, config says"), "{err}");
+    }
+
+    #[test]
+    fn a_parked_pool_beside_another_is_found() {
+        let err = broken(|s| {
+            let parked = Pool::new(&s.config, None);
+            s.pools.push(parked);
+        });
+        assert!(err.contains("parked pool"), "{err}");
+    }
+
+    #[test]
+    fn a_tile_whose_entry_points_elsewhere_is_found() {
+        let err = broken(|s| {
+            s.windows.get_mut(&window(1)).unwrap().location = Location::Track {
+                pool: 0,
+                workspace: 1,
+            };
+        });
+        assert!(err.contains("its entry says"), "{err}");
+    }
+
+    #[test]
+    fn columns_without_focus_are_found() {
+        let err = broken(|s| s.pools[0].workspaces[0].focus = None);
+        assert!(err.contains("has columns but no focus"), "{err}");
+    }
+
+    #[test]
+    fn focus_off_the_workspace_is_found() {
+        let err = broken(|s| s.pools[0].workspaces[0].focus = Some(window(99)));
+        assert!(err.contains("which is not on it"), "{err}");
+    }
+
+    #[test]
+    fn a_dialog_of_an_unknown_window_is_found() {
+        let err = broken(|s| set_owner(s, Owner::Window(window(99))));
+        assert!(err.contains("owned by unknown window"), "{err}");
+    }
+
+    #[test]
+    fn a_dialog_of_a_workspace_out_of_range_is_found() {
+        let err = broken(|s| {
+            set_owner(
+                s,
+                Owner::Workspace {
+                    pool: 0,
+                    workspace: 99,
+                },
+            );
+        });
+        assert!(err.contains("out of range"), "{err}");
+        let err = broken(|s| {
+            set_owner(
+                s,
+                Owner::Workspace {
+                    pool: 9,
+                    workspace: 0,
+                },
+            );
+        });
+        assert!(err.contains("out of range"), "{err}");
+    }
+
+    #[test]
+    fn a_dialog_of_a_scratchpad_out_of_range_is_found() {
+        let err = broken(|s| set_owner(s, Owner::Scratchpad(5)));
+        assert!(err.contains("scratchpad 5, out of range"), "{err}");
+    }
+
+    #[test]
+    #[should_panic(expected = "wm invariant violated: pool 0 workspace 0 has columns but no focus")]
+    fn check_invariants_panics_on_a_broken_state() {
+        let mut state = desktop();
+        state.pools[0].workspaces[0].focus = None;
+        state.check_invariants();
+    }
+}
