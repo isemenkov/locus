@@ -111,6 +111,7 @@ struct Bar {
     /// The bar surface and serial of the latest button press.
     press: Option<(usize, u32)>,
     menu: Option<menu::MenuSession>,
+    scripts: Vec<script::Script<Bar>>,
 }
 
 /// Runs the bar until the compositor goes away.
@@ -175,6 +176,7 @@ pub fn run(handoff: BarHandoff) -> Result<(), BarError> {
         keyboard: None,
         press: None,
         menu: None,
+        scripts: Vec::new(),
     };
     bar.start_providers()?;
     bar.connect_ipc();
@@ -228,7 +230,8 @@ impl Bar {
         }
         self.start_stats(&sources)?;
         for spec in sources.scripts.iter().cloned() {
-            script::start(&self.handle, spec, apply_system);
+            let script = script::start(&self.handle, spec, apply_system);
+            self.scripts.push(script);
         }
         if sources.volume || sources.microphone {
             self.start_volume(&sources);

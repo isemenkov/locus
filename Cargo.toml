@@ -3,7 +3,7 @@ resolver = "3"
 members = ["crates/*", "xtask"]
 
 [workspace.package]
-version = "0.5.11"
+version = "0.5.12"
 edition = "2024"
 rust-version = "1.99"
 license = "MIT OR Apache-2.0"
@@ -57,7 +57,7 @@ freedesktop-icons = "0.4.0"
 resvg = { version = "0.49.0", default-features = false }
 xcursor = "0.3.11"
 libdisplay-info = "0.3.0"
-rustix = { version = "1.1.6", default-features = false, features = ["std", "net"] }
+rustix = { version = "1.1.6", default-features = false, features = ["std", "net", "process"] }
 divan = { version = "0.1.21", default-features = false }
 clap = { version = "4.6.7", default-features = false, features = ["derive", "std", "help", "usage", "error-context"] }
 

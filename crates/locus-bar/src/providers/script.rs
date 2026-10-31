@@ -5,13 +5,15 @@
 //! update, exit 0 keeps the last text, any other exit restarts it after a
 //! [`Backoff`] delay. With `interval_ms` it is run on that period from the
 //! bar's start; the last line it printed before exiting is the text, and
-//! a run still going at the next tick skips that tick. Children are killed
-//! and reaped when their runner is dropped; one whose stdout closed but
-//! which does not exit is killed after [`REAP_LIMIT`].
+//! a run still going at the next tick skips that tick. Each run starts in
+//! its own process group; the group is killed and the child reaped when
+//! the [`Script`] guard is dropped, and when a child whose stdout closed
+//! does not exit within [`REAP_LIMIT`].
 
 use std::cell::RefCell;
 use std::io::{self, ErrorKind, Read};
 use std::os::fd::AsFd;
+use std::os::unix::process::CommandExt as _;
 use std::process::{Child, ChildStdout, ExitStatus, Stdio};
 use std::rc::Rc;
 use std::time::{Duration, Instant};
@@ -20,6 +22,7 @@ use calloop::generic::Generic;
 use calloop::timer::{TimeoutAction, Timer};
 use calloop::{Interest, LoopHandle, Mode, PostAction};
 use locus_core::Command;
+use rustix::process::{Pid, Signal, kill_process_group};
 use tracing::{debug, warn};
 
 use super::backoff::Backoff;
@@ -100,7 +103,8 @@ pub enum Output {
 }
 
 impl ScriptRun {
-    /// Starts `command` with stdin closed, stdout piped and stderr shared.
+    /// Starts `command` in a new process group with stdin closed, stdout
+    /// piped and stderr shared.
     ///
     /// # Errors
     ///
@@ -111,10 +115,10 @@ impl ScriptRun {
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
             .stderr(Stdio::inherit())
+            .process_group(0)
             .spawn()?;
         let Some(stdout) = child.stdout.take() else {
-            let _ = child.kill();
-            let _ = child.wait();
+            kill(&mut child);
             return Err(io::Error::other("no stdout pipe"));
         };
         rustix::io::ioctl_fionbio(&stdout, true)?;
@@ -187,10 +191,20 @@ impl ScriptRun {
 
 impl Drop for ScriptRun {
     fn drop(&mut self) {
-        if let Ok(None) = self.child.try_wait() {
-            let _ = self.child.kill();
-            let _ = self.child.wait();
+        kill(&mut self.child);
+    }
+}
+
+/// Kills `child`'s process group and reaps it, if it has not exited.
+///
+/// The group is signalled only while `child` is unreaped: it pins the
+/// group id, which could name another group once it is reaped.
+fn kill(child: &mut Child) {
+    if let Ok(None) = child.try_wait() {
+        if kill_process_group(Pid::from_child(child), Signal::KILL).is_err() {
+            let _ = child.kill();
         }
+        let _ = child.wait();
     }
 }
 
@@ -207,12 +221,30 @@ struct Runner<D: 'static> {
 
 type Shared<D> = Rc<RefCell<Runner<D>>>;
 
-/// Runs `spec` on `handle`'s loop, applying its text with `apply`.
+/// Keeps a started script running; dropping it kills the current run and
+/// makes the script's loop sources remove themselves.
+#[must_use = "the script stops when its guard is dropped"]
+pub struct Script<D: 'static> {
+    runner: Shared<D>,
+}
+
+impl<D: 'static> std::fmt::Debug for Script<D> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let runner = self.runner.borrow();
+        f.debug_struct("Script")
+            .field("program", &runner.spec.command.program())
+            .field("running", &runner.run.is_some())
+            .finish()
+    }
+}
+
+/// Runs `spec` on `handle`'s loop, applying its text with `apply`, until
+/// the returned guard is dropped.
 pub fn start<D: 'static>(
     handle: &LoopHandle<'static, D>,
     spec: ScriptSpec,
     apply: fn(&mut D, SystemUpdate),
-) {
+) -> Script<D> {
     let interval = spec
         .interval_ms
         .map(|ms| Duration::from_millis(u64::from(ms)));
@@ -229,8 +261,11 @@ pub fn start<D: 'static>(
         None => launch(&runner),
         Some(period) => {
             launch(&runner);
-            let ticker = runner.clone();
+            let ticker = Rc::downgrade(&runner);
             let inserted = handle.insert_source(Timer::from_duration(period), move |_, (), _| {
+                let Some(ticker) = ticker.upgrade() else {
+                    return TimeoutAction::Drop;
+                };
                 let busy = ticker.borrow().run.is_some();
                 if busy {
                     let mut r = ticker.borrow_mut();
@@ -250,6 +285,7 @@ pub fn start<D: 'static>(
             }
         }
     }
+    Script { runner }
 }
 
 fn launch<D: 'static>(runner: &Shared<D>) {
@@ -275,10 +311,13 @@ fn launch<D: 'static>(runner: &Shared<D>) {
     r.serial += 1;
     let serial = r.serial;
     r.run = Some(run);
-    let reader = runner.clone();
+    let reader = Rc::downgrade(runner);
     let inserted = r.handle.insert_source(
         Generic::new(fd, Interest::READ, Mode::Level),
         move |_, _, data| {
+            let Some(reader) = reader.upgrade() else {
+                return Ok(PostAction::Remove);
+            };
             let mut r = reader.borrow_mut();
             if r.serial != serial {
                 return Ok(PostAction::Remove);
@@ -318,10 +357,13 @@ fn reap<D: 'static>(runner: &Shared<D>, serial: u64, data: &mut D) {
     if try_finish(runner, serial, data, false) {
         return;
     }
-    let poller = runner.clone();
+    let poller = Rc::downgrade(runner);
     let deadline = Instant::now() + REAP_LIMIT;
     let handle = runner.borrow().handle.clone();
     let inserted = handle.insert_source(Timer::from_duration(REAP_POLL), move |_, (), data| {
+        let Some(poller) = poller.upgrade() else {
+            return TimeoutAction::Drop;
+        };
         let kill = Instant::now() >= deadline;
         if try_finish(&poller, serial, data, kill) {
             TimeoutAction::Drop
@@ -402,10 +444,12 @@ fn restart_later<D: 'static>(runner: &Shared<D>, delay: Duration) {
     } else {
         delay
     };
-    let restarter = runner.clone();
+    let restarter = Rc::downgrade(runner);
     let handle = runner.borrow().handle.clone();
     let inserted = handle.insert_source(Timer::from_duration(delay), move |_, (), _| {
-        launch(&restarter);
+        if let Some(restarter) = restarter.upgrade() {
+            launch(&restarter);
+        }
         TimeoutAction::Drop
     });
     if let Err(err) = inserted {

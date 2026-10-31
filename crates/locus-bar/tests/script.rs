@@ -5,7 +5,7 @@ use std::time::{Duration, Instant};
 use calloop::EventLoop;
 use locus_bar::model::SystemUpdate;
 use locus_bar::providers::backoff::Backoff;
-use locus_bar::providers::script::{LINE_CAP, LineSplitter, start};
+use locus_bar::providers::script::{LINE_CAP, LineSplitter, Script, start};
 use locus_bar::widgets::ScriptSpec;
 use locus_core::Command;
 
@@ -49,16 +49,21 @@ fn sh(script: &str) -> Command {
     Command::new(["sh", "-c", script]).unwrap()
 }
 
-/// Runs a loop with one script until `done` holds for what it applied.
-fn run(
-    spec: ScriptSpec,
-    limit: Duration,
-    mut done: impl FnMut(&[SystemUpdate]) -> bool,
-) -> Vec<SystemUpdate> {
-    let mut event_loop: EventLoop<'static, Vec<SystemUpdate>> = EventLoop::try_new().unwrap();
-    start(&event_loop.handle(), spec, |updates, update| {
+type Updates = Vec<SystemUpdate>;
+
+fn started(spec: ScriptSpec) -> (EventLoop<'static, Updates>, Script<Updates>) {
+    let event_loop: EventLoop<'static, Updates> = EventLoop::try_new().unwrap();
+    let script = start(&event_loop.handle(), spec, |updates, update| {
         updates.push(update);
     });
+    (event_loop, script)
+}
+
+fn dispatch_until(
+    event_loop: &mut EventLoop<'static, Updates>,
+    limit: Duration,
+    mut done: impl FnMut(&[SystemUpdate]) -> bool,
+) -> Updates {
     let mut updates = Vec::new();
     let deadline = Instant::now() + limit;
     while !done(&updates) {
@@ -68,6 +73,12 @@ fn run(
             .unwrap();
     }
     updates
+}
+
+/// Runs a loop with one script until `done` holds for what it applied.
+fn run(spec: ScriptSpec, limit: Duration, done: impl FnMut(&[SystemUpdate]) -> bool) -> Updates {
+    let (mut event_loop, _script) = started(spec);
+    dispatch_until(&mut event_loop, limit, done)
 }
 
 fn text(index: usize, text: &str) -> SystemUpdate {
@@ -140,10 +151,7 @@ fn a_missing_program_does_not_stop_the_loop() {
         command: Command::new(["/nonexistent/locus-script"]).unwrap(),
         interval_ms: Some(50),
     };
-    let mut event_loop: EventLoop<'static, Vec<SystemUpdate>> = EventLoop::try_new().unwrap();
-    start(&event_loop.handle(), spec, |updates, update| {
-        updates.push(update);
-    });
+    let (mut event_loop, _script) = started(spec);
     let mut updates = Vec::new();
     for _ in 0..5 {
         event_loop
@@ -151,4 +159,49 @@ fn a_missing_program_does_not_stop_the_loop() {
             .unwrap();
     }
     assert_eq!(updates, []);
+}
+
+/// No such process, or only its zombie: an orphan's zombie stays when the
+/// container's PID 1 does not reap.
+fn gone(pid: u32) -> bool {
+    std::fs::read_to_string(format!("/proc/{pid}/stat")).map_or(true, |stat| {
+        stat.rsplit_once(')')
+            .is_some_and(|(_, rest)| rest.trim_start().starts_with('Z'))
+    })
+}
+
+/// Starts `script`, which prints a pid; drops its guard while the loop
+/// lives and checks that process ends.
+fn dropping_the_guard_kills(script: &str) {
+    let spec = ScriptSpec {
+        index: 0,
+        command: sh(script),
+        interval_ms: None,
+    };
+    let (mut event_loop, guard) = started(spec);
+    let updates = dispatch_until(&mut event_loop, Duration::from_secs(5), |u| !u.is_empty());
+    let SystemUpdate::Script {
+        text: Some(pid), ..
+    } = &updates[0]
+    else {
+        panic!("no pid: {updates:?}");
+    };
+    let pid: u32 = pid.parse().unwrap();
+    assert!(!gone(pid));
+    drop(guard);
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while !gone(pid) {
+        assert!(Instant::now() < deadline, "{pid} still running");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+}
+
+#[test]
+fn dropping_the_script_kills_its_run() {
+    dropping_the_guard_kills("echo $$; sleep 30");
+}
+
+#[test]
+fn dropping_the_script_kills_the_children_of_its_run() {
+    dropping_the_guard_kills("sleep 30 & echo $!; wait");
 }

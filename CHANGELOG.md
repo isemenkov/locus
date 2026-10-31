@@ -7,6 +7,16 @@ pins one release through its `tag`; `locus-bar` and `locus-wallpaper` must
 come from the same one. Every change has its own version; versions marked
 `(untagged)` have no tag and are reached only through a branch or commit.
 
+## [0.5.12] - 2026-10-31 (untagged)
+
+### Fixed
+
+- `custom_script` processes kept running after the bar exited; they are
+  now killed when it does.
+- Killing a `custom_script` run left the processes it had started
+  running; each run now has its own process group and is killed with
+  it.
+
 ## [0.5.11] - 2026-10-31 (untagged)
 
 ### Added

@@ -64,9 +64,28 @@ fn config() -> Config {
         .build()
 }
 
+/// Waits for the bar to exit after the compositor in `Session` drops,
+/// so no test ends with the bar or its scripts still holding the test's
+/// output.
+struct Bar(Child);
+
+impl Drop for Bar {
+    fn drop(&mut self) {
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while Instant::now() < deadline {
+            if !matches!(self.0.try_wait(), Ok(None)) {
+                return;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
+
 struct Session {
     comp: Compositor,
-    bar: Child,
+    bar: Bar,
     handoff: BarHandoff,
     ipc: std::path::PathBuf,
     _dir: tempfile::TempDir,
@@ -102,7 +121,7 @@ impl Session {
         )
         .unwrap();
         let handoff = BarHandoff::new(&config.validate().unwrap(), locus_ipc::PROTOCOL_VERSION);
-        let bar = spawn_bar(&wayland, &ipc, &handoff);
+        let bar = Bar(spawn_bar(&wayland, &ipc, &handoff));
         Self {
             comp,
             bar,
@@ -155,7 +174,7 @@ impl Session {
     fn wait_for(&mut self, what: &str, mut done: impl FnMut(&mut Self) -> bool) {
         let deadline = Instant::now() + Duration::from_secs(20);
         while !done(self) {
-            if let Ok(Some(status)) = self.bar.try_wait() {
+            if let Ok(Some(status)) = self.bar.0.try_wait() {
                 panic!("locus-bar exited with {status} while waiting for {what}");
             }
             assert!(Instant::now() < deadline, "timed out waiting for {what}");
@@ -494,7 +513,7 @@ fn the_bar_maps_per_output_and_its_clicks_act() {
     drop(comp);
     let deadline = Instant::now() + Duration::from_secs(10);
     let status = loop {
-        if let Some(status) = bar.try_wait().unwrap() {
+        if let Some(status) = bar.0.try_wait().unwrap() {
             break status;
         }
         assert!(

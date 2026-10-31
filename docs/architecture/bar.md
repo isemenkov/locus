@@ -198,12 +198,21 @@ locus-bar/src/
   nodes), shown as the cube root of the loudest channel; commands write
   `Props` keeping the channel balance; daemon gone → hidden, reconnect
   after 1 s doubling to 30 s. Scripts: `std::process::Command` children (stdin
-  null, stderr shared), stdout a calloop source read once per wakeup
+  null, stderr shared), each run in its own process group, stdout a calloop source read once per wakeup
   through a `LineSplitter` (1 KiB lines); continuous scripts show each
   line and restart on failure with `Backoff` (1 s doubling to 30 s, reset
   after 60 s alive), interval scripts show the last line of each run and
   skip ticks while a run is alive; a child whose stdout closed is reaped
-  without blocking (killed after 2 s); children die with their runner.
+  without blocking (killed after 2 s). `script::start` returns a `Script`
+  guard holding the only strong reference to its runner (loop sources
+  hold `Weak` and remove themselves once it is gone); `Bar` keeps the
+  guards, so the scripts die when the bar exits. A kill sends `SIGKILL`
+  to the run's group, so a shell script's own children go too, and only
+  while the child is unreaped, so the group id cannot have been reused;
+  std has no `killpg` and `unsafe_code` is denied, so this uses rustix's
+  `process` feature (`kill_process_group`). A run that exits on its own
+  keeps any background children it left. A bar killed by a signal does
+  not stop its scripts.
   IPC text: the provider asks `bar_texts` after `state` and applies
   `bar_text_changed`; a disconnect clears the texts. Keyboard layout:
   the `state` reply's `keyboard` and each `keyboard_layout_changed` set
