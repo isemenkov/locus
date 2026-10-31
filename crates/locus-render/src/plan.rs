@@ -4,6 +4,7 @@ use std::fmt;
 use std::time::Instant;
 
 use locus_config::{Appearance, Color};
+use locus_core::hash::FastSet;
 use locus_core::{Logical, Rect, WindowId};
 use locus_wm::anim::AnimationSet;
 use locus_wm::layout::border_content;
@@ -123,6 +124,7 @@ pub struct Plan {
 #[derive(Debug, Default)]
 pub struct Planner {
     last: Vec<(WindowId, SceneKind)>,
+    in_scene: FastSet<WindowId>,
 }
 
 struct Drawn {
@@ -151,45 +153,7 @@ impl Planner {
         appearance: &Appearance,
         live: &Live<'_>,
     ) -> Plan {
-        let now = live.now;
-        let mut drawn: Vec<Drawn> = scene
-            .items
-            .iter()
-            .map(|item| {
-                let animation = live
-                    .animations
-                    .get(&item.window)
-                    .filter(|a| a.to() == item.frame);
-                Drawn {
-                    window: item.window,
-                    kind: item.kind,
-                    frame: animation.map_or(item.frame, |a| a.current(now)),
-                    moving: animation.is_some_and(|a| !a.is_finished(now)),
-                }
-            })
-            .collect();
-        for (index, &(window, kind)) in self.last.iter().enumerate() {
-            if scene.item(window).is_some() {
-                continue;
-            }
-            let Some(animation) = live.animations.get(&window) else {
-                continue;
-            };
-            let frame = animation.current(now);
-            if animation.is_finished(now) || !frame.intersects(&scene.area) {
-                continue;
-            }
-            drawn.insert(
-                index.min(drawn.len()),
-                Drawn {
-                    window,
-                    kind,
-                    frame,
-                    moving: true,
-                },
-            );
-        }
-        self.last = drawn.iter().map(|d| (d.window, d.kind)).collect();
+        let drawn = self.drawn(scene, live);
 
         let border = &appearance.border;
         let scrim_at = (appearance.scrim.a > 0)
@@ -249,6 +213,67 @@ impl Planner {
             windows: drawn.iter().map(|d| d.window).collect(),
             animating: drawn.iter().any(|d| d.moving),
         }
+    }
+
+    /// The scene's items at their animated frames, with the windows of the
+    /// last frame that left the scene but still animate on the output kept
+    /// at their old stack positions; remembered for the next frame. The
+    /// last frame is usually the scene in the same order, so a cursor over
+    /// the scene settles most windows; the rest are looked up in a set
+    /// filled only when one of them still animates.
+    fn drawn(&mut self, scene: &Scene, live: &Live<'_>) -> Vec<Drawn> {
+        let now = live.now;
+        let mut drawn: Vec<Drawn> = scene
+            .items
+            .iter()
+            .map(|item| {
+                let animation = live
+                    .animations
+                    .get(&item.window)
+                    .filter(|a| a.to() == item.frame);
+                Drawn {
+                    window: item.window,
+                    kind: item.kind,
+                    frame: animation.map_or(item.frame, |a| a.current(now)),
+                    moving: animation.is_some_and(|a| !a.is_finished(now)),
+                }
+            })
+            .collect();
+        let mut in_order = scene.items.iter().map(|item| item.window).peekable();
+        let mut in_scene_filled = false;
+        for (index, &(window, kind)) in self.last.iter().enumerate() {
+            if in_order.next_if_eq(&window).is_some() {
+                continue;
+            }
+            let Some(animation) = live.animations.get(&window) else {
+                continue;
+            };
+            if animation.is_finished(now) {
+                continue;
+            }
+            if !in_scene_filled {
+                self.in_scene.clear();
+                self.in_scene
+                    .extend(scene.items.iter().map(|item| item.window));
+                in_scene_filled = true;
+            }
+            let frame = animation.current(now);
+            if self.in_scene.contains(&window) || !frame.intersects(&scene.area) {
+                continue;
+            }
+            drawn.insert(
+                index.min(drawn.len()),
+                Drawn {
+                    window,
+                    kind,
+                    frame,
+                    moving: true,
+                },
+            );
+        }
+        self.last.clear();
+        self.last.extend(drawn.iter().map(|d| (d.window, d.kind)));
+        drawn
     }
 }
 

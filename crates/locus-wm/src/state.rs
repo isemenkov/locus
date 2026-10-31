@@ -1,14 +1,15 @@
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 use std::time::Instant;
 
 use locus_anim::AnimationConfig;
+use locus_core::hash::FastMap;
 use locus_core::{Action, Clock, OutputId, OutputInfo, TrackDirection, WindowId, WorkspaceId};
 use locus_layout::Arrangement;
 use locus_rules::RuleSet;
 
 use crate::model::{OutputSlot, Pad, PadState, PendingWindow, Pool, WindowEntry};
-use crate::reconcile::Outbox;
+use crate::reconcile::{Observed, Outbox};
 use crate::{Effect, Event, WmConfig, invariants};
 
 /// The window-management model: one workspace pool per connected output,
@@ -26,7 +27,7 @@ pub struct State {
     pub(crate) pools: Vec<Pool>,
     /// Index of the focused output's pool.
     pub(crate) focused: usize,
-    pub(crate) windows: HashMap<WindowId, WindowEntry>,
+    pub(crate) windows: FastMap<WindowId, WindowEntry>,
     /// Dialogs in map order, oldest first.
     pub(crate) dialogs: Vec<WindowId>,
     /// In configuration order.
@@ -34,6 +35,9 @@ pub struct State {
     pub(crate) urgent: BTreeSet<WindowId>,
     /// Windows that have not drawn yet, disjoint from `windows`.
     pub(crate) pending: BTreeMap<WindowId, PendingWindow>,
+    /// What the last [`State::handle`] left observable. Only `handle`
+    /// changes the state, so it is the next event's `before`.
+    pub(crate) observed: Option<Observed>,
 }
 
 impl State {
@@ -57,11 +61,12 @@ impl State {
             rules: Arc::new(rules),
             pools: vec![Pool::new(config, None)],
             focused: 0,
-            windows: HashMap::new(),
+            windows: FastMap::default(),
             dialogs: Vec::new(),
             pads,
             urgent: BTreeSet::new(),
             pending: BTreeMap::new(),
+            observed: None,
         }
     }
 
@@ -73,7 +78,13 @@ impl State {
     /// In debug builds, if the model breaks one of its invariants; that is a
     /// bug in this crate, never a property of the input.
     pub fn handle(&mut self, event: Event, clock: &dyn Clock) -> Vec<Effect> {
-        let before = self.observe();
+        let before = match self.observed.take() {
+            Some(kept) => {
+                debug_assert!(kept == self.observe(), "kept observation is stale");
+                kept
+            }
+            None => self.observe(),
+        };
         let kind = event.kind();
         let mut outbox = Outbox::default();
         let now = clock.now();
@@ -82,7 +93,8 @@ impl State {
         if self.expire_pending(now) {
             self.predict();
         }
-        let effects = self.diff(&before, outbox);
+        let (effects, after) = self.diff(&before, outbox);
+        self.observed = Some(after);
         #[cfg(debug_assertions)]
         if let Err(violation) = invariants::check(self) {
             panic!("wm invariant violated after {kind}: {violation}");

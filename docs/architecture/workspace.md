@@ -22,7 +22,7 @@ locus/
     locusctl/                 CLI binary over locus-ipc
   config-template/            starter user-config crate (copied to ~/.config/locus); own [workspace],
                               tested by `cargo xtask template` against the checkout
-  xtask/                      dev automation: lint, test, deny, deps (DAG check), snap, template, ci, run-nested, release-check, dist
+  xtask/                      dev automation: lint, test, deny, deps (DAG check), snap, template, ci, run-nested, release-check, dist, bench, profile, mutants
   docs/                       architecture/, plans/, research/, roadmap, process (docs/README.md)
 ```
 
@@ -135,8 +135,7 @@ expect_used = "warn"
   tables only, so backtraces and panics still name files and lines.
   Cargo reads that file from the working directory, so `cargo xtask
   template`, whose copied crate is its own workspace, builds with the
-  same profile. Tests inherit `dev`. The release profile is Cargo's
-  default. To step into a dependency, set
+  same profile. Tests inherit `dev`. To step into a dependency, set
   `[profile.dev.package.<name>] debug = true` locally.
 - Every build, the template check included, shares one target dir:
   `/home/dev/target` in the container (`CARGO_TARGET_DIR`, the `target`
@@ -150,6 +149,29 @@ expect_used = "warn"
   check.
 - `make clean-target` empties the `target` volume and `target/` and
   keeps the registry and git volumes; `make clean` drops those too.
+- The `profiling` profile, also in `.cargo/config.toml`, inherits
+  `release` with `debug = "line-tables-only"` and `strip = "none"`:
+  the release code with file and line in perf stacks. `cargo xtask
+  profile` builds with it ([testing](testing.md#profiling)).
+- Image tools for profiling: `linux-perf` (Debian) and `inferno`
+  (`cargo binstall`, pinned beside the other tools). `rustc-demangle`
+  is xtask's only addition to `[workspace.dependencies]`: perf 6.12
+  in the image cannot demangle Rust's v0 symbols, and no tool in the
+  image can.
+
+## Release builds
+
+- `[profile.release]` in `Cargo.toml` and in `config-template/Cargo.toml`
+  (copy it into an existing config crate by hand): `lto = "thin"`,
+  `codegen-units = 1`. The config crate is its own workspace root, so the
+  workspace's profile does not reach it. `panic = "unwind"` stays (see
+  [compositor](compositor.md)).
+- Measured in change 022 against Cargo's default, cold `make stage`
+  (workspace plus config crate) on the reference machine: 282 s against
+  186 s (1.52×); `wm` `handle` 12 to 24% faster, `Planner::build` 16%,
+  the 20-window frame 6%, binaries 20 to 30% smaller; `resolve` at 1000
+  rules about 0.2 µs slower. Fat LTO was a little faster on frames but
+  took 2.09× the default's build; thin LTO alone gained next to nothing.
 
 ## Dependency check
 

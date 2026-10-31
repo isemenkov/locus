@@ -48,6 +48,11 @@ wayland-protocols-wlr.workspace = true
 wayland-protocols-misc.workspace = true
 tempfile.workspace = true
 proptest.workspace = true
+divan.workspace = true
+
+[[bench]]
+name = "frame"
+harness = false
 
 [lints]
 workspace = true

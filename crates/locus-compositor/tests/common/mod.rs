@@ -575,6 +575,18 @@ impl Client {
         let _ = self.conn.flush();
     }
 
+    /// Reads and handles what already arrived, without waiting.
+    pub(crate) fn pump(&mut self) {
+        if let Some(guard) = self.queue.prepare_read() {
+            match guard.read() {
+                Ok(_) => {}
+                Err(WaylandError::Io(err)) if err.kind() == ErrorKind::WouldBlock => {}
+                Err(err) => panic!("client read: {err}"),
+            }
+        }
+        self.queue.dispatch_pending(&mut self.data).unwrap();
+    }
+
     /// A toplevel set up with `setup` (app id first) that draws its first
     /// buffer at the size of the first configure (100 for a dimension left
     /// to the client): the compositor places it.

@@ -77,7 +77,8 @@ impl RuleSet {
   without either are always evaluated. A window evaluates its app id's
   bucket, the always-evaluated rules and the rules whose title regex the
   set matched, by declaration index, so the result is identical to a full
-  scan. A set over the size limit falls back to evaluating those rules
+  scan. The three lists are each ascending and disjoint and are merged
+  as they are read, without allocating. A set over the size limit falls back to evaluating those rules
   always. Budget: under 5 µs at 1000 rules, half app ids and half title
   regexes (step 16: 0.4 µs).
 - The `regex` crate (linear time, no backtracking) is the only regex

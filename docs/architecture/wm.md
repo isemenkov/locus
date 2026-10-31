@@ -73,6 +73,10 @@ impl State {
   window, keyboard focus, focused workspace, layouts, track snapshots,
   titles, outputs, scratchpad status, each output's `Scene`, the rects of
   each active workspace's tiles) against the one taken before the event.
+  `handle` is the only way to change a `State`, so the view observed at
+  the end of one event is kept as the next one's `before`: one
+  observation per event. Debug builds observe again and assert the kept
+  view is equal.
   Every `Configure`, `SetKeyboardFocus`, `StartAnimation`, `Broadcast` and
   `Redraw` comes from that diff, so no handler can forget one. Effect
   order within one `handle`: `RequestClose`/`Spawn`/`OutputPower`/`Exit`, `Configure`

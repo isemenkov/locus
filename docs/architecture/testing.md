@@ -6,7 +6,7 @@
 | `locus-rules` | unit tests, example verification in `compile` over every rule (default config and the template's), prefilter-vs-full-scan proptest, error snapshots |
 | `locus-anim` | fake `Clock`, retarget-mid-flight cases |
 | `locus-wm` | scenario tests: `Vec<Event>` → snapshot + effects; `tests/replay.rs` replays every `tests/logs/*.jsonl` (invariants after each event, every checkpoint, an `insta` snapshot of the final state and effect counts per kind). The seed logs are recorded by the real recorder through the headless compositor (`locus-compositor/tests/record.rs`, rewritten with `LOCUS_WRITE_LOGS=1`); a bug report's redacted log is added beside them. Unit tests of the format: round trip, version, cut and bad lines, tampered checkpoint, broken rules, redaction |
-| benchmarks | `divan` benches, `cargo xtask bench`, not in `make ci`: `locus-rules` resolve (10/100/1000 rules, app id and title rules), `locus-layout` arrange (Scroll/Stack/Grid at 1–500 windows), `locus-wm` handle over the seed logs with and without recording, `locus-render` `Planner::build` (10/100 windows and a dialog). Budgets in [rules](rules.md), [compositor](compositor.md) and [step 16](../plans/steps/16-hardening.md#budgets) |
+| benchmarks | `divan` benches, `cargo xtask bench`, not in `make ci`: `locus-rules` resolve (10/100/1000 rules, app id and title rules), `locus-layout` arrange (Scroll/Stack/Grid at 1–500 windows), `locus-wm` handle over the seed logs with and without recording, `locus-render` `Planner::build` (10/100 windows and a dialog), `locus-compositor` frame (headless compositor, 5/20/50 grid windows of separate clients each committing a fully damaged buffer, then one loop turn that renders; clients' share included, GL excluded). Flamegraphs of any of them with `cargo xtask profile` ([Profiling](#profiling)). Budgets in [rules](rules.md), [compositor](compositor.md) and [step 16](../plans/steps/16-hardening.md#budgets) |
 | `locus-config` | one test per error code, rendered-errors snapshot, serde round-trip proptest; the template's `config_is_valid` run by `cargo xtask template` (part of `xtask ci`) on a copy whose `locus` git dependency is rewritten to this checkout's path, built into the shared target dir |
 | `locus-ipc` | `insta` wire-line snapshots of every request, message, event, topic and error code (fixture lists built through exhaustive matches); `Envelope<Request>`/`Envelope<Message>` round-trip proptests over generated actions, changes and snapshots; `LineBuffer` split-read and over-cap proptests; request error classification; `windows()` views; `Client` against a scripted `UnixListener` thread |
 | `locusctl` | clap parse table (every `Action` spelled through the CLI, exhaustive), the binary against a fake server thread (output formats, remote error and missing socket exit codes) |
@@ -18,6 +18,40 @@
 The bulk of behaviour lives in the pure crates, so `cargo nextest run` over
 them is the primary feedback loop. It runs without a GPU, a seat, or a
 Wayland session.
+
+## Profiling
+
+`cargo xtask profile <bench> [filter] [--build-only] [-- perf args]`
+(`make profile ARGS="..."` on the host) builds one bench binary with the
+`profiling` profile (release with line tables, not stripped), records
+it with `perf record -F 999 --all-user --call-graph dwarf
+--user-callchains` and divan's `--min-time 1`, and writes
+`profile/<bench>[-<filter>].svg` with `inferno`, keeping `.data` (for
+`perf report`) and the `perf script -F +srcline` output beside it.
+xtask demangles the frames (perf leaves Rust's v0 names mangled) and
+names each one `function @ file.rs:line`; for a caller that is the
+line of the call. `profile/` is git-ignored and swept by hand.
+
+- User space only: with the usual `kernel.perf_event_paranoid` of 2
+  an unprivileged process may sample its own user space and nothing
+  else, kernel call chains included.
+- In the container: the `profile` compose service adds `CAP_PERFMON`,
+  which Docker's seccomp profile needs to allow `perf_event_open`;
+  `dev` has no extra capability.
+- On the host: when perf cannot open events in the container (xtask
+  exits 3) or `PROFILE_HOST=1` is set, `make profile` builds with the
+  checkout mounted at its host path (so the bench finds its sources),
+  copies the binary to `profile/bin/`, records and runs `perf script`
+  with the host's `perf`, and renders in the container.
+- Bench and staged binaries for perf link with `-z separate-code`:
+  rust-lld otherwise packs the read-only and code segments into shared
+  file pages, and the host's perf 7.3 (libdw unwinder) records no
+  stacks for them ("address range overlaps an existing module").
+- A real session: `make stage PROFILING=1` (line tables, symbols,
+  `-z separate-code` for both builds), install, start it from a TTY
+  and `perf record -F 999 --all-user --call-graph dwarf
+  --user-callchains -p <pid>` with the host's `perf`;
+  `locusctl debug frames` for frame times.
 
 ## Mutation testing
 

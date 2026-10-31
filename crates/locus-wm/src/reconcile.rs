@@ -1,5 +1,6 @@
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet};
 
+use locus_core::hash::FastMap;
 use locus_core::{
     LayoutKind, Logical, OutputId, OutputInfo, Rect, ScratchpadStatus, Size, StateChange,
     TrackSnapshot, WindowId, WorkspaceId,
@@ -20,9 +21,9 @@ pub(crate) struct Outbox {
 
 /// Everything the compositor or an IPC subscriber can see, read from
 /// settled state.
-#[derive(Debug)]
+#[derive(Debug, PartialEq)]
 pub(crate) struct Observed {
-    configured: HashMap<WindowId, (Size<Logical>, bool)>,
+    configured: FastMap<WindowId, (Size<Logical>, bool)>,
     keyboard_focus: Option<WindowId>,
     focused_workspace: Option<WorkspaceId>,
     layouts: BTreeMap<WorkspaceId, LayoutKind>,
@@ -32,7 +33,7 @@ pub(crate) struct Observed {
     scenes: BTreeMap<OutputId, Scene>,
     /// Every tile of each output's active workspace, drawn or not, with
     /// that output and workspace index: what a track pan slides.
-    tiles: HashMap<WindowId, (OutputId, usize, Rect<Logical>)>,
+    tiles: FastMap<WindowId, (OutputId, usize, Rect<Logical>)>,
     pads: Vec<PadView>,
 }
 
@@ -126,7 +127,7 @@ impl State {
         let mut layouts = BTreeMap::new();
         let mut tracks = BTreeMap::new();
         let mut scenes = BTreeMap::new();
-        let mut tiles = HashMap::new();
+        let mut tiles = FastMap::default();
         for (p, pool) in self.pools.iter().enumerate() {
             let Some(output) = &pool.output else {
                 continue;
@@ -193,8 +194,9 @@ impl State {
     /// The effects that take the compositor and subscribers from `before`
     /// to the current settled state. Workspaces and windows that appear or
     /// disappear are announced by `OutputsChanged`, configures and focus,
-    /// not by layout, track or title broadcasts.
-    pub(crate) fn diff(&self, before: &Observed, outbox: Outbox) -> Vec<Effect> {
+    /// not by layout, track or title broadcasts. Also returns the current
+    /// observation, the next event's `before`.
+    pub(crate) fn diff(&self, before: &Observed, outbox: Outbox) -> (Vec<Effect>, Observed) {
         let after = self.observe();
         let mut effects = outbox.commands;
 
@@ -279,7 +281,7 @@ impl State {
                 effects.push(Effect::Redraw(slot.id));
             }
         }
-        effects
+        (effects, after)
     }
 
     /// Tiles of active workspaces that stay on the same output and

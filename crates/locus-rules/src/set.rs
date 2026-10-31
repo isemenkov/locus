@@ -1,6 +1,8 @@
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
+use std::iter::Peekable;
 
 use locus_core::WindowProps;
+use locus_core::hash::FastMap;
 use serde::{Deserialize, Serialize};
 
 use regex::RegexSet;
@@ -17,7 +19,7 @@ use crate::{Rule, RuleEffects, RuleError, RuleErrors, RuleName};
 pub struct RuleSet {
     rules: Vec<Rule>,
     compiled: Vec<CompiledMatcher>,
-    index: HashMap<Box<str>, Vec<u32>>,
+    index: FastMap<Box<str>, Vec<u32>>,
     /// Rules without a required app id or title: evaluated for every
     /// window.
     unindexed: Vec<u32>,
@@ -70,7 +72,7 @@ impl RuleSet {
             return Err(RuleErrors(errors));
         }
 
-        let mut index: HashMap<Box<str>, Vec<u32>> = HashMap::new();
+        let mut index: FastMap<Box<str>, Vec<u32>> = FastMap::default();
         let mut unindexed = Vec::new();
         let mut title_rules = Vec::new();
         let mut patterns = Vec::new();
@@ -109,7 +111,7 @@ impl RuleSet {
         Self {
             rules: Vec::new(),
             compiled: Vec::new(),
-            index: HashMap::new(),
+            index: FastMap::default(),
             unindexed: Vec::new(),
             title_rules: Vec::new(),
             title_set: RegexSet::empty(),
@@ -128,18 +130,18 @@ impl RuleSet {
             .as_deref()
             .and_then(|id| self.index.get(id))
             .map_or(&[][..], Vec::as_slice);
-        let mut candidates: Vec<u32> = bucket.iter().chain(&self.unindexed).copied().collect();
-        if let Some(title) = props.title.as_deref()
-            && !self.title_rules.is_empty()
-        {
-            candidates.extend(
-                self.title_set
-                    .matches(title)
-                    .iter()
-                    .map(|k| self.title_rules[k]),
-            );
-        }
-        candidates.sort_unstable();
+        let title_matches = props
+            .title
+            .as_deref()
+            .filter(|_| !self.title_rules.is_empty())
+            .map(|title| self.title_set.matches(title));
+        let titled = title_matches
+            .iter()
+            .flat_map(|matches| matches.iter().map(|k| self.title_rules[k]));
+        let candidates = Ascending::new(
+            Ascending::new(bucket.iter().copied(), self.unindexed.iter().copied()),
+            titled,
+        );
         let mut placement = ResolvedPlacement::default();
         for i in candidates {
             let i = i as usize;
@@ -174,6 +176,35 @@ impl Default for RuleSet {
     }
 }
 
+/// Merges two ascending streams of rule indices into one ascending
+/// stream. The index buckets, unindexed rules and title rules are each
+/// ascending and disjoint, so their merge is declaration order.
+struct Ascending<A: Iterator<Item = u32>, B: Iterator<Item = u32>> {
+    a: Peekable<A>,
+    b: Peekable<B>,
+}
+
+impl<A: Iterator<Item = u32>, B: Iterator<Item = u32>> Ascending<A, B> {
+    fn new(a: A, b: B) -> Self {
+        Self {
+            a: a.peekable(),
+            b: b.peekable(),
+        }
+    }
+}
+
+impl<A: Iterator<Item = u32>, B: Iterator<Item = u32>> Iterator for Ascending<A, B> {
+    type Item = u32;
+
+    fn next(&mut self) -> Option<u32> {
+        match (self.a.peek(), self.b.peek()) {
+            (Some(a), Some(b)) if b < a => self.b.next(),
+            (Some(_), _) => self.a.next(),
+            (None, _) => self.b.next(),
+        }
+    }
+}
+
 fn check_effects(rule: &Rule, errors: &mut Vec<RuleError>) {
     let then = &rule.then;
     if then.is_empty() {
@@ -202,5 +233,23 @@ fn check_examples(rule: &Rule, matcher: Option<&CompiledMatcher>, errors: &mut V
                 expected: example.should_match,
             });
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Ascending;
+
+    fn merged(a: &[u32], b: &[u32]) -> Vec<u32> {
+        Ascending::new(a.iter().copied(), b.iter().copied()).collect()
+    }
+
+    #[test]
+    fn ascending_interleaves_both_streams() {
+        assert_eq!(merged(&[1, 4, 5], &[2, 3, 6]), [1, 2, 3, 4, 5, 6]);
+        assert_eq!(merged(&[2, 3], &[1]), [1, 2, 3]);
+        assert_eq!(merged(&[], &[7, 8]), [7, 8]);
+        assert_eq!(merged(&[7, 8], &[]), [7, 8]);
+        assert_eq!(merged(&[], &[]), [0u32; 0]);
     }
 }

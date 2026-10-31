@@ -7,5 +7,9 @@ publish = false
 [dependencies]
 locus = { git = "https://github.com/isemenkov/locus", tag = "v0.5.1" }
 
+[profile.release]
+lto = "thin"
+codegen-units = 1
+
 # Keeps this crate out of any workspace it is copied into.
 [workspace]

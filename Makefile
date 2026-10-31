@@ -5,11 +5,20 @@ PREFIX ?= /usr/local
 CONFIG ?= $(or $(XDG_CONFIG_HOME),$(HOME)/.config)/locus
 
 DEV := docker compose run --rm dev
+# The checkout at its host path, so a binary built here finds its sources
+# (env!("CARGO_MANIFEST_DIR")) when it runs on the host.
+HOST_PATH_DEV := docker compose run --rm -T -v $(CURDIR):$(CURDIR) -w $(CURDIR) \
+	-e CARGO_TARGET_DIR=/home/dev/target/host-path dev
+
+ifdef PROFILING
+STAGE_ENV := -e CARGO_PROFILE_RELEASE_DEBUG=line-tables-only -e CARGO_PROFILE_RELEASE_STRIP=none \
+	-e RUSTFLAGS=-Clink-arg=-Wl,-z,separate-code
+endif
 GUI := docker compose run --rm gui
 MUTANTS_MEM_PERCENT ?= 80
 
 .DEFAULT_GOAL := help
-.PHONY: help build test lint fmt ci release deps-check mutants shell gui-shell nested stage install docker-build clean-target clean
+.PHONY: help build test lint fmt ci release deps-check profile mutants shell gui-shell nested stage install docker-build clean-target clean
 
 help: ## List targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-12s %s\n", $$1, $$2}'
@@ -54,6 +63,23 @@ release: ## Check, tag, push and draft the GitHub release of a tagged version
 deps-check: ## Report newer dependencies, tools and advisories
 	$(DEV) cargo xtask deps-check
 
+# Records in the profile service; when perf cannot open perf events there
+# (exit 3) or PROFILE_HOST is set, records with the host's perf instead.
+profile: ## Flamegraph of a bench: ARGS="<bench> [filter] [-- perf args]"
+	@if [ -z "$(PROFILE_HOST)" ]; then \
+		docker compose run --rm profile cargo xtask profile $(ARGS); status=$$?; \
+		[ $$status -eq 3 ] || exit $$status; \
+		echo "perf cannot record in the container; recording on the host"; \
+	else \
+		echo "PROFILE_HOST is set; recording on the host"; \
+	fi; \
+	command -v perf >/dev/null || { echo "recording on the host needs perf (Arch: pacman -S perf)" >&2; exit 1; }; \
+	out=$$($(HOST_PATH_DEV) cargo xtask profile --build-only $(ARGS)) || exit 1; \
+	set -- $$(printf '%s\n' "$$out" | tail -n 1); name=$$1; shift; \
+	echo "$$ perf $$*"; \
+	perf "$$@" && perf script -F +srcline -i profile/$$name.data > profile/$$name.perf && \
+	$(DEV) cargo xtask profile --flamegraph profile/$$name.perf
+
 mutants: ## Mutation run, memory capped at MUTANTS_MEM_PERCENT (80)% of the host's: ARGS="..."
 	@kib=$$(awk -v p=$(MUTANTS_MEM_PERCENT) '/^MemTotal:/ { printf "%d", $$2 * p / 100 }' /proc/meminfo); \
 	echo "memory limit $$(awk -v k=$$kib 'BEGIN { printf "%.1f", k / 1048576 }') GiB ($(MUTANTS_MEM_PERCENT)% of the host's), no swap"; \
@@ -70,11 +96,13 @@ nested: ## Run Locus nested in the current session
 
 # The checkout is also mounted at its host path so a config crate that
 # depends on it by absolute path resolves inside the container.
+# PROFILING=1 keeps line tables and symbols in both builds and page-aligns
+# their segments (see SEPARATE_CODE in xtask/src/profile.rs), for perf.
 stage: ## Release build into stage/; bin/locus is your config when CONFIG has one
 	rm -rf stage
-	$(DEV) cargo xtask install --prefix $(PREFIX) --destdir stage
+	docker compose run --rm $(STAGE_ENV) dev cargo xtask install --prefix $(PREFIX) --destdir stage
 	if [ -f $(CONFIG)/Cargo.toml ]; then \
-		docker compose run --rm -v $(CURDIR):$(CURDIR) -v $(CONFIG):/config -w /config \
+		docker compose run --rm $(STAGE_ENV) -v $(CURDIR):$(CURDIR) -v $(CONFIG):/config -w /config \
 			-e CARGO_TARGET_DIR=/config/target dev \
 			sh -c 'cargo test --release && cargo build --release' && \
 		cp $(CONFIG)/target/release/my-locus stage$(PREFIX)/bin/locus; \

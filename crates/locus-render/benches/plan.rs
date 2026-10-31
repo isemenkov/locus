@@ -1,14 +1,14 @@
 #![allow(clippy::unwrap_used, missing_docs, reason = "benchmark fixtures")]
 
 use std::num::{NonZeroU32, NonZeroU64};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use locus_config::Appearance;
 use locus_core::{
     Logical, ManualClock, OutputId, OutputName, Point, Rect, Scale, Size, WindowId, WindowProps,
 };
 use locus_render::{Live, Planner};
-use locus_wm::anim::AnimationSet;
+use locus_wm::anim::{AnimationConfig, AnimationSet};
 use locus_wm::rules::RuleSet;
 use locus_wm::{Event, State, WmConfig};
 
@@ -71,6 +71,37 @@ fn build(bencher: divan::Bencher, n: u64) {
     let scene = state.scene(OUTPUT).unwrap();
     let appearance = Appearance::default();
     let animations = AnimationSet::new();
+    let buffered = |_| true;
+    let mut planner = Planner::new();
+    bencher.bench_local(|| {
+        let live = Live {
+            now: Instant::now(),
+            animations: &animations,
+            buffered: &buffered,
+        };
+        planner.build(divan::black_box(&scene), &[], &appearance, &live)
+    });
+}
+
+/// Every window mid-animation towards its scene frame, as while a layout
+/// change settles: each window of the last frame is checked against the
+/// scene.
+#[divan::bench(args = [10, 100])]
+fn build_animating(bencher: divan::Bencher, n: u64) {
+    let state = state(n);
+    let scene = state.scene(OUTPUT).unwrap();
+    let appearance = Appearance::default();
+    let config = AnimationConfig {
+        enabled: true,
+        duration: Duration::from_secs(3600),
+        ..AnimationConfig::default()
+    };
+    let start = Instant::now();
+    let mut animations = AnimationSet::new();
+    for item in &scene.items {
+        let from = item.frame.translate(locus_core::Vector::new(-40.0, 0.0));
+        animations.animate(item.window, from, item.frame, start, &config);
+    }
     let buffered = |_| true;
     let mut planner = Planner::new();
     bencher.bench_local(|| {

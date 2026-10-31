@@ -5,6 +5,7 @@ mod change;
 mod clock;
 mod error;
 mod geometry;
+pub mod hash;
 mod id;
 mod layout;
 mod names;

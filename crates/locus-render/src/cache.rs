@@ -1,6 +1,7 @@
-use std::collections::HashMap;
 use std::collections::hash_map::Entry;
 use std::hash::Hash;
+
+use locus_core::hash::FastMap;
 
 /// Values kept across frames by key, rebuilt only when their parameters
 /// change, so render elements keep their ids and commit counters while
@@ -11,7 +12,7 @@ use std::hash::Hash;
 /// dropped.
 #[derive(Debug)]
 pub struct Cache<K, P, V> {
-    entries: HashMap<K, Slot<P, V>>,
+    entries: FastMap<K, Slot<P, V>>,
 }
 
 #[derive(Debug)]
@@ -33,7 +34,7 @@ impl<K: Eq + Hash, P: PartialEq, V> Cache<K, P, V> {
     #[must_use]
     pub fn new() -> Self {
         Self {
-            entries: HashMap::new(),
+            entries: FastMap::default(),
         }
     }
 

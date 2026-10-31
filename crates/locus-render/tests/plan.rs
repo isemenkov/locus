@@ -647,6 +647,52 @@ fn overlapping_ghosts_keep_their_order() {
     }
 }
 
+#[test]
+fn a_reordered_scene_draws_each_window_once_and_keeps_ghosts_in_place() {
+    let desk = Desk::new(&WmConfig::default(), RuleSet::empty());
+    let [a, b, c] = [1, 2, 3].map(|n| WindowId::from_raw(NonZeroU64::new(n).unwrap()));
+    let full = rect(0.0, 0.0, 1600.0, 1000.0);
+    let item = |window| locus_wm::SceneItem {
+        window,
+        kind: SceneKind::Scratchpad,
+        frame: full,
+        content: full,
+    };
+    let scene = Scene {
+        items: vec![item(a), item(b), item(c)],
+        ..desk.scene()
+    };
+    let now = desk.clock;
+    let mut animations = AnimationSet::new();
+    let mut planner = Planner::new();
+    planner_build(&mut planner, &scene, &animations, now);
+    for window in [a, c] {
+        animations.animate(
+            window,
+            rect(40.0, 0.0, 1600.0, 1000.0),
+            full,
+            now,
+            &AnimationConfig::default(),
+        );
+    }
+    animations.animate(
+        b,
+        full,
+        rect(0.0, -500.0, 1600.0, 1000.0),
+        now,
+        &AnimationConfig::default(),
+    );
+    let reordered = Scene {
+        items: vec![item(c), item(a)],
+        ..scene.clone()
+    };
+    let later = now + Duration::from_millis(10);
+    let plan = planner_build(&mut planner, &reordered, &animations, later);
+    assert_eq!(plan.windows, [c, b, a]);
+    let plan = planner_build(&mut planner, &scene, &animations, later);
+    assert_eq!(plan.windows, [a, b, c]);
+}
+
 fn scene_without(scene: &Scene, gone: &[WindowId]) -> Scene {
     Scene {
         items: scene

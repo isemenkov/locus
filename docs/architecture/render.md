@@ -19,7 +19,10 @@ replaces one module.
   alpha `0` disables it). Windows sit at their animated frame when their
   animation heads for the scene's frame; a window that left the scene
   with a live animation is drawn at the stack position of the previous
-  frame until it ends or leaves the output. Border colour: `urgent`,
+  frame until it ends or leaves the output. The planner walks the last
+  frame against the scene in order and looks only out-of-order windows
+  that still animate up in a set of the scene's ids, filled at most once
+  per frame and reused across frames. Border colour: `urgent`,
   else `active` for the focus, else `inactive`. Radii are clamped to half
   the smaller side; the content clip radius is `corner_radius`, the
   border's outer radius `corner_radius + width`. `Plan::animating` tells

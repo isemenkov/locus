@@ -2,6 +2,7 @@ mod deps;
 mod deps_check;
 mod install;
 mod mutants;
+mod profile;
 mod release;
 mod replay;
 mod sweep;
@@ -43,8 +44,15 @@ commands:
   dist    for a tagged version: release-check --tag v{version}, then into
           dist-bin/ the install tree, its .tar.gz and .sha256, notes.md (the
           version's CHANGELOG.md section) and tag; refuses an (untagged) one
-  bench   divan benchmarks of the pure hot paths (rules, layout, wm, render)
+  bench   divan benchmarks of the hot paths (rules, layout, wm, render and
+          a headless frame)
           [args...] go to every bench binary; not part of ci
+  profile <bench> [filter] [--build-only] [-- perf args]
+          build the bench with the profiling profile, record it with
+          perf and write profile/<bench>[-<filter>].svg beside its
+          perf.data; --build-only copies the binary to profile/bin/ and
+          prints the output name and perf record arguments;
+          --flamegraph <file.perf> renders perf script output only
   mutants [args...]
           cargo mutants over the pure crates (core, layout, rules, anim,
           wm, ipc, config), each mutant tested by its own crate's tests;
@@ -85,6 +93,7 @@ fn main() -> Result<()> {
         "run-nested" => run_nested(),
         "replay" => replay::run(&rest),
         "bench" => bench(&rest),
+        "profile" => profile::run(&rest),
         "mutants" => mutants::run(&rest),
         "install" => install::run(&rest),
         "release-check" => release::run(&rest),
@@ -220,6 +229,8 @@ fn bench(extra: &[String]) -> Result<()> {
         "locus-wm",
         "-p",
         "locus-render",
+        "-p",
+        "locus-compositor",
         "--benches",
     ];
     if !extra.is_empty() {

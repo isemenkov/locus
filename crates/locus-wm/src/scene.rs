@@ -1,5 +1,4 @@
-use std::collections::HashMap;
-
+use locus_core::hash::FastMap;
 use locus_core::{Logical, OutputId, Rect, Scale, Size, WindowId};
 use locus_layout::{Tile, border_content, border_frame, place_overlay};
 
@@ -53,7 +52,7 @@ impl Scene {
 #[derive(Debug, Default)]
 pub(crate) struct Frame {
     /// Every drawn window: its pool and frame.
-    pub(crate) drawn: HashMap<WindowId, (usize, Rect<Logical>)>,
+    pub(crate) drawn: FastMap<WindowId, (usize, Rect<Logical>)>,
     /// Per pool, every tile of its active workspace, drawn or not; empty
     /// for a parked pool.
     pub(crate) tiles: Vec<Vec<Tile>>,

@@ -90,3 +90,10 @@ Invariants, stated once:
   to its last `TrackChanged`; absent in older input.
 - Logical coordinates go up to `Rect<Logical>` inside the pure crates;
   `Physical` appears only in `locus-render` and `locus-compositor`.
+- `hash::FastMap` and `FastSet`: `HashMap`/`HashSet` with a fast,
+  deterministic hasher (rustc-hash 2's mixing step, no dependency) for
+  maps keyed by compositor-assigned ids or config strings: the wm's
+  window maps, `AnimationSet`, the render caches, the rule index. They
+  do not resist hash flooding; client input such as an app id is only
+  looked up in them, never inserted. SipHash cost about 14% of `handle`
+  and of `resolve` (change 022).

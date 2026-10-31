@@ -31,6 +31,14 @@ services:
     devices:
       - /dev/dri:/dev/dri
 
+  # make profile: perf_event_open needs CAP_PERFMON past Docker's seccomp
+  # profile; the dev user then records as the host's
+  # kernel.perf_event_paranoid allows.
+  profile:
+    extends: dev
+    profiles: [profile]
+    cap_add: [PERFMON]
+
   # make mutants sets MUTANTS_MEM; memswap_limit equal to mem_limit means
   # no swap, so a mutant at the limit is killed instead of swapping.
   mutants:

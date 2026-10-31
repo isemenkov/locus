@@ -1,8 +1,8 @@
-use std::collections::HashMap;
 use std::collections::hash_map::Entry;
 use std::hash::Hash;
 use std::time::Instant;
 
+use locus_core::hash::FastMap;
 use locus_core::{Logical, Rect};
 
 use crate::{Animation, AnimationConfig};
@@ -12,14 +12,14 @@ use crate::{Animation, AnimationConfig};
 /// Iteration order is unspecified; draw order comes from the arrangement.
 #[derive(Debug)]
 pub struct AnimationSet<K> {
-    entries: HashMap<K, Animation>,
+    entries: FastMap<K, Animation>,
 }
 
 impl<K: Eq + Hash + Clone> AnimationSet<K> {
     #[must_use]
     pub fn new() -> Self {
         Self {
-            entries: HashMap::new(),
+            entries: FastMap::default(),
         }
     }
 

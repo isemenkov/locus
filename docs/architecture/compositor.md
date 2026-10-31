@@ -421,7 +421,9 @@ locus-compositor/src/
   from its layer diff, winit from the damage tracker; udev does not
   report it) and layer count into its output's ring (600, allocated
   once). `frame_stats` answers with p50/p95/p99/max per output. Budget:
-  CPU under 1 ms p99 at 20 windows.
+  CPU under 1 ms p99 at 20 windows. Measured headless by the frame bench
+  (reference machine, release profile, median): 0.29 ms at 20 windows,
+  0.08 ms at 5; GL time is not part of it.
 - **Hit-testing where things are drawn.** A window mid-animation is hit at
   its animated rect, as the planner draws it, and an ending animation
   refreshes the pointer focus.

@@ -7,6 +7,31 @@ pins one release through its `tag`; `locus-bar` and `locus-wallpaper` must
 come from the same one. Every change has its own version; versions marked
 `(untagged)` have no tag and are reached only through a branch or commit.
 
+## [0.5.11] - 2026-10-31 (untagged)
+
+### Added
+
+- `cargo xtask profile` and `make profile`: a perf flamegraph of any
+  bench, recorded in the container or, when perf events are blocked
+  there, on the host.
+- `make stage PROFILING=1` keeps line tables and symbols in the staged
+  binaries for recording a real session with `perf`.
+- Frame bench: the headless compositor with 5, 20 and 50 clients
+  committing every frame.
+
+### Changed
+
+- Release builds use thin LTO with one codegen unit: window manager
+  event handling is 12 to 24% faster and binaries 20 to 30% smaller.
+  Config crates made from the template build with the same profile.
+- Window management handles events 25 to 49% faster: each event
+  observes the model once instead of twice, and maps keyed by window
+  ids or config strings use a fast deterministic hasher instead of
+  SipHash.
+- Frame planning no longer compares every window of the last frame
+  with every window of the scene: twice as fast at 100 windows.
+- Window rules resolve without allocating and with the faster hasher.
+
 ## [0.5.10] - 2026-10-31 (untagged)
 
 ### Changed

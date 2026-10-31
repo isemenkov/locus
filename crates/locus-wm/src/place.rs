@@ -49,6 +49,7 @@ impl State {
             pads: self.pads.clone(),
             urgent: self.urgent.clone(),
             pending: BTreeMap::new(),
+            observed: None,
         };
         model.map_window(id, props);
         model.settle();
