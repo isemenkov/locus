@@ -217,5 +217,18 @@ mod tests {
     fn display_is_bare_number() {
         let id = WindowId::from_raw(NonZeroU64::new(42).unwrap());
         assert_eq!(id.to_string(), "42");
+        let output = OutputId::from_raw(NonZeroU32::new(7).unwrap());
+        assert_eq!(output.to_string(), "7");
+        assert_eq!(WorkspaceNumber::new(3).unwrap().to_string(), "3");
+    }
+
+    #[test]
+    fn cloned_sequence_continues_numbering() {
+        let mut seq = IdSequence::<WindowId>::new();
+        seq.next().unwrap();
+        seq.next().unwrap();
+        let mut copy = seq.clone();
+        assert_eq!(copy.next().unwrap().get().get(), 3);
+        assert_eq!(seq.next().unwrap().get().get(), 3);
     }
 }

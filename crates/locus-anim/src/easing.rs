@@ -124,21 +124,33 @@ impl CubicBezier {
     /// then bisection when the slope is too flat to converge (`WebKit`'s
     /// `UnitBezier`).
     fn solve_t(self, u: f64) -> f64 {
+        self.newton(u).unwrap_or_else(|| self.bisect(u))
+    }
+
+    fn newton(self, u: f64) -> Option<f64> {
         let mut t = u;
         for _ in 0..NEWTON_ITERATIONS {
             let err = self.sample_x(t) - u;
             if err.abs() < SOLVE_EPSILON && (0.0..=1.0).contains(&t) {
-                return t;
+                return Some(t);
             }
-            let slope = self.sample_dx(t);
-            if slope.abs() < MIN_SLOPE {
-                break;
-            }
-            t -= err / slope;
+            t -= err / self.steep_slope(t)?;
         }
+        None
+    }
 
+    fn steep_slope(self, t: f64) -> Option<f64> {
+        let slope = self.sample_dx(t);
+        if slope.abs() < MIN_SLOPE {
+            None
+        } else {
+            Some(slope)
+        }
+    }
+
+    fn bisect(self, u: f64) -> f64 {
         let (mut lo, mut hi) = (0.0, 1.0);
-        t = u;
+        let mut t = u;
         for _ in 0..BISECTION_STEPS {
             let x = self.sample_x(t);
             if (x - u).abs() < SOLVE_EPSILON {
@@ -296,6 +308,85 @@ mod tests {
                 assert!(!Easing::CubicBezier(curve).apply(u).is_nan());
             }
         }
+    }
+
+    fn css_curves() -> [CubicBezier; 4] {
+        [
+            CubicBezier::EASE,
+            bezier(0.42, 0.0, 1.0, 1.0),
+            bezier(0.0, 0.0, 0.58, 1.0),
+            bezier(0.42, 0.0, 0.58, 1.0),
+        ]
+    }
+
+    #[test]
+    fn slope_matches_finite_difference() {
+        let h = 1e-6;
+        for curve in [
+            CubicBezier::EASE,
+            bezier(0.3, -0.5, 0.7, 1.5),
+            bezier(0.9, 0.1, 0.1, 0.9),
+        ] {
+            for i in 1..10 {
+                let t = f64::from(i) / 10.0;
+                let numeric = (curve.sample_x(t + h) - curve.sample_x(t - h)) / (2.0 * h);
+                assert!(
+                    (curve.sample_dx(t) - numeric).abs() < 1e-6,
+                    "{curve:?} t = {t}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn newton_converges_for_css_curves() {
+        for curve in css_curves() {
+            for i in 1..1000 {
+                let u = f64::from(i) / 1000.0;
+                let t = curve
+                    .newton(u)
+                    .unwrap_or_else(|| panic!("{curve:?} u = {u}"));
+                assert!((0.0..=1.0).contains(&t), "{curve:?} u = {u}");
+                assert!(
+                    (curve.sample_x(t) - u).abs() < SOLVE_EPSILON,
+                    "{curve:?} u = {u}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn newton_gives_up_on_a_flat_slope() {
+        let curve = bezier(0.0, 0.0, 0.0, 1.0);
+        assert_eq!(curve.steep_slope(0.0), None);
+        assert_eq!(curve.newton(1e-4), None);
+    }
+
+    #[test]
+    fn bisect_inverts_x_alone() {
+        let curves = css_curves().into_iter().chain([
+            bezier(0.0, 0.0, 0.0, 1.0),
+            bezier(1.0, 0.0, 1.0, 1.0),
+            bezier(1.0, 0.0, 0.0, 1.0),
+        ]);
+        for curve in curves {
+            for i in 0..=1000 {
+                let u = f64::from(i) / 1000.0;
+                let t = curve.bisect(u);
+                assert!((0.0..=1.0).contains(&t), "{curve:?} u = {u}");
+                assert!(
+                    (curve.sample_x(t) - u).abs() < SOLVE_EPSILON,
+                    "{curve:?} u = {u}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn bisect_keeps_a_start_that_already_solves_x() {
+        let curve = bezier(0.42, 0.0, 0.58, 1.0);
+        assert!((curve.sample_x(0.5) - 0.5).abs() < SOLVE_EPSILON);
+        assert_eq!(curve.bisect(0.5), 0.5);
     }
 
     proptest! {

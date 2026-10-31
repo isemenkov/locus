@@ -5,11 +5,12 @@ use std::time::Duration;
 
 use locus_config::rules::{Matcher, Rule, RuleEffects, RuleExample, RuleName};
 use locus_config::{
-    BatteryOptions, Binding, BluetoothOptions, ClickCommands, ClockOptions, Config, ConfigErrors,
-    CpuOptions, Decoration, Key, KeyboardLayoutOptions, LayoutOptions, MemoryOptions, ModeConfig,
-    Modifiers, MprisOptions, NetSpeedOptions, NetworkOptions, Output, RuleBuilder, Scratchpad,
-    ScratchpadDef, TemperatureOptions, TitleOptions, TrayOptions, VolumeOptions, Wallpaper,
-    WallpaperImage, WidgetConfig, WidgetStyle, WorkspaceDef, cmd,
+    BarConfig, BatteryOptions, Binding, BluetoothOptions, ClickCommands, ClockOptions, Config,
+    ConfigErrors, CpuOptions, Decoration, InputConfig, Key, KeyboardConfig, KeyboardLayoutOptions,
+    LayoutOptions, MemoryOptions, ModeConfig, Modifiers, MprisOptions, NetSpeedOptions,
+    NetworkOptions, Output, RuleBuilder, Scratchpad, ScratchpadDef, TemperatureOptions,
+    TitleOptions, TrayOptions, VolumeOptions, Wallpaper, WallpaperImage, WidgetConfig, WidgetStyle,
+    WorkspaceDef, cmd,
 };
 use locus_core::{Action, ScratchpadName, WindowProps, WorkspaceNumber, WorkspaceRef};
 
@@ -61,6 +62,59 @@ fn pad_def(name: &str) -> ScratchpadDef {
 fn defaults_are_valid() {
     Config::default().validate().unwrap();
     Config::builder().build().validate().unwrap();
+}
+
+#[test]
+fn valid_config_exposes_every_section() {
+    let mut input = InputConfig::default();
+    input.touchpad.tap = !input.touchpad.tap;
+    let keyboard = KeyboardConfig {
+        layout: "de".into(),
+        ..KeyboardConfig::default()
+    };
+    let mut bar = BarConfig::default();
+    bar.height += 1;
+    let valid = Config::builder()
+        .bind(Modifiers::SUPER, Key::l, Action::FocusNext)
+        .label(1, "web")
+        .keyboard(keyboard.clone())
+        .autostart(cmd(["waybar"]))
+        .bar(bar.clone())
+        .output(Output::new("DP-1"))
+        .input(input.clone())
+        .build()
+        .validate()
+        .unwrap();
+    assert_eq!(
+        valid.bindings(),
+        [Binding::new(Modifiers::SUPER, Key::l, Action::FocusNext)]
+    );
+    assert_eq!(valid.workspaces()[0].label.as_deref(), Some("web"));
+    assert_eq!(valid.keyboard(), &keyboard);
+    assert_eq!(valid.autostart(), [cmd(["waybar"])]);
+    assert_eq!(valid.bar(), &bar);
+    assert_eq!(valid.outputs()[0].name.as_str(), "DP-1");
+    assert_eq!(valid.input(), &input);
+}
+
+#[test]
+fn errors_into_vec_keeps_every_error() {
+    let errors = errors(
+        Config::builder()
+            .workspaces(2)
+            .label(3, "a")
+            .label(4, "b")
+            .build(),
+    );
+    let codes = errors.codes();
+    let all = errors.into_vec();
+    assert_eq!(all.len(), 2);
+    assert_eq!(
+        all.iter()
+            .map(locus_config::ConfigError::code)
+            .collect::<Vec<_>>(),
+        codes
+    );
 }
 
 #[test]
@@ -363,6 +417,16 @@ fn workspace_out_of_range() {
     for (config, needle) in cases {
         assert_only(config, "workspace_out_of_range", needle);
     }
+}
+
+#[test]
+fn last_workspace_is_in_range() {
+    Config::builder()
+        .workspaces(3)
+        .label(3, "three")
+        .build()
+        .validate()
+        .unwrap();
 }
 
 #[test]
@@ -706,6 +770,28 @@ fn bar_widget_number_checks() {
         "bar_widget",
         "`max` is 5; expected at least `step` (10)",
     );
+
+    bar_with(WidgetConfig::Battery(BatteryOptions {
+        warning: 10,
+        critical: 10,
+        ..BatteryOptions::default()
+    }))
+    .validate()
+    .unwrap();
+    bar_with(WidgetConfig::Volume(VolumeOptions {
+        step: 10,
+        max: 10,
+        ..VolumeOptions::default()
+    }))
+    .validate()
+    .unwrap();
+    bar_with(WidgetConfig::Temperature(TemperatureOptions {
+        warning: 95,
+        critical: 95,
+        ..TemperatureOptions::default()
+    }))
+    .validate()
+    .unwrap();
 
     let config = bar_with(WidgetConfig::Mpris(MprisOptions {
         max_chars: 0,

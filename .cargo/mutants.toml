@@ -6,4 +6,18 @@ gitignore = true
 exclude_re = [
     # Debug output is for logs and assertion messages; no test pins it.
     "<impl (std::)?(fmt::)?Debug for ",
+    # An error exactly at the tolerance never occurs in float steps; `<=`
+    # only accepts a root a step earlier, within the same tolerance.
+    "replace < with <= in CubicBezier::(newton|bisect)",
+    # A slope exactly at the limit never occurs; past it the Newton step
+    # leaves [0, 1] and the loop returns None either way.
+    "replace < with (==|<=) in CubicBezier::steep_slope",
+    # The scale's distance to a 1/120 step is exactly 1e-6 for no scale a
+    # float step produces.
+    "replace > with >= in Validator<'_>::outputs",
+    # `builder()` is `ConfigBuilder::default()`.
+    "replace Config::builder -> ConfigBuilder with Default::default",
+    # No ConfigErrorKind has a source yet; drop this once one gains
+    # #[source].
+    "replace <impl std::error::Error for ConfigError>::source -> ",
 ]

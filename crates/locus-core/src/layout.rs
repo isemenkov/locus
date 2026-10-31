@@ -118,6 +118,7 @@ mod tests {
     #[test]
     fn proportion_bounds() {
         assert_eq!(Proportion::new(1.0).unwrap().get(), 1.0);
+        assert_eq!(Proportion::new(0.5).unwrap().get(), 0.5);
         assert!(Proportion::new(f32::MIN_POSITIVE).is_ok());
         for bad in [0.0, -0.1, 1.01, f32::NAN, f32::INFINITY, f32::NEG_INFINITY] {
             assert!(Proportion::new(bad).is_err(), "{bad}");

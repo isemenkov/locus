@@ -284,6 +284,25 @@ fn set_remove_and_clear() {
     assert!(set.remove(&0).is_some());
     assert!(set.remove(&0).is_none());
     assert_eq!(set.len(), 2);
+    assert!(!set.is_empty());
     set.clear();
     assert!(set.is_empty());
+}
+
+#[test]
+fn set_keys_include_finished_entries() {
+    let clock = ManualClock::new();
+    let mut set = AnimationSet::new();
+    for (key, duration) in [(1, 50), (2, 200)] {
+        set.animate(
+            key,
+            rect(0.0, 0.0, 1.0, 1.0),
+            rect(1.0, 0.0, 1.0, 1.0),
+            clock.now(),
+            &linear(duration),
+        );
+    }
+    clock.advance(ms(100));
+    let keys: HashSet<_> = set.keys().copied().collect();
+    assert_eq!(keys, HashSet::from([1, 2]));
 }

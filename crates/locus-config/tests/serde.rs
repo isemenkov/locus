@@ -2,9 +2,9 @@
 
 use locus_config::{
     BarConfig, BarHandoff, BarPosition, BarStyle, BatteryOptions, Binding, ClickCommands,
-    ClockOptions, Color, Config, CpuOptions, Decoration, Key, Modifiers, TitleOptions,
-    VolumeOptions, Wallpaper, WallpaperHandoff, WallpaperMode, WidgetConfig, WidgetStyle,
-    WorkspaceDef, WorkspacesOptions, cmd,
+    ClockOptions, Color, Config, CpuOptions, Decoration, Key, KeyboardLayoutOptions, Modifiers,
+    TitleOptions, VolumeOptions, Wallpaper, WallpaperHandoff, WallpaperMode, WidgetConfig,
+    WidgetStyle, WorkspaceDef, WorkspacesOptions, cmd,
 };
 use locus_core::{Action, LayoutKind, WorkspaceNumber};
 use proptest::prelude::*;
@@ -64,6 +64,38 @@ fn unknown_widget_kind_is_rejected() {
         err.to_string().contains("unknown variant `weather`"),
         "{err}"
     );
+}
+
+#[test]
+fn widget_of_the_wrong_type_says_what_is_expected() {
+    let err = serde_json::from_str::<Config>(r#"{"bar": {"left": [5]}}"#).unwrap_err();
+    assert!(
+        err.to_string()
+            .contains("expected a widget kind or a map of one kind to its options"),
+        "{err}"
+    );
+}
+
+#[test]
+fn every_kind_without_required_fields_parses_by_name() {
+    let bar: BarConfig =
+        serde_json::from_str(r#"{"right": ["keyboard_layout", "microphone"]}"#).unwrap();
+    assert_eq!(
+        bar.right,
+        [
+            WidgetConfig::KeyboardLayout(KeyboardLayoutOptions::default()),
+            WidgetConfig::Microphone(VolumeOptions::microphone()),
+        ]
+    );
+}
+
+#[test]
+fn widget_presets_differ_from_the_defaults() {
+    assert_ne!(ClockOptions::date().format, ClockOptions::default().format);
+    let microphone = VolumeOptions::microphone();
+    let volume = VolumeOptions::default();
+    assert_ne!(microphone.format_muted, volume.format_muted);
+    assert_ne!(microphone.icons, volume.icons);
 }
 
 fn widget() -> impl Strategy<Value = WidgetConfig> {

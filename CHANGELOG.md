@@ -7,6 +7,14 @@ pins one release through its `tag`; `locus-bar` and `locus-wallpaper` must
 come from the same one. Every change has its own version; versions marked
 `(untagged)` have no tag and are reached only through a branch or commit.
 
+## [0.5.9] - 2026-10-31 (untagged)
+
+### Changed
+
+- Tests pin the Bézier solver's Newton and bisection halves separately,
+  plus the gaps mutation testing found in `locus-anim`, `locus-config`
+  and `locus-core`.
+
 ## [0.5.8] - 2026-10-31 (untagged)
 
 ### Changed

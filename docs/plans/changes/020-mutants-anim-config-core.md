@@ -130,10 +130,20 @@ tests, excludes. Check: 0 missed in `crates/locus-config/**`.
 
 | Planned | Implemented | Why |
 |---|---|---|
+| Version `0.5.7` | `0.5.9` | `0.5.7` and `0.5.8` went to changes landed meanwhile (024 among them). |
+| Excludes only for `bisect`'s boundaries | The Newton slope check moved into `steep_slope`; excludes for `newton`'s and `bisect`'s `<` as `<=` and `steep_slope`'s `<` as `==`/`<=` | A flat slope sends the next step far out of `[0, 1]`, so skipping the early `None` gives `None` too: not testable. In its own function the exclude cannot hide the caught `==` of the error check next to it. |
+| Five bisection excludes | `bisect` test: a start that already solves `x` is returned exactly; only the `<=` mutants are excluded | That test catches `==` and `- with +`/`/` of the early exit, which would otherwise run all 32 steps. |
+| `AnimationSet` unit tests in `set.rs` | In `tests/animation.rs`, next to the other set tests | Public API; the existing set tests live there. |
+| Test that `Config`s differing only in `origins` are equal | None added | `architecture_sample_builds_plain_data` already compares a built config (with origins) to a hand-made one. |
+| Unit tests in `src/config.rs`, `src/bar.rs`, `src/error.rs` | All in `tests/` | Every item reached is public. |
 
 ## Status
 
-Planned.
+Implemented 2026-10-31 as `0.5.9` (untagged); every new test passes
+and `make test` is green (995 tests). The check run (the three crates'
+`make mutants` with 0 missed, counts here) is not done yet: the
+maintainer asked to run mutation testing later. Until then, which
+mutants the new tests catch is reasoned, not measured.
 
 | Deferred | Why | Where it would go |
 |---|---|---|

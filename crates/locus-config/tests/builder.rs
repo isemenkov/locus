@@ -2,10 +2,12 @@
 
 use std::num::NonZeroU8;
 
+use locus_config::anim::{AnimationConfig, Easing};
 use locus_config::rules::{Matcher, Pattern, Rule, RuleEffects, RuleExample, RuleName};
 use locus_config::{
-    BarConfig, Binding, Color, Config, Key, Modifiers, RuleBuilder, Scratchpad, ScratchpadDef,
-    Wallpaper, WallpaperImage, WallpaperMode, WorkspaceDef, cmd,
+    Appearance, BarConfig, Binding, Color, Config, InputConfig, Key, KeyboardConfig, Modifiers,
+    Output, RuleBuilder, Scratchpad, ScratchpadDef, Wallpaper, WallpaperImage, WallpaperMode,
+    WorkspaceDef, cmd,
 };
 use locus_core::{
     Action, ColumnWidth, LayoutKind, OutputName, Proportion, ScratchpadName, WindowProps,
@@ -187,6 +189,85 @@ fn wm_and_appearance_setters() {
     assert_eq!(a.background, Color::rgb(0x10, 0x10, 0x10));
     assert_eq!(config.autostart, [cmd(["waybar"])]);
     config.validate().unwrap();
+}
+
+#[test]
+fn whole_section_setters() {
+    let animation = AnimationConfig {
+        enabled: false,
+        curve: Easing::Linear,
+        ..AnimationConfig::default()
+    };
+    let appearance = Appearance {
+        corner_radius: 3.0,
+        ..Appearance::default()
+    };
+    let keyboard = KeyboardConfig {
+        layout: "de".into(),
+        ..KeyboardConfig::default()
+    };
+    let config = Config::builder()
+        .animation(animation)
+        .appearance(appearance)
+        .keyboard(keyboard.clone())
+        .build();
+    assert_eq!(config.wm.animation, animation);
+    assert_eq!(config.appearance, appearance);
+    assert_eq!(config.keyboard, keyboard);
+
+    let config = Config::builder().scrim("#00000080").build();
+    assert_eq!(config.appearance.scrim, Color::rgba(0, 0, 0, 0x80));
+    assert_ne!(Config::default().appearance.scrim, config.appearance.scrim);
+}
+
+#[test]
+fn equality_compares_every_section() {
+    let mut input = InputConfig::default();
+    input.touchpad.tap = !input.touchpad.tap;
+    let mut bar = BarConfig::default();
+    bar.height += 1;
+    let changed = [
+        ("wm", Config::builder().workspaces(3).build()),
+        (
+            "rules",
+            Config::builder()
+                .rule(RuleBuilder::app_id("a").workspace(1))
+                .build(),
+        ),
+        (
+            "bindings",
+            Config::builder()
+                .bind(SUPER, Key::l, Action::FocusNext)
+                .build(),
+        ),
+        ("workspaces", Config::builder().label(1, "web").build()),
+        ("appearance", Config::builder().corner_radius(3.0).build()),
+        (
+            "keyboard",
+            Config::builder()
+                .keyboard(KeyboardConfig {
+                    layout: "de".into(),
+                    ..KeyboardConfig::default()
+                })
+                .build(),
+        ),
+        (
+            "autostart",
+            Config::builder().autostart(cmd(["waybar"])).build(),
+        ),
+        ("bar", Config::builder().bar(bar).build()),
+        (
+            "outputs",
+            Config::builder().output(Output::new("DP-1")).build(),
+        ),
+        ("input", Config::builder().input(input).build()),
+        ("xwayland", Config::builder().xwayland(false).build()),
+        ("wallpaper", Config::builder().wallpaper("/w.png").build()),
+    ];
+    for (section, config) in changed {
+        assert_ne!(config, Config::default(), "{section}");
+        assert_eq!(config, config.clone(), "{section}");
+    }
 }
 
 #[test]

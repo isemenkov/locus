@@ -111,6 +111,7 @@ mod tests {
     #[test]
     fn output_name_validation() {
         assert_eq!(OutputName::new("DP-1").unwrap().to_string(), "DP-1");
+        assert_eq!(OutputName::new("DP-1").unwrap().as_str(), "DP-1");
         assert_eq!(OutputName::new(""), Err(CoreError::EmptyOutputName));
         assert!(serde_json::from_str::<OutputName>(r#""""#).is_err());
     }
