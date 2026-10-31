@@ -6,6 +6,7 @@ use std::io::{BufRead, BufReader, Write};
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
 use std::thread::{self, JoinHandle};
+use std::time::Duration;
 
 use locus_ipc::{
     Client, ClientError, Codec, Envelope, ErrorCode, Event, IpcError, JsonLines, Message, Request,
@@ -20,6 +21,11 @@ fn serve(dir: &Path, script: Vec<Vec<String>>) -> (PathBuf, JoinHandle<Vec<Envel
     let listener = UnixListener::bind(&path).unwrap();
     let handle = thread::spawn(move || {
         let (stream, _) = listener.accept().unwrap();
+        // A client that never sends its next request fails the test
+        // instead of blocking it.
+        stream
+            .set_read_timeout(Some(Duration::from_secs(3)))
+            .unwrap();
         let mut reader = BufReader::new(stream.try_clone().unwrap());
         let mut writer = stream;
         let mut seen = Vec::new();

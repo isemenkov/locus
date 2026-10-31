@@ -1,3 +1,14 @@
 [profile.ci]
 fail-fast = false
 failure-output = "immediate-final"
+
+# cargo xtask mutants. Limits are about 3x the slowest baseline test
+# (2026-10-31: 1.3 s, the wm invariants proptest 19 s): a mutant that
+# hangs a test fails it in seconds instead of waiting out the run timeout.
+[profile.mutants]
+fail-fast = true
+slow-timeout = { period = "5s", terminate-after = 1 }
+
+[[profile.mutants.overrides]]
+filter = "package(locus-wm) & binary(invariants)"
+slow-timeout = { period = "20s", terminate-after = 3 }

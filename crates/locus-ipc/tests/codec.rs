@@ -450,6 +450,7 @@ proptest! {
             buffer.push(&stream[pair[0]..pair[1]]);
             while let Some(line) = buffer.pop().unwrap() {
                 got.push(line);
+                prop_assert!(got.len() <= lines.len(), "more lines than were written");
             }
         }
         prop_assert_eq!(got, lines);

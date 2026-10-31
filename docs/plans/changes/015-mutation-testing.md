@@ -128,10 +128,20 @@ table by crate. `testing.md` section; version and changelog.
 
 | Planned | Implemented | Why |
 |---|---|---|
+| Not planned: where mutant builds go | First built into a shared `$CARGO_TARGET_DIR/mutants`; now `CARGO_TARGET_DIR` is unset, so each worker builds in its own copy of the tree | The 2026-10-31 full run (4 workers) tested 604 of 1420 mutants without rebuilding them: workers ran each other's binaries (`solve_t` returning `0.0` passed `css_ease_reference_values`). That run's results are void; the full run is repeated. |
 
 ## Status
 
 Planned.
+
+Repeated full run, 2026-10-31 (one worker, each in its own copy of the
+tree; 8305 s): 1420 mutants, 1010 caught, 126 missed, 14 timeouts, 270
+unviable. `solve_t` returning `0.0`, missed by the void run, is caught.
+Missed per crate: `locus-anim` 32, `locus-config` 38, `locus-core` 6
+(change 020), `locus-ipc` 2, `locus-layout` 8, `locus-rules` 7,
+`locus-wm` 33 (change 023). During the run the host ran out of memory
+and swapped while `locus-ipc` mutants timed out; change 024 caps the
+run's memory.
 
 | Deferred | Why | Where it would go |
 |---|---|---|

@@ -21,7 +21,7 @@ Wayland session.
 
 ## Mutation testing
 
-Last run: never
+Last run: 2026-10-31
 
 `cargo-mutants` (pinned in the dev image) changes one piece of logic at
 a time (a comparison flipped, a branch dropped, a function returning a
@@ -37,20 +37,58 @@ Settings live in `.cargo/mutants.toml`: nextest as the runner, only the
 mutated crate's own tests per mutant (`test_workspace = false`), the
 copy of the tree without git-ignored files, and `exclude_re` for
 mutants that are equivalent (no behaviour can tell them apart), each
-with a reason. `Debug` impls are excluded. The xtask builds into
-`$CARGO_TARGET_DIR/mutants`, so a run does not invalidate the normal
-build.
+with a reason. `Debug` impls are excluded. The xtask unsets `CARGO_TARGET_DIR`, so
+each worker builds in the `target/` of its own copy of the tree under
+`/tmp`: workers sharing one target dir test each other's builds, not
+their own mutant. A run does not touch the normal build.
 
-Running it, in the dev container (`docker compose run --rm dev ...`):
+Running it, from the host with `make mutants ARGS="..."` (the args go
+to `cargo xtask mutants`):
 
 - Over a change: `git diff master > mutants.diff`, then
-  `cargo xtask mutants --in-diff mutants.diff`. Only functions the diff
+  `make mutants ARGS="--in-diff mutants.diff"`. Only functions the diff
   touches are mutated, so it takes minutes.
-- Full: `cargo xtask mutants`, or in parts with `--shard 1/4` ...
+- Full: `make mutants`, or in parts with `--shard 1/4` ...
   `--shard 4/4`; each shard is a quarter of the mutants.
 - Narrower: `--file 'crates/locus-layout/**'` for one crate (not
   `--package`, which adds to the xtask's list), `--file` with one
   source path, `--list` to see the mutants without running them.
+- After fixing missed mutants: `--iterate` skips the mutants the
+  previous run in `mutants.out/` caught and retests the rest.
+
+Limits, so a runaway mutant cannot take the host down:
+
+- Memory. `make mutants` runs in the `mutants` compose service, limited
+  to 80% of the host's `MemTotal` (`MUTANTS_MEM_PERCENT` changes the
+  share) with no swap: a mutant that reaches the limit is killed at once
+  instead of swapping. The xtask refuses to run without a cgroup memory
+  limit (`/sys/fs/cgroup/memory.max`); `--no-memory-limit` skips the
+  check. After the run it reads `oom_kill` from `memory.events` and
+  says how many processes the limit killed; their mutants show as
+  caught or unviable, since cargo-mutants cannot tell why a test died.
+- Disk. Each worker's copy of the tree and target dir takes about
+  1.2 GiB under `/tmp` (counted as 1.6 GiB). The xtask refuses to start
+  unless the jobs' copies fit and 2 GiB stay free, and stops the run
+  (SIGINT, so cargo-mutants keeps `mutants.out/`) when free space falls
+  below 1 GiB.
+- Workers. `--jobs` defaults to the smallest of the host's cpus / 4,
+  the memory limit / 3.2 GiB (one worker's peak over `locus-wm`, 2.6
+  GiB, plus 25%) and the disk bound, between 1 and 8; a `--jobs` or
+  `-j` in the args wins. Each worker's nextest gets cpus / jobs test
+  threads (`NEXTEST_TEST_THREADS`).
+- Hung tests. The xtask selects the nextest `mutants` profile
+  (`.config/nextest.toml`): fail-fast, and a test running 5 s (the wm
+  invariants proptest: 60 s) is terminated and fails, so its mutant is
+  caught in seconds. The limits are about 3x the slowest baseline test
+  (1.3 s; the proptest 19 s). cargo-mutants' own timeout, 5x the
+  baseline run (about 110 s), stays as the backstop.
+
+Measured on the 20-core, 31 GiB host (2026-10-31): one worker over
+`locus-ipc` peaked at 17.4 GiB, from a test loop that collected lines
+forever under a mutated `LineBuffer::pop`; the loop now stops at more
+lines than were written, and the scripted server of the client tests
+gives up after 3 s without a request, so those mutants fail instead of
+hanging.
 
 The exit is non-zero when a mutant was missed or timed out. Results go
 to `mutants.out/`: `missed.txt`, `caught.txt`, `timeout.txt` (an

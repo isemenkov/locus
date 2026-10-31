@@ -42,7 +42,11 @@ Out of scope:
 - The missed list of change 015's full run (cargo-mutants 27.1.0). The
   stopped first run of 2026-10-30 found the 76 listed here; if the full
   run finds others in these three crates, they join this change and the
-  counts above are corrected in Deviations.
+  counts above are corrected in Deviations. The full run of 2026-10-31
+  found the same counts (32, 38, 6). One of its `locus-config` misses
+  is not named above: `validate.rs` `Validator::outputs`, the scale
+  step tolerance `> 1e-6` as `>=`; decide in Phase C whether a test
+  can tell it apart or it goes to `exclude_re`.
 - `crates/locus-anim/src/easing.rs`: `solve_t` follows WebKit's
   `UnitBezier` (Newton, then bisection).
 - Existing tests to extend: `crates/locus-anim/src/easing.rs` unit
@@ -133,4 +137,4 @@ Planned.
 
 | Deferred | Why | Where it would go |
 |---|---|---|
-| Missed mutants in `locus-ipc`, `locus-layout`, `locus-rules`, `locus-wm` | Not yet measured: the first full run stopped at `locus-ipc` | A follow-up change, a phase per crate, after change 015's full run |
+| Missed mutants in `locus-ipc`, `locus-layout`, `locus-rules`, `locus-wm` | Measured by the 2026-10-31 full run (2, 8, 7, 33) | Change 023 |

@@ -191,6 +191,8 @@ is added with status `planned` and updated when the change lands.
 | 019 | Local CI and releases only: GitHub workflows removed, `make release` checks, tags, pushes and drafts the GitHub release; mutation testing plan made local | [019-local-ci](plans/changes/019-local-ci.md) | done |
 | 020 | Tests for the missed mutants of the first mutation run in `locus-anim`, `locus-config`, `locus-core`; Bézier solver split into Newton and bisection halves, each tested | [020-mutants-anim-config-core](plans/changes/020-mutants-anim-config-core.md) | planned |
 | 021 | Tags on request with written tag-due rules (breaking, security, wire format, template); `make ci` warns on a due tag instead of requiring one per feature | [021-tags-by-decision](plans/changes/021-tags-by-decision.md) | done |
+| 023 | Tests for the missed mutants of the 2026-10-31 full mutation run in `locus-ipc`, `locus-layout`, `locus-rules`, `locus-wm`: stale error replies, grid spacing, rule errors, the wm invariant checker, event log replay and diff, scratchpad animations | [023-mutants-ipc-layout-rules-wm](plans/changes/023-mutants-ipc-layout-rules-wm.md) | planned |
+| 024 | Bounded, faster mutation runs: `make mutants` capped at 80% of host memory without swap, parallel workers sized to cores and memory, nextest per-test time limit, measured proptest and opt-level options; `cargo xtask mutants` refuses to run without a limit and reports processes the limit killed | [024-mutants-memory-limit](plans/changes/024-mutants-memory-limit.md) | done |
 
 ## Dependency notes
 Steps 1-7 are pure crates: build and test without GPU, seat or Wayland

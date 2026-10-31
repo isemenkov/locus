@@ -7,6 +7,26 @@ pins one release through its `tag`; `locus-bar` and `locus-wallpaper` must
 come from the same one. Every change has its own version; versions marked
 `(untagged)` have no tag and are reached only through a branch or commit.
 
+## [0.5.8] - 2026-10-31 (untagged)
+
+### Changed
+
+- Mutation runs go through `make mutants`, limited to 80% of the host's
+  memory (`MUTANTS_MEM_PERCENT`) without swap. `cargo xtask mutants`
+  refuses to run without a memory limit unless `--no-memory-limit` is
+  given, and reports processes the limit killed. It sizes `--jobs` to
+  the host's cores, memory and free disk, refuses to start when the
+  workers' copies do not fit on disk with 2 GiB to spare, and stops a
+  run when less than 1 GiB is left. Tests of a mutant run with a
+  per-test time limit, so a hung test fails in seconds.
+
+### Fixed
+
+- `locus-ipc` tests no longer grow without bound or hang under a
+  mutated `LineBuffer` or `Client`: the split-read test stops at more
+  lines than were written, and the client tests' server gives up after
+  3 s without a request.
+
 ## [0.5.7] - 2026-10-30 (untagged)
 
 ### Changed

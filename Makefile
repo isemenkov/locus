@@ -6,9 +6,10 @@ CONFIG ?= $(or $(XDG_CONFIG_HOME),$(HOME)/.config)/locus
 
 DEV := docker compose run --rm dev
 GUI := docker compose run --rm gui
+MUTANTS_MEM_PERCENT ?= 80
 
 .DEFAULT_GOAL := help
-.PHONY: help build test lint fmt ci release deps-check shell gui-shell nested stage install docker-build clean-target clean
+.PHONY: help build test lint fmt ci release deps-check mutants shell gui-shell nested stage install docker-build clean-target clean
 
 help: ## List targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-12s %s\n", $$1, $$2}'
@@ -52,6 +53,11 @@ release: ## Check, tag, push and draft the GitHub release of a tagged version
 
 deps-check: ## Report newer dependencies, tools and advisories
 	$(DEV) cargo xtask deps-check
+
+mutants: ## Mutation run, memory capped at MUTANTS_MEM_PERCENT (80)% of the host's: ARGS="..."
+	@kib=$$(awk -v p=$(MUTANTS_MEM_PERCENT) '/^MemTotal:/ { printf "%d", $$2 * p / 100 }' /proc/meminfo); \
+	echo "memory limit $$(awk -v k=$$kib 'BEGIN { printf "%.1f", k / 1048576 }') GiB ($(MUTANTS_MEM_PERCENT)% of the host's), no swap"; \
+	MUTANTS_MEM=$${kib}k docker compose run --rm mutants cargo xtask mutants $(ARGS)
 
 shell: ## Shell in the dev container
 	$(DEV) bash

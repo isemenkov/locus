@@ -55,13 +55,18 @@ containers and every volume alone.
 and read its output: [testing](architecture/testing.md#mutation-testing).
 
 It runs on request, not after each change, and at least once a week.
-A diff run (`git diff master > mutants.diff`, then `cargo xtask mutants
---in-diff mutants.diff`) takes minutes; a full run about an hour.
+Every run, the ones the table below calls for included, starts only
+after the maintainer approves it: name the run (diff, crates or full)
+and why it is due, then wait. Runs go through `make mutants`, which
+caps their memory. A diff run (`git diff master > mutants.diff`, then
+`make mutants ARGS="--in-diff mutants.diff"`) takes minutes; a full run
+with one worker took 2.3 hours, parallel workers are meant to bring it
+well under one.
 
 | When | Run |
 |---|---|
 | On request | What was asked: diff, one crate (`--file 'crates/<crate>/**'`) or full |
-| `Last run:` under `## Mutation testing` in [testing](architecture/testing.md#mutation-testing) is 7 or more days old, at the start of a session | Full run in the background, then set the date (a date-only edit needs no plan) |
+| `Last run:` under `## Mutation testing` in [testing](architecture/testing.md#mutation-testing) is 7 or more days old, at the start of a session | Say a full run is due; once approved, run it in the background, then set the date (a date-only edit needs no plan) |
 | Before a tagged version (`make release`) | Full run of the crates changed since the last tag |
 | A plan rewrites a large part of one of those crates or adds a module there | Diff run of that change, named in the plan's Tests |
 | A toolchain or `cargo-mutants` bump | Full run, to check the numbers did not shift |
@@ -75,7 +80,7 @@ A diff run (`git diff master > mutants.diff`, then `cargo xtask mutants
   `exclude_re` entry in `.cargo/mutants.toml` with a one-line reason.
   Timeouts count as caught.
 - Long runs go in the background; never two runs at once, they share
-  `mutants.out/` and the target dir.
+  `mutants.out/`.
 
 ## Questioning decisions
 
