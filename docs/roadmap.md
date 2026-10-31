@@ -194,6 +194,7 @@ is added with status `planned` and updated when the change lands.
 | 022 | Profiling and optimization: `cargo xtask profile` and `make profile` (perf flamegraphs), headless frame bench, measured baseline, release profile with LTO, fixes for measured hotspots | [022-profiling](plans/changes/022-profiling.md) | implemented, real-session measurement pending |
 | 023 | Tests for the missed mutants of the 2026-10-31 full mutation run in `locus-ipc`, `locus-layout`, `locus-rules`, `locus-wm`: stale error replies, grid spacing, rule errors, the wm invariant checker, event log replay and diff, scratchpad animations | [023-mutants-ipc-layout-rules-wm](plans/changes/023-mutants-ipc-layout-rules-wm.md) | implemented, check run pending |
 | 024 | Bounded, faster mutation runs: `make mutants` capped at 80% of host memory without swap, parallel workers sized to cores and memory, nextest per-test time limit, measured proptest and opt-level options; `cargo xtask mutants` refuses to run without a limit and reports processes the limit killed | [024-mutants-memory-limit](plans/changes/024-mutants-memory-limit.md) | done |
+| 025 | Bar session tests wait for `locus-bar` to exit, so nextest no longer reports a leak | [025-bar-session-test-leak](plans/changes/025-bar-session-test-leak.md) | approved, not started |
 
 ## Dependency notes
 Steps 1-7 are pure crates: build and test without GPU, seat or Wayland
