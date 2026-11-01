@@ -154,6 +154,114 @@ fn popup_at_the_right_edge_flips_inside_the_output() {
     assert_eq!((x, w), (1700, 200), "flipped to the anchor's left");
 }
 
+/// `app`'s content rect.
+fn content(h: &Harness, app: &str) -> locus_core::Rect<locus_core::Logical> {
+    let id = h.id(app);
+    drawn(&h.frame(OUTPUT))
+        .into_iter()
+        .find(|(w, _)| *w == id)
+        .expect("tile drawn")
+        .1
+}
+
+#[test]
+fn shadowed_window_popup_is_drawn_where_it_takes_the_pointer() {
+    let mut h = Harness::new(config().build());
+    let mut firefox = h.client();
+    let a = firefox.shadowed_toplevel(&mut h.comp, "a", 20);
+    h.idle();
+    let tile = content(&h, "a");
+    let menu = firefox.popup_on(
+        &mut h.comp,
+        PopupParent::Window(&a),
+        (100, 100),
+        (200, 200, 1, 1),
+        |positioner| {
+            positioner.set_anchor(PopupAnchor::TopLeft);
+            positioner.set_gravity(Gravity::BottomRight);
+        },
+        None,
+    );
+    let configure = *firefox.data.popups[menu.index].configures.last().unwrap();
+    assert_eq!(configure, (200, 200, 100, 100));
+    firefox.draw(&mut h.comp, &menu.surface.clone(), 100, 100);
+    h.idle();
+
+    let at = (tile.origin.x + 200.0, tile.origin.y + 200.0);
+    assert_eq!(
+        h.comp.window_popups(OUTPUT),
+        [(menu.surface.id().protocol_id(), at)],
+        "drawn at the window geometry origin"
+    );
+    h.comp.pointer_move(OUTPUT, at.0 + 50.0, at.1 + 50.0);
+    h.idle();
+    firefox.roundtrip(&mut h.comp);
+    let menu_index = firefox.surface_index(&menu.surface);
+    assert!(firefox.data.pointer_events.iter().any(|e| matches!(
+        e,
+        PointerEvent::Enter { surface: Some(s), .. } if *s == menu_index
+    )));
+}
+
+#[test]
+fn shadowed_window_popup_flips_at_the_output_edge() {
+    let mut h = Harness::new(config().build());
+    let mut firefox = h.client();
+    let a = firefox.shadowed_toplevel(&mut h.comp, "a", 20);
+    h.idle();
+    let tile = content(&h, "a");
+    #[expect(clippy::cast_possible_truncation, reason = "tiles sit on whole pixels")]
+    let right = (1920.0 - tile.origin.x) as i32;
+    let anchor = right - 200;
+    let popup = firefox.popup_on(
+        &mut h.comp,
+        PopupParent::Window(&a),
+        (200, 100),
+        (anchor, 10, 10, 10),
+        |positioner| {
+            positioner.set_anchor(PopupAnchor::Right);
+            positioner.set_gravity(Gravity::Right);
+            positioner.set_constraint_adjustment(ConstraintAdjustment::FlipX);
+        },
+        None,
+    );
+    let &(x, _, w, _) = firefox.data.popups[popup.index].configures.last().unwrap();
+    assert_eq!(
+        (x, w),
+        (anchor - 200, 200),
+        "10 px past the edge flips to the anchor's left"
+    );
+}
+
+#[test]
+fn window_popup_slides_out_of_the_bar() {
+    let mut h = Harness::new(config().build());
+    let mut bar = h.client();
+    bar.bar(&mut h.comp, None, common::Anchor::Top, 30);
+    h.idle();
+    let mut apps = h.client();
+    let a = window(&mut h, &mut apps, "a");
+    let tile = content(&h, "a");
+    let popup = apps.popup_on(
+        &mut h.comp,
+        PopupParent::Window(&a),
+        (100, 200),
+        (100, 10, 1, 1),
+        |positioner| {
+            positioner.set_anchor(PopupAnchor::TopLeft);
+            positioner.set_gravity(Gravity::TopRight);
+            positioner.set_constraint_adjustment(ConstraintAdjustment::SlideY);
+        },
+        None,
+    );
+    let &(_, y, _, height) = apps.data.popups[popup.index].configures.last().unwrap();
+    assert_eq!(
+        (tile.origin.y + f64::from(y), height),
+        (30.0, 200),
+        "slid down to the bar's lower edge"
+    );
+}
+
 #[test]
 fn layer_popup_is_drawn_above_its_level_and_takes_the_pointer() {
     let mut h = Harness::new(config().build());

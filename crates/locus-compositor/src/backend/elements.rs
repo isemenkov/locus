@@ -2,7 +2,7 @@
 //! by every GPU backend so popups, clips, borders and the cursor look the
 //! same nested and on hardware.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 
 use locus_config::Color;
 use locus_core::{Logical, Rect, WindowId};
@@ -21,14 +21,14 @@ use smithay::backend::renderer::gles::GlesTexture;
 use smithay::backend::renderer::{
     Bind, Blit, Color32F, ExportMem, ImportAll, ImportMem, Offscreen, Texture, TextureFilter,
 };
-use smithay::desktop::{LayerSurface, PopupManager};
+use smithay::desktop::LayerSurface;
 use smithay::output::Output;
 use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
 use smithay::utils;
 use tracing::warn;
 
 use crate::capture::{Capture, CaptureError, CaptureTarget, write_shm};
-use crate::frame::{CursorDraw, CursorImage, Frame, Surface};
+use crate::frame::{CursorDraw, CursorImage, Frame};
 
 render_elements! {
     pub(crate) OutputElement<R> where R: ImportAll + ImportMem + GlesBacked, R::TextureId: Texture + Send + Clone + 'static;
@@ -103,7 +103,6 @@ where
     }
     let mut popups_drawn: HashSet<WindowId> = HashSet::new();
     let mut levels_drawn: HashSet<ShellLevel> = HashSet::new();
-    let contents = contents(frame);
     for layer in frame.plan.layers.iter().rev() {
         match *layer {
             Layer::Border {
@@ -113,11 +112,8 @@ where
                 radius,
                 color,
             } => {
-                if let (Some(surface), Some(content)) =
-                    (frame.surfaces.get(&window), contents.get(&window).copied())
-                {
-                    popups(renderer, surface, origin(local(content)), scale, &mut drawn);
-                    popups_drawn.insert(window);
+                if popups_drawn.insert(window) {
+                    popups(renderer, frame, window, scale, &mut drawn);
                 }
                 drawn.push(
                     cache
@@ -135,7 +131,7 @@ where
                 };
                 let content = local(content);
                 if popups_drawn.insert(window) {
-                    popups(renderer, surface, origin(content), scale, &mut drawn);
+                    popups(renderer, frame, window, scale, &mut drawn);
                 }
                 let at =
                     (origin(content) - surface.offset.to_f64()).to_physical_precise_round(scale);
@@ -309,21 +305,6 @@ fn cursor_elements<R>(
     }
 }
 
-/// Each surface layer's content rect, by window.
-fn contents(frame: &Frame) -> HashMap<WindowId, Rect<Logical>> {
-    frame
-        .plan
-        .layers
-        .iter()
-        .filter_map(|layer| match *layer {
-            Layer::Surface {
-                window, content, ..
-            } => Some((window, content)),
-            _ => None,
-        })
-        .collect()
-}
-
 /// Popups of the layer surfaces of `level`, top first.
 fn shell_popups<R>(
     renderer: &mut R,
@@ -345,25 +326,26 @@ fn shell_popups<R>(
     }
 }
 
-/// Popups of `surface` above it, top first.
+/// Popups of `window` above it, top first.
 fn popups<R>(
     renderer: &mut R,
-    surface: &Surface,
-    location: utils::Point<f64, utils::Logical>,
+    frame: &Frame,
+    window: WindowId,
     scale: f64,
     out: &mut Vec<OutputElement<R>>,
 ) where
     R: OutputRenderer,
     R::TextureId: Texture + Send + Clone + 'static,
 {
-    let location = location - surface.offset.to_f64();
-    let mut popups: Vec<_> = PopupManager::popups_for_surface(&surface.surface).collect();
-    popups.reverse();
-    for (popup, offset) in popups {
-        let at =
-            (location + (offset - popup.geometry().loc).to_f64()).to_physical_precise_round(scale);
+    for popup in frame
+        .window_popups
+        .iter()
+        .rev()
+        .filter(|p| p.window == window)
+    {
+        let at = popup.at.to_physical_precise_round(scale);
         out.extend(
-            tree(renderer, popup.wl_surface(), at, scale, Kind::Unspecified)
+            tree(renderer, &popup.surface, at, scale, Kind::Unspecified)
                 .into_iter()
                 .map(OutputElement::from),
         );

@@ -208,6 +208,7 @@ is added with status `planned` and updated when the change lands.
 | 037 | Input methods behind `input.input_method` (off by default): text-input v3, input-method v2 and virtual keyboard v1; candidate popups kept on the output; no input method or virtual keyboard input while locked | [037-input-method](plans/changes/037-input-method.md) | planned |
 | 038 | `fifo-v1` and `commit-timing-v1` for Vulkan FIFO presentation: barriers and commit timers released with the frame callbacks, hidden surfaces cleared on their last output's refresh so occluded clients do not stall | [038-fifo-commit-timing](plans/changes/038-fifo-commit-timing.md) | planned |
 | 039 | Workspaces widget: the active workspace's minimap (Scroll layout) is drawn without its bottom line | [039-minimap-without-underline](plans/changes/039-minimap-without-underline.md) | done |
+| 040 | Window popups drawn at the window geometry origin (where they take the pointer) and constrained to the output's usable area, so menus of windows with client-side shadows (Firefox) work and stay out of the bar | [040-window-popup-offset](plans/changes/040-window-popup-offset.md) | done |
 
 ## Dependency notes
 Steps 1-7 are pure crates: build and test without GPU, seat or Wayland

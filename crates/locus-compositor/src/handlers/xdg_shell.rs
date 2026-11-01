@@ -223,8 +223,9 @@ impl LocusState {
         self.handle(Event::WindowPropsChanged { id, props });
     }
 
-    /// The client's positioner, constrained to the output its root (a
-    /// window or a layer surface) is drawn on.
+    /// The client's positioner, constrained to the output its root is
+    /// drawn on: a window's popups to the output minus exclusive zones, a
+    /// layer surface's to the whole output.
     pub(crate) fn popup_geometry(
         &self,
         surface: &PopupSurface,
@@ -245,8 +246,8 @@ impl LocusState {
         }
     }
 
-    /// The output rect a popup root is on and the root's geometry origin,
-    /// both global.
+    /// The rect a popup root's popups are constrained to and the root's
+    /// geometry origin, both global.
     fn root_origin(
         &self,
         root: &WlSurface,
@@ -256,8 +257,7 @@ impl LocusState {
             return self.outputs.iter().find_map(|output| {
                 let scene = self.wm.scene(output.id)?;
                 let rect = scene.item(id)?.content;
-                let origin = convert::point(rect.origin) - entry.window.geometry().loc;
-                Some((output.rect, origin))
+                Some((output.area, convert::point(rect.origin)))
             });
         }
         let index = self.layer_output(root)?;

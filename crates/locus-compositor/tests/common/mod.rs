@@ -821,6 +821,29 @@ impl Client {
         self.toplevel_with(comp, app_id, |_| {})
     }
 
+    /// A toplevel with a client-side shadow: its window geometry is the
+    /// size of the first configure at (`shadow`, `shadow`) inside a buffer
+    /// `shadow` larger on every side.
+    pub(crate) fn shadowed_toplevel(
+        &mut self,
+        comp: &mut Compositor,
+        app_id: &str,
+        shadow: i32,
+    ) -> Toplevel {
+        let toplevel = self.pending_toplevel(comp, app_id);
+        let (w, h) = self.last_configure(&toplevel).size;
+        let or = |v: i32| if v > 0 { v } else { 100 };
+        let (w, h) = (or(w), or(h));
+        toplevel.xdg.set_window_geometry(shadow, shadow, w, h);
+        self.draw(
+            comp,
+            &toplevel.surface.clone(),
+            w + 2 * shadow,
+            h + 2 * shadow,
+        );
+        toplevel
+    }
+
     pub(crate) fn pending_toplevel(&mut self, comp: &mut Compositor, app_id: &str) -> Toplevel {
         self.pending_toplevel_with(comp, app_id, |_| {})
     }

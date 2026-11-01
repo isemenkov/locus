@@ -7,6 +7,17 @@ pins one release through its `tag`; `locus-bar` and `locus-wallpaper` must
 come from the same one. Every change has its own version; versions marked
 `(untagged)` have no tag and are reached only through a branch or commit.
 
+## [0.5.24] - 2026-11-01 (untagged)
+
+### Fixed
+
+- Menus of windows with client-side shadows (Firefox, GTK) are drawn
+  where they take the pointer, so hovering and clicking reach the item
+  under the cursor; they flip and slide against the output's real edges.
+- Window menus stay out of the bar's exclusive zone: they are kept in
+  the output minus exclusive zones instead of sliding under the bar.
+  Menus of layer surfaces may still use the whole output.
+
 ## [0.5.23] - 2026-11-01 (untagged)
 
 ### Fixed

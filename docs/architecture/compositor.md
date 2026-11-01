@@ -19,9 +19,9 @@ locus-compositor/src/
     mod.rs          Backend trait (kind, render → damaged, hold (presentation until vblank),
                     schedule_frame, output_removed, VT switch, dmabuf feedback/import,
                     set_power, capture), enum-dispatched AnyBackend
-    elements.rs     the one layer → Smithay element walk (+ cursor, drag icon, layer popups,
+    elements.rs     the one layer → Smithay element walk (+ cursor, drag icon, popups,
                     lock surface), generic over the renderer; offscreen capture through it
-    headless.rs     no GPU: records each frame's layers, cursor, layer popups, drag icon,
+    headless.rs     no GPU: records each frame's layers, cursor, popups, drag icon,
                     power and captures (background fill) per output
     winit.rs        feature "winit": nested window, GLES via elements.rs, host cursor hidden,
                     redraw-paced frames, resize → OutputChanged, close → Quit, dmabuf
@@ -144,9 +144,12 @@ locus-compositor/src/
   is refused (`popup_done`) when its serial is older than the latest key
   or button press, while locked, or when its root is gone. A grab that
   loses to an exclusive layer or the lock is dismissed and its keyboard
-  and pointer grabs released. Popup geometry is the positioner
-  unconstrained into the output of its root (window or layer surface):
-  flip, slide and resize.
+  and pointer grabs released. Popup geometry is the positioner,
+  relative to its root's window geometry (not its surface, which may
+  hold client-side shadows), unconstrained by flip, slide and resize into
+  the output of its root: a window's popups into the output's usable
+  area (minus exclusive zones, so a menu never slides under the bar), a
+  layer surface's into the whole output.
 - **Selections.** The clipboard and `zwp_primary_selection_v1` follow the
   keyboard focus; `ext_data_control_v1` and `zwlr_data_control_v1` are
   open to every client (no security context yet). Client drag-and-drop is
@@ -298,8 +301,8 @@ locus-compositor/src/
   and parent changes and committed min/max changes send
   `WindowPropsChanged`; each new committed geometry size sends
   `WindowSizeChanged`. Popups are tracked by Smithay's `PopupManager`,
-  constrained to the output their root window is drawn on, and never
-  reach `wm`.
+  constrained to the usable area of the output their root window is
+  drawn on, and never reach `wm`.
 - **Effects.** `Configure` sets the pending size (`0×0` = client
   chooses) and `suspended` when not visible; tiles always carry the four
   `tiled_*` states and `activated` follows `SetKeyboardFocus`. Each touched
@@ -347,7 +350,8 @@ locus-compositor/src/
   render feedback otherwise. Each frame is `locus-render`'s plan of the
   scene at one `now`: windows at their animated frame, ghosts at their
   last stack position, the background as the clear colour. Popups are
-  drawn above their window, unclipped. Frame callbacks and
+  drawn above their window, unclipped, placed from the window geometry
+  origin as Smithay's hit test places them (`Frame::window_popups`). Frame callbacks and
   `wl_surface.enter` go to the windows drawn, only after a successful
   render; an output whose frame still moves schedules the next one, so
   an idle session renders nothing. Finished animations are pruned by

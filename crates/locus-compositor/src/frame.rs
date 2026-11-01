@@ -27,6 +27,9 @@ pub(crate) struct Frame {
     pub(crate) plan: Plan,
     pub(crate) surfaces: HashMap<WindowId, Surface>,
     pub(crate) shell: HashMap<ShellSurfaceId, LayerSurface>,
+    /// Popups of drawn windows that have a buffer, each window's bottom to
+    /// top; each is drawn right above its window.
+    pub(crate) window_popups: Vec<WindowPopup>,
     /// Popups of layer surfaces, bottom to top; each is drawn above every
     /// layer surface of its level.
     pub(crate) shell_popups: Vec<ShellPopup>,
@@ -46,6 +49,13 @@ pub(crate) const LOCK_SURFACE: ShellSurfaceId = ShellSurfaceId(0);
 
 pub(crate) struct ShellPopup {
     pub(crate) level: ShellLevel,
+    pub(crate) surface: WlSurface,
+    /// The popup surface's top-left, in output-local logical coordinates.
+    pub(crate) at: utils::Point<f64, utils::Logical>,
+}
+
+pub(crate) struct WindowPopup {
+    pub(crate) window: WindowId,
     pub(crate) surface: WlSurface,
     /// The popup surface's top-left, in output-local logical coordinates.
     pub(crate) at: utils::Point<f64, utils::Logical>,
@@ -173,17 +183,59 @@ pub(crate) fn build(state: &mut LocusState, index: usize, now: Instant) -> Optio
             ))
         })
         .collect();
+    let window_popups = window_popups(&plan, &surfaces, state.outputs[index].rect);
     let cursor = cursor(state, index);
     let dnd_icon = dnd_icon(state, index);
     Some(Frame {
         plan,
         surfaces,
         shell,
+        window_popups,
         shell_popups,
         cursor,
         dnd_icon,
         lock: None,
     })
+}
+
+/// The mapped popups of each window `plan` draws with its surface, placed
+/// from the window geometry origin as the positioner and the hit test do.
+fn window_popups(
+    plan: &Plan,
+    surfaces: &HashMap<WindowId, Surface>,
+    output: locus_core::Rect<locus_core::Logical>,
+) -> Vec<WindowPopup> {
+    let mut popups = Vec::new();
+    for layer in &plan.layers {
+        let Layer::Surface {
+            window, content, ..
+        } = *layer
+        else {
+            continue;
+        };
+        let Some(surface) = surfaces.get(&window) else {
+            continue;
+        };
+        let origin = utils::Point::<f64, utils::Logical>::from((
+            content.origin.x - output.origin.x,
+            content.origin.y - output.origin.y,
+        ));
+        for (popup, offset) in PopupManager::popups_for_surface(&surface.surface) {
+            if !mapped(popup.wl_surface()) {
+                continue;
+            }
+            popups.push(WindowPopup {
+                window,
+                surface: popup.wl_surface().clone(),
+                at: origin + (offset - popup.geometry().loc).to_f64(),
+            });
+        }
+    }
+    popups
+}
+
+fn mapped(surface: &WlSurface) -> bool {
+    with_renderer_surface_state(surface, |s| s.buffer().is_some()).unwrap_or(false)
 }
 
 /// A locked output: its lock surface over the background once it has a
@@ -207,6 +259,7 @@ fn locked(state: &mut LocusState, index: usize) -> Frame {
         },
         surfaces: HashMap::new(),
         shell: HashMap::new(),
+        window_popups: Vec::new(),
         shell_popups: Vec::new(),
         cursor: cursor(state, index),
         dnd_icon: None,
@@ -296,9 +349,7 @@ fn layer_items(
         });
         shell.insert(id, layer.clone());
         for (popup, offset) in PopupManager::popups_for_surface(layer.wl_surface()) {
-            let mapped = with_renderer_surface_state(popup.wl_surface(), |s| s.buffer().is_some())
-                .unwrap_or(false);
-            if !mapped {
+            if !mapped(popup.wl_surface()) {
                 continue;
             }
             popups.push(ShellPopup {

@@ -21,6 +21,8 @@ use crate::frame::{CursorImage, Frame};
 pub(crate) struct Headless {
     pub(crate) frames: HashMap<OutputId, Vec<Layer>>,
     pub(crate) cursors: HashMap<OutputId, CursorShown>,
+    /// Window popups drawn: protocol id and global top-left.
+    pub(crate) window_popups: HashMap<OutputId, Vec<WindowPopupShown>>,
     /// Layer-surface popups drawn: protocol id, global top-left, level.
     pub(crate) shell_popups: HashMap<OutputId, Vec<ShellPopupShown>>,
     /// A drag icon drawn: protocol id and global top-left.
@@ -44,6 +46,9 @@ pub(crate) struct Headless {
     pub(crate) damage: HashMap<OutputId, Vec<Rect<Logical>>>,
 }
 
+/// A window popup a headless frame drew: protocol id, global top-left.
+pub(crate) type WindowPopupShown = (u32, (f64, f64));
+
 /// A layer-surface popup a headless frame drew: protocol id, global
 /// top-left, level.
 pub(crate) type ShellPopupShown = (u32, (f64, f64), ShellLevel);
@@ -55,6 +60,7 @@ struct Shown {
     layers: Vec<Layer>,
     cursor: Option<CursorShown>,
     popups: Vec<ShellPopupShown>,
+    window_popups: Vec<WindowPopupShown>,
     dnd_icon: Option<(u32, (f64, f64))>,
     commits: Vec<(ObjectId, CommitCounter)>,
 }
@@ -99,6 +105,17 @@ impl Backend for Headless {
             })
             .collect();
         self.shell_popups.insert(id, popups);
+        let window_popups = frame
+            .window_popups
+            .iter()
+            .map(|popup| {
+                (
+                    popup.surface.id().protocol_id(),
+                    (popup.at.x + rect.origin.x, popup.at.y + rect.origin.y),
+                )
+            })
+            .collect();
+        self.window_popups.insert(id, window_popups);
         match &frame.dnd_icon {
             Some((surface, at)) => self.dnd_icons.insert(
                 id,
@@ -132,6 +149,7 @@ impl Backend for Headless {
             layers: frame.plan.layers.clone(),
             cursor: shown,
             popups: self.shell_popups.get(&id).cloned().unwrap_or_default(),
+            window_popups: self.window_popups.get(&id).cloned().unwrap_or_default(),
             dnd_icon: self.dnd_icons.get(&id).copied(),
             commits: frame.commits(),
         };
@@ -199,6 +217,7 @@ impl Backend for Headless {
         self.frames.remove(&id);
         self.cursors.remove(&id);
         self.shell_popups.remove(&id);
+        self.window_popups.remove(&id);
         self.dnd_icons.remove(&id);
         self.shown.remove(&id);
         self.damage.remove(&id);
@@ -279,7 +298,10 @@ fn damage(
             ));
         }
     }
-    if old.popups != new.popups || old.dnd_icon != new.dnd_icon {
+    if old.popups != new.popups
+        || old.window_popups != new.window_popups
+        || old.dnd_icon != new.dnd_icon
+    {
         add(output);
     }
     rects

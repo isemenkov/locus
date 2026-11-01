@@ -694,6 +694,21 @@ mod test_support {
             self.state.backend.headless()?.cursors.get(&id)
         }
 
+        /// Window popups the headless backend's last frame on `output`
+        /// drew, each window's bottom to top: protocol id and global
+        /// top-left.
+        #[must_use]
+        pub fn window_popups(&self, output: &str) -> Vec<(u32, (f64, f64))> {
+            let Some(id) = self.state.output_named(output).map(|o| o.id) else {
+                return Vec::new();
+            };
+            self.state
+                .backend
+                .headless()
+                .and_then(|h| h.window_popups.get(&id).cloned())
+                .unwrap_or_default()
+        }
+
         /// Layer-surface popups the headless backend's last frame on
         /// `output` drew, bottom to top: protocol id, global top-left and
         /// level.
