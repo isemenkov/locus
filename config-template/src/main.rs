@@ -22,11 +22,11 @@ fn config() -> Config {
         // Workspaces per output, numbered from 1.
         .workspaces(9)
         // Starting layout of every workspace: Scroll, Stack or Grid.
-        .layout(LayoutKind::Stack)
+        .layout(LayoutKind::Scroll)
         // Width of a new column, as a share of the output (0, 1].
-        .default_width(0.5)
+        .default_width(1.0)
         // Inner gap between tiles, outer gap to the output edge (logical px).
-        .gaps(10.0, 5.0)
+        .gaps(5.0, 5.0)
         // Border width, then focused, unfocused and urgent colours.
         .border(2.0, WHITE1, GRAY3, RED)
         // Window corner radius (logical px).
@@ -83,9 +83,11 @@ fn config() -> Config {
             Scratchpad::new(
                 "term",
                 cmd([
-                    TERMINAL,
-                    "--gtk-single-instance=false",
-                    "--class=com.locus.scratch-term",
+                    "wezterm",
+                    "start",
+                    "--always-new-process",
+                    "--class",
+                    "com.locus.scratch-term",
                 ]),
             )
             .app_id("com.locus.scratch-term")
@@ -222,7 +224,7 @@ fn bar() -> BarConfig {
                 // Also show empty inactive workspaces.
                 show_empty: false,
                 // Active workspace's columns drawn under its number.
-                minimap: false,
+                minimap: true,
                 // Space left and right inside each workspace and scratchpad item (logical px).
                 item_padding: Some(12.0),
                 // Active workspace: occupied-workspace text, a background and a bottom line.
