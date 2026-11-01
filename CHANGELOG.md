@@ -7,6 +7,16 @@ pins one release through its `tag`; `locus-bar` and `locus-wallpaper` must
 come from the same one. Every change has its own version; versions marked
 `(untagged)` have no tag and are reached only through a branch or commit.
 
+## [0.5.19] - 2026-11-01 (untagged)
+
+### Added
+
+- Workspaces widget `minimap_style`: the minimap's background, column,
+  focused column and viewport outline colours, its thickness and
+  distance from the bottom line, and `label_gap`, which lifts the
+  active workspace's text clear of the minimap. Unset, the minimap
+  looks as before.
+
 ## [0.5.18] - 2026-11-01 (untagged)
 
 ### Added

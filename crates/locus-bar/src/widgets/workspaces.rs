@@ -10,11 +10,8 @@ use crate::engine::text::Line;
 use crate::engine::{Button, Click};
 use crate::model::{OutputView, View, WorkspaceView};
 
-/// Logical pixels: the minimap strip's height, its distance from the
-/// bar's bottom edge, and the narrowest the active workspace gets while
-/// it shows one.
-const MINIMAP_HEIGHT: f32 = 3.0;
-const MINIMAP_BOTTOM: f32 = 2.0;
+/// Logical pixels: the narrowest the active workspace gets while it
+/// shows a minimap.
 const MINIMAP_MIN_WIDTH: f32 = 36.0;
 
 /// Workspace numbers (or labels, or icons), the active track's minimap
@@ -249,8 +246,10 @@ impl Widget for Workspaces {
     fn paint(&self, view: View<'_>, cx: &mut Cx<'_>, span: Span, pixmap: &mut Pixmap) {
         let (items, _) = self.items(view.output, cx);
         let look = self.look(cx);
-        let accent = cx.accent();
-        let dim = cx.handoff.bar.style.dim;
+        let minimap_style = self.options.minimap_style;
+        let focused_color = minimap_style.focused.unwrap_or_else(|| cx.accent());
+        let column_color = minimap_style.column.unwrap_or(cx.handoff.bar.style.dim);
+        let viewport_color = minimap_style.viewport.unwrap_or(look.foreground);
         let (height, scale) = (cx.height, cx.scale);
         let underline_width = self.options.underline_width.min(height);
         let hovered = cx.pointer.and_then(|x| Self::index_at(&items, span, x));
@@ -274,34 +273,59 @@ impl Widget for Workspaces {
             }
             let text_width = cx.measure(&look, &item.text);
             let text_x = left + (item.width - text_width).max(0.0) / 2.0;
-            cx.draw(pixmap, &look, &item.text, text_x, None, colors.foreground);
-            let Some(track) = &item.track else {
-                continue;
-            };
             let line = if item.colors.underline.is_some() || item.hover.underline.is_some() {
                 underline_width
             } else {
                 0.0
             };
-            let y = height - line - MINIMAP_BOTTOM - MINIMAP_HEIGHT;
+            let strip_height = minimap_style.height;
+            let y = height - line - minimap_style.bottom - strip_height;
+            let centre = match (&item.track, minimap_style.label_gap) {
+                (Some(_), Some(gap)) => ((y - gap) / 2.0).max(0.0),
+                _ => height / 2.0,
+            };
+            cx.draw_at(
+                pixmap,
+                &look,
+                &item.text,
+                (text_x, centre),
+                None,
+                colors.foreground,
+            );
+            let Some(track) = &item.track else {
+                continue;
+            };
+            if let Some(background) = minimap_style.background {
+                fill_rect(
+                    pixmap,
+                    (
+                        left + 1.0,
+                        y - 1.0,
+                        (item.width - 2.0).max(0.0),
+                        strip_height + 2.0,
+                    ),
+                    background,
+                    scale,
+                );
+            }
             let (segments, viewport) = minimap(track, item.width);
             for ((x, w), column) in segments.iter().zip(&track.columns) {
                 let color = if track.focused == Some(column.window) {
-                    accent
+                    focused_color
                 } else {
-                    dim
+                    column_color
                 };
                 fill_rect(
                     pixmap,
-                    (left + x + 0.5, y, (w - 1.0).max(0.5), MINIMAP_HEIGHT),
+                    (left + x + 0.5, y, (w - 1.0).max(0.5), strip_height),
                     color,
                     scale,
                 );
             }
             stroke_rect(
                 pixmap,
-                (left + viewport.0, y - 0.5, viewport.1, MINIMAP_HEIGHT + 1.0),
-                look.foreground,
+                (left + viewport.0, y - 0.5, viewport.1, strip_height + 1.0),
+                viewport_color,
                 scale,
             );
         }

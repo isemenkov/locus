@@ -7,8 +7,8 @@ use locus_config::rules::{Matcher, Rule, RuleEffects, RuleExample, RuleName};
 use locus_config::{
     BarConfig, BatteryOptions, Binding, BluetoothOptions, ClickCommands, ClockOptions, Config,
     ConfigErrors, CpuOptions, Decoration, InputConfig, Key, KeyboardConfig, KeyboardLayoutOptions,
-    LayoutIconSizes, LayoutOptions, MemoryOptions, ModeConfig, Modifiers, MprisOptions,
-    NetSpeedOptions, NetworkOptions, Output, RuleBuilder, Scratchpad, ScratchpadDef,
+    LayoutIconSizes, LayoutOptions, MemoryOptions, MinimapStyle, ModeConfig, Modifiers,
+    MprisOptions, NetSpeedOptions, NetworkOptions, Output, RuleBuilder, Scratchpad, ScratchpadDef,
     TemperatureOptions, TitleOptions, TrayOptions, VolumeOptions, Wallpaper, WallpaperImage,
     WidgetConfig, WidgetStyle, WorkspaceDef, WorkspacesOptions, cmd,
 };
@@ -760,6 +760,50 @@ fn workspace_item_lengths_are_checked() {
             &format!("`bar.right[0].underline_width` must be finite and > 0, got {got}"),
         );
     }
+}
+
+#[test]
+fn minimap_lengths_are_checked() {
+    let minimap = |style: MinimapStyle| {
+        bar_with(WidgetConfig::Workspaces(WorkspacesOptions {
+            minimap_style: style,
+            ..WorkspacesOptions::default()
+        }))
+    };
+    minimap(MinimapStyle {
+        height: 0.5,
+        bottom: 0.0,
+        label_gap: Some(0.0),
+        ..MinimapStyle::default()
+    })
+    .validate()
+    .unwrap();
+    for (height, got) in [(0.0, "0"), (f32::NAN, "NaN")] {
+        assert_only(
+            minimap(MinimapStyle {
+                height,
+                ..MinimapStyle::default()
+            }),
+            "bar_style",
+            &format!("`bar.right[0].minimap_style.height` must be finite and > 0, got {got}"),
+        );
+    }
+    assert_only(
+        minimap(MinimapStyle {
+            bottom: -1.0,
+            ..MinimapStyle::default()
+        }),
+        "bar_style",
+        "`bar.right[0].minimap_style.bottom` must be finite and >= 0, got -1",
+    );
+    assert_only(
+        minimap(MinimapStyle {
+            label_gap: Some(f32::INFINITY),
+            ..MinimapStyle::default()
+        }),
+        "bar_style",
+        "`bar.right[0].minimap_style.label_gap` must be finite and >= 0",
+    );
 }
 
 #[test]

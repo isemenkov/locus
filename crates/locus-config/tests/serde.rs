@@ -3,9 +3,9 @@
 use locus_config::{
     BarConfig, BarHandoff, BarPosition, BarStyle, BatteryOptions, Binding, ClickCommands,
     ClockOptions, Color, Config, CpuOptions, Decoration, ItemStyle, Key, KeyboardLayoutOptions,
-    Modifiers, ScratchpadStates, TitleOptions, VolumeOptions, Wallpaper, WallpaperHandoff,
-    WallpaperMode, WidgetConfig, WidgetStyle, WorkspaceDef, WorkspaceStates, WorkspacesOptions,
-    cmd,
+    MinimapStyle, Modifiers, ScratchpadStates, TitleOptions, VolumeOptions, Wallpaper,
+    WallpaperHandoff, WallpaperMode, WidgetConfig, WidgetStyle, WorkspaceDef, WorkspaceStates,
+    WorkspacesOptions, cmd,
 };
 use locus_core::{Action, LayoutKind, WorkspaceNumber};
 use proptest::prelude::*;
@@ -323,6 +323,7 @@ fn workspace_item_styles_are_left_out_unless_set() {
         "underline_width",
         "\"workspace\"",
         "\"scratchpad\"",
+        "minimap_style",
     ] {
         assert!(!json.contains(key), "{json}");
     }
@@ -347,6 +348,15 @@ fn workspace_item_styles_are_left_out_unless_set() {
             open: style(8),
             urgent: style(9),
             hover: style(10),
+        },
+        minimap_style: MinimapStyle {
+            background: Some(Color::rgb(1, 2, 3)),
+            column: Some(Color::rgb(4, 5, 6)),
+            focused: Some(Color::rgb(7, 8, 9)),
+            viewport: Some(Color::rgb(10, 11, 12)),
+            height: 2.0,
+            bottom: 1.0,
+            label_gap: Some(3.0),
         },
         ..WorkspacesOptions::default()
     };

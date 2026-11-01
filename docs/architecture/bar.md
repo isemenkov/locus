@@ -307,7 +307,13 @@ locus-bar/src/
   `open`'s unset fields. `hover` goes over the item under the pointer.
   Paint per item: background (full item rectangle, not anti-aliased so
   neighbours meet without a seam), underline (`underline_width`, on the
-  bottom edge, below the minimap), text, minimap.
+  bottom edge, below the minimap), text, minimap. `minimap_style`
+  sets the strip's `background` (fill behind it, none by default),
+  `column` (unfocused, default `dim`), `focused` (default accent),
+  `viewport` outline (default widget foreground), `height` (3) and
+  `bottom` (2, gap above the bottom line); `label_gap` centres the
+  active item's text in the room above the strip less that gap,
+  instead of on the bar.
 - **Hover.** The transport keeps the pointer's logical x per surface
   (set on enter and motion, cleared on leave) and asks
   `Engine::hover` for the `HoverKey { group, widget, part }` under it;

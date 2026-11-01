@@ -13,8 +13,8 @@ use locus_bar::model::{
     TrayStatus, View, VolumeState,
 };
 use locus_config::{
-    BarConfig, ClickCommands, Color, Decoration, ItemStyle, PowerlineDirection, WidgetConfig,
-    WidgetStyle, WorkspacesOptions,
+    BarConfig, ClickCommands, Color, Decoration, ItemStyle, MinimapStyle, PowerlineDirection,
+    WidgetConfig, WidgetStyle, WorkspacesOptions,
 };
 use locus_core::{Command, ScratchpadStatus};
 use tiny_skia::{Pixmap, PixmapPaint, Transform};
@@ -728,6 +728,116 @@ fn workspaces_minimap_above_the_underline() {
         ..styled_workspaces()
     })));
     insta::assert_binary_snapshot!(".png", png(&mut engine, &edp(), 1));
+}
+
+fn minimap_rows(options: WorkspacesOptions) -> Pixmap {
+    let mut engine = engine(only(WidgetConfig::Workspaces(options)));
+    engine.paint(&edp(), WIDTH, 1, None).unwrap()
+}
+
+fn count(pixmap: &Pixmap, color: Color) -> usize {
+    pixmap
+        .pixels()
+        .iter()
+        .filter(|p| (p.red(), p.green(), p.blue(), p.alpha()) == (color.r, color.g, color.b, 255))
+        .count()
+}
+
+#[test]
+fn workspaces_minimap_colours() {
+    let background = Color::rgb(0x10, 0x80, 0x10);
+    let column = Color::rgb(0x20, 0x20, 0xf0);
+    let focused = Color::rgb(0xf0, 0x20, 0x20);
+    let viewport = Color::rgb(0xf0, 0xf0, 0x20);
+    let mut options = WorkspacesOptions {
+        minimap: true,
+        ..styled_workspaces()
+    };
+    let plain = minimap_rows(options.clone());
+    for color in [background, column, focused, viewport] {
+        assert_eq!(count(&plain, color), 0);
+    }
+    options.minimap_style = MinimapStyle {
+        background: Some(background),
+        column: Some(column),
+        focused: Some(focused),
+        viewport: Some(viewport),
+        ..MinimapStyle::default()
+    };
+    let styled = minimap_rows(options.clone());
+    for color in [background, column, focused, viewport] {
+        assert!(count(&styled, color) > 0, "{color:?}");
+    }
+    let mut engine = engine(only(WidgetConfig::Workspaces(options)));
+    insta::assert_binary_snapshot!(".png", png(&mut engine, &edp(), 1));
+}
+
+#[test]
+fn workspaces_minimap_label_gap_lifts_the_active_label() {
+    let white = Color::rgb(0xff, 0xff, 0xff);
+    let lowest = |pixmap: &Pixmap| {
+        let width = pixmap.width() as usize;
+        pixmap
+            .pixels()
+            .iter()
+            .enumerate()
+            .filter(|(_, p)| (p.red(), p.green(), p.blue()) == (white.r, white.g, white.b))
+            .map(|(i, _)| i / width)
+            .max()
+            .unwrap()
+    };
+    let options = WorkspacesOptions {
+        minimap: true,
+        ..styled_workspaces()
+    };
+    let centred = lowest(&minimap_rows(options.clone()));
+    let gap = 3.0;
+    let mut lifted = options;
+    lifted.minimap_style.label_gap = Some(gap);
+    let pixmap = minimap_rows(lifted);
+    let height = f32::from(u16::try_from(pixmap.height()).unwrap());
+    let style = MinimapStyle::default();
+    let strip_top =
+        height - WorkspacesOptions::DEFAULT_UNDERLINE_WIDTH - style.bottom - style.height;
+    let raised = lowest(&pixmap);
+    assert!(raised < centred, "{raised} < {centred}");
+    let raised = f32::from(u16::try_from(raised).unwrap());
+    assert!(raised + 1.0 <= strip_top, "{raised} above {strip_top}");
+}
+
+#[test]
+fn workspaces_minimap_geometry() {
+    let column = Color::rgb(0x20, 0x20, 0xf0);
+    let rows = |height: f32, bottom: f32| {
+        let mut options = WorkspacesOptions {
+            minimap: true,
+            ..styled_workspaces()
+        };
+        options.minimap_style = MinimapStyle {
+            column: Some(column),
+            focused: Some(column),
+            height,
+            bottom,
+            ..MinimapStyle::default()
+        };
+        let pixmap = minimap_rows(options);
+        let width = pixmap.width() as usize;
+        let mut rows: Vec<usize> = pixmap
+            .pixels()
+            .iter()
+            .enumerate()
+            .filter(|(_, p)| (p.red(), p.green(), p.blue()) == (column.r, column.g, column.b))
+            .map(|(i, _)| i / width)
+            .collect();
+        rows.dedup();
+        rows.sort_unstable();
+        rows.dedup();
+        (pixmap.height() as usize, rows)
+    };
+    let (height, thin) = rows(1.0, 0.0);
+    assert_eq!(thin, vec![height - 3]);
+    let (_, thick) = rows(4.0, 1.0);
+    assert_eq!(thick, (height - 7..height - 3).collect::<Vec<_>>());
 }
 
 #[test]

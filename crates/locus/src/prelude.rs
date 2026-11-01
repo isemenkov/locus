@@ -6,11 +6,11 @@ pub use locus_config::{
     AccelProfile, Appearance, BarConfig, BarPosition, BarStyle, BatteryOptions, BluetoothOptions,
     Border, ClickCommands, ClickMethod, ClockOptions, Color, Config, ConfigBuilder, CpuOptions,
     Decoration, Example, InputConfig, ItemStyle, Key, KeyboardConfig, KeyboardLayoutOptions,
-    LayoutIcons, LayoutOptions, MemoryOptions, ModeConfig, Modifiers, MouseConfig, MprisOptions,
-    NetSpeedOptions, NetworkOptions, Output, OutputConfig, PowerlineDirection, RuleBuilder as Rule,
-    Scratchpad, ScratchpadStates, TemperatureOptions, TitleOptions, TouchpadConfig, TrayOptions,
-    ValidConfig, VolumeOptions, Wallpaper, WallpaperMode, WidgetConfig, WidgetStyle, Width,
-    WorkspaceStates, WorkspacesOptions, cmd,
+    LayoutIcons, LayoutOptions, MemoryOptions, MinimapStyle, ModeConfig, Modifiers, MouseConfig,
+    MprisOptions, NetSpeedOptions, NetworkOptions, Output, OutputConfig, PowerlineDirection,
+    RuleBuilder as Rule, Scratchpad, ScratchpadStates, TemperatureOptions, TitleOptions,
+    TouchpadConfig, TrayOptions, ValidConfig, VolumeOptions, Wallpaper, WallpaperMode,
+    WidgetConfig, WidgetStyle, Width, WorkspaceStates, WorkspacesOptions, cmd,
 };
 pub use locus_core::{
     Action, ColumnWidth, Command, Direction, LayoutKind, OutputName, OutputRef, ScratchpadName,

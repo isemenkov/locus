@@ -148,6 +148,21 @@ impl Cx<'_> {
         limit: Option<f32>,
         color: Color,
     ) {
+        let centre = self.height / 2.0;
+        self.draw_at(pixmap, look, text, (x, centre), limit, color);
+    }
+
+    /// [`Cx::draw`] with each run centred on `centre` instead of the
+    /// bar's middle.
+    pub fn draw_at(
+        &mut self,
+        pixmap: &mut Pixmap,
+        look: &Look,
+        text: &Line,
+        (x, centre): (f32, f32),
+        limit: Option<f32>,
+        color: Color,
+    ) {
         let mut x = x;
         let mut room = limit;
         for (text, size, gap) in self.runs(look, text) {
@@ -164,7 +179,7 @@ impl Cx<'_> {
             let width = self.text.measure(run, self.scale);
             let cut = room.filter(|room| overflows(width, *room));
             self.text
-                .draw(pixmap, run, x, self.height / 2.0, cut, color, self.scale);
+                .draw(pixmap, run, x, centre, cut, color, self.scale);
             if cut.is_some() {
                 break;
             }

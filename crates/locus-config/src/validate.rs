@@ -149,8 +149,10 @@ impl Config {
     ///    width;
     /// 9. bar: height at least 1, a non-empty font stack when enabled,
     ///    non-empty script and click commands, style paddings, workspaces
-    ///    `item_padding`, spacing, margin and decoration radii finite and
-    ///    `>= 0`, workspaces `underline_width` finite and `> 0`, icon sizes finite,
+    ///    `item_padding`, minimap `bottom` and `label_gap`, spacing, margin
+    ///    and decoration radii finite and `>= 0`, workspaces
+    ///    `underline_width` and minimap `height` finite and `> 0`, icon
+    ///    sizes finite,
     ///    `> 0` and at most the height, title and mpris
     ///    `max_chars` at least 1; then widget options: formats parse and
     ///    use only their widget's placeholders, clock formats format a
@@ -870,15 +872,25 @@ impl Validator<'_> {
                     if let Some(padding) = o.item_padding {
                         lengths.push((format!("{group}[{i}].item_padding"), padding));
                     }
-                    if !(o.underline_width.is_finite() && o.underline_width > 0.0) {
-                        self.push(
-                            ConfigErrorKind::InvalidBarStyle {
-                                field: format!("{group}[{i}].underline_width"),
-                                value: f64::from(o.underline_width),
-                                expected: "finite and > 0",
-                            },
-                            None,
-                        );
+                    let minimap = &o.minimap_style;
+                    lengths.push((format!("{group}[{i}].minimap_style.bottom"), minimap.bottom));
+                    if let Some(gap) = minimap.label_gap {
+                        lengths.push((format!("{group}[{i}].minimap_style.label_gap"), gap));
+                    }
+                    for (field, value) in [
+                        ("underline_width", o.underline_width),
+                        ("minimap_style.height", minimap.height),
+                    ] {
+                        if !(value.is_finite() && value > 0.0) {
+                            self.push(
+                                ConfigErrorKind::InvalidBarStyle {
+                                    field: format!("{group}[{i}].{field}"),
+                                    value: f64::from(value),
+                                    expected: "finite and > 0",
+                                },
+                                None,
+                            );
+                        }
                     }
                 }
             }

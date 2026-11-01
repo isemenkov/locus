@@ -245,10 +245,21 @@ fn bar() -> BarConfig {
                     },
                     ..Default::default()
                 },
+                // Minimap: strip, column, focused column and viewport outline colours;
+                // strip thickness, gap above the bottom line and gap between the
+                // active label and the strip (logical px).
+                minimap_style: MinimapStyle {
+                    background: color(GRAY1),
+                    column: color(GRAY5),
+                    focused: color(WHITE1),
+                    viewport: color(FOREGROUND),
+                    height: 2.0,
+                    bottom: 1.0,
+                    label_gap: Some(2.0),
+                },
                 // Colours, font, decoration and icon size over the bar's; no padding
                 // at the widget's outer edges (logical px).
                 style: WidgetStyle {
-                    padding: Some(0.0),
                     ..segment(GRAY1, PowerlineDirection::Right)
                 },
                 // Every other option at its default.

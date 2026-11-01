@@ -127,7 +127,8 @@ pub enum PowerlineDirection {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct WorkspacesOptions {
-    /// The active workspace's track under its number.
+    /// The active workspace's track under its number, drawn with
+    /// `minimap_style`.
     pub minimap: bool,
     /// The scratchpad zone after the workspaces.
     pub scratchpads: bool,
@@ -144,6 +145,8 @@ pub struct WorkspacesOptions {
     pub workspace: WorkspaceStates,
     #[serde(skip_serializing_if = "is_default")]
     pub scratchpad: ScratchpadStates,
+    #[serde(skip_serializing_if = "is_default")]
+    pub minimap_style: MinimapStyle,
     pub style: WidgetStyle,
 }
 
@@ -161,7 +164,51 @@ impl Default for WorkspacesOptions {
             underline_width: Self::DEFAULT_UNDERLINE_WIDTH,
             workspace: WorkspaceStates::default(),
             scratchpad: ScratchpadStates::default(),
+            minimap_style: MinimapStyle::default(),
             style: WidgetStyle::default(),
+        }
+    }
+}
+
+/// The minimap's colours and geometry; unset colours keep the built-in
+/// ones.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct MinimapStyle {
+    /// Fills the strip's area behind the columns. `None` draws none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub background: Option<Color>,
+    /// Unfocused columns. `None` takes the bar's `dim`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub column: Option<Color>,
+    /// The focused column. `None` takes the accent.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub focused: Option<Color>,
+    /// The visible part's outline. `None` takes the widget's text colour.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub viewport: Option<Color>,
+    /// Logical pixels of the strip's thickness.
+    pub height: f32,
+    /// Logical pixels between the strip and the item's bottom line (or
+    /// bottom edge without one).
+    pub bottom: f32,
+    /// Logical pixels between the active item's text and the strip: the
+    /// text is centred in the room above the strip less this. `None`
+    /// centres it on the bar like the other items.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub label_gap: Option<f32>,
+}
+
+impl Default for MinimapStyle {
+    fn default() -> Self {
+        Self {
+            background: None,
+            column: None,
+            focused: None,
+            viewport: None,
+            height: 3.0,
+            bottom: 2.0,
+            label_gap: None,
         }
     }
 }
