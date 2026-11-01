@@ -7,6 +7,15 @@ use serde::{Deserialize, Serialize};
 pub struct InputConfig {
     pub touchpad: TouchpadConfig,
     pub mouse: MouseConfig,
+    pub cursor: CursorConfig,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct CursorConfig {
+    /// Hide the cursor after this long without pointer input; `0` never
+    /// hides it.
+    pub hide_after_ms: u32,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

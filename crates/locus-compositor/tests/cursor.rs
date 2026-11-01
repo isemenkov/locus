@@ -2,8 +2,11 @@
 
 mod common;
 
-use common::{Client, CursorShape, Harness, OUTPUT, Toplevel, config};
+use std::time::Duration;
+
+use common::{BTN_LEFT, Client, CursorShape, Harness, OUTPUT, PointerEvent, Toplevel, config};
 use locus_compositor::CursorShown;
+use locus_config::{CursorConfig, InputConfig};
 use wayland_client::Proxy;
 
 /// A full-output window, drawn, with the pointer at `400,300` on it.
@@ -128,4 +131,133 @@ fn moving_the_cursor_redraws_only_its_output() {
         h.comp.cursor_shown("DP-1").cloned(),
         Some(named("default", (1925.0, 5.0)))
     );
+}
+
+fn hiding_after(ms: u32) -> Harness {
+    Harness::new(
+        config()
+            .input(InputConfig {
+                cursor: CursorConfig { hide_after_ms: ms },
+                ..InputConfig::default()
+            })
+            .build(),
+    )
+}
+
+fn wait(h: &mut Harness, client: &mut Client, ms: u64) {
+    client.data.pointer_events.clear();
+    h.clock.advance(Duration::from_millis(ms));
+    h.comp.tick();
+    h.idle();
+    client.roundtrip(&mut h.comp);
+}
+
+#[test]
+fn an_idle_cursor_hides_and_leaves_the_surface() {
+    let mut h = hiding_after(1000);
+    let mut client = h.client();
+    let window = pointed_window(&mut h, &mut client);
+    let index = window.surface_index(&client);
+    wait(&mut h, &mut client, 999);
+    assert_eq!(shown(&h), Some(named("default", (400.0, 300.0))));
+    assert_eq!(client.data.pointer_events, []);
+    wait(&mut h, &mut client, 1);
+    assert_eq!(shown(&h), None);
+    assert_eq!(
+        client.data.pointer_events,
+        [PointerEvent::Leave {
+            surface: Some(index)
+        }]
+    );
+    assert_eq!(h.comp.cursor(), Some((400.0, 300.0)), "position kept");
+}
+
+#[test]
+fn motion_shows_a_hidden_cursor_and_reenters() {
+    let mut h = hiding_after(1000);
+    let mut client = h.client();
+    let window = pointed_window(&mut h, &mut client);
+    let index = window.surface_index(&client);
+    wait(&mut h, &mut client, 1000);
+    assert_eq!(shown(&h), None);
+    client.data.pointer_events.clear();
+    h.comp.pointer_move(OUTPUT, 500.0, 350.0);
+    client.roundtrip(&mut h.comp);
+    h.idle();
+    assert_eq!(shown(&h), Some(named("default", (500.0, 350.0))));
+    assert!(
+        client
+            .data
+            .pointer_events
+            .iter()
+            .any(|e| matches!(e, PointerEvent::Enter { surface: Some(s), .. } if *s == index)),
+        "{:?}",
+        client.data.pointer_events
+    );
+}
+
+#[test]
+fn a_button_on_a_hidden_cursor_reenters_then_presses() {
+    let mut h = hiding_after(1000);
+    let mut client = h.client();
+    let window = pointed_window(&mut h, &mut client);
+    let index = window.surface_index(&client);
+    wait(&mut h, &mut client, 1000);
+    client.data.pointer_events.clear();
+    h.comp.pointer_button(BTN_LEFT, true);
+    client.roundtrip(&mut h.comp);
+    h.idle();
+    let events = &client.data.pointer_events;
+    let entered = events
+        .iter()
+        .position(|e| matches!(e, PointerEvent::Enter { surface: Some(s), .. } if *s == index));
+    let pressed = events.iter().position(|e| {
+        *e == PointerEvent::Button {
+            button: BTN_LEFT,
+            pressed: true,
+        }
+    });
+    assert!(
+        entered.is_some() && entered < pressed,
+        "enter before press: {events:?}"
+    );
+    assert_eq!(shown(&h), Some(named("default", (400.0, 300.0))));
+}
+
+#[test]
+fn a_zero_timeout_never_hides() {
+    let mut h = hiding_after(0);
+    let mut client = h.client();
+    pointed_window(&mut h, &mut client);
+    wait(&mut h, &mut client, 3_600_000);
+    assert_eq!(shown(&h), Some(named("default", (400.0, 300.0))));
+}
+
+#[test]
+fn a_held_button_keeps_the_cursor_until_released() {
+    let mut h = hiding_after(1000);
+    let mut client = h.client();
+    pointed_window(&mut h, &mut client);
+    h.comp.pointer_button(BTN_LEFT, true);
+    client.roundtrip(&mut h.comp);
+    wait(&mut h, &mut client, 5000);
+    assert_eq!(shown(&h), Some(named("default", (400.0, 300.0))));
+    h.comp.pointer_button(BTN_LEFT, false);
+    client.roundtrip(&mut h.comp);
+    wait(&mut h, &mut client, 999);
+    assert_eq!(shown(&h), Some(named("default", (400.0, 300.0))));
+    wait(&mut h, &mut client, 1);
+    assert_eq!(shown(&h), None);
+}
+
+#[test]
+fn keyboard_input_leaves_a_hidden_cursor_hidden() {
+    let mut h = hiding_after(1000);
+    let mut client = h.client();
+    pointed_window(&mut h, &mut client);
+    wait(&mut h, &mut client, 1000);
+    assert_eq!(shown(&h), None);
+    h.press(&[30]);
+    h.idle();
+    assert_eq!(shown(&h), None);
 }

@@ -457,7 +457,7 @@ fn outputs_and_input_have_a_wire_form() {
                 {"name": "eDP-1", "scale": 1.5, "mode": {"width": 2880, "height": 1800}},
                 {"name": "DP-1", "enabled": false, "position": [2880, 0]}
             ],
-            "input": {"touchpad": {"tap": false, "click_method": "button_areas"}, "mouse": {"accel_profile": "flat"}}
+            "input": {"touchpad": {"tap": false, "click_method": "button_areas"}, "mouse": {"accel_profile": "flat"}, "cursor": {"hide_after_ms": 5000}}
         }"#,
     )
     .unwrap();
@@ -478,6 +478,9 @@ fn outputs_and_input_have_a_wire_form() {
                 accel_profile: locus_config::AccelProfile::Flat,
                 ..Default::default()
             },
+            cursor: locus_config::CursorConfig {
+                hide_after_ms: 5000,
+            },
         })
         .build();
     assert_eq!(config, expected);
@@ -486,6 +489,7 @@ fn outputs_and_input_have_a_wire_form() {
     assert!(Config::default().input.touchpad.tap);
     assert!(Config::default().input.touchpad.natural_scroll);
     assert!(!Config::default().input.mouse.natural_scroll);
+    assert_eq!(Config::default().input.cursor.hide_after_ms, 0);
 }
 
 #[test]

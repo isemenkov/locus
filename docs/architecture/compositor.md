@@ -246,7 +246,15 @@ locus-compositor/src/
   `XCURSOR_SIZE`, default `default`/24, loaded at size × output scale,
   nearest nominal size, multi-frame cursors animated by their delays;
   unknown names → `default`, no `default` → a built-in arrow). Hidden →
-  nothing. winit hides the host cursor. Children inherit the user's
+  nothing. Idle hiding (`input.cursor.hide_after_ms` > 0, as sway's
+  `hide_cursor`): pointer input of any kind stamps `pointer_idle`; a
+  calloop timer (and `tick()`) runs `hide_check`, which, once the timeout
+  passed and no grab is active, stops drawing the cursor (also in
+  screencopy) and sends a focus-less motion so the client gets `leave`.
+  The position is kept; `pointer_refresh` leaves the focus empty. The
+  next pointer input draws it again and re-enters the surface under it
+  before handling the event, so a click lands as usual; keyboard input
+  does not show it. winit hides the host cursor. Children inherit the user's
   `XCURSOR_*` from the environment; nothing is set.
 - **Client supervisors.** One `ClientSupervisor` each for the bar and
   the wallpaper, set by `HeadlessSpec.bar` and `.wallpaper`:

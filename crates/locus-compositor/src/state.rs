@@ -62,6 +62,7 @@ use crate::handlers::screencopy::ScreencopyState;
 use crate::handlers::selection::DndIcon;
 use crate::handlers::session_lock::SessionLock;
 use crate::ipc_server::IpcServer;
+use crate::pointer::CursorIdle;
 use crate::present::Presented;
 use crate::windows::Windows;
 use crate::{CompositorError, OutputSpec, convert, frame, outputs};
@@ -109,10 +110,6 @@ pub(crate) struct Shell {
     pub(crate) keymap: Keymap,
     pub(crate) repeat: Repeat,
     pub(crate) outputs: Vec<OutputConfig>,
-    #[cfg_attr(
-        not(feature = "udev"),
-        allow(dead_code, reason = "only libinput devices take input settings")
-    )]
     pub(crate) input: InputConfig,
 }
 
@@ -185,6 +182,7 @@ pub(crate) struct LocusState {
     pub(crate) cursor: Option<Point<Logical>>,
     /// Something drawn changed: the surface under the cursor may differ.
     pub(crate) pointer_stale: bool,
+    pub(crate) pointer_idle: CursorIdle,
     /// What the pointer focus asked the cursor to look like.
     pub(crate) cursor_status: CursorImageStatus,
     pub(crate) cursors: Cursors,
@@ -304,6 +302,7 @@ impl LocusState {
         let activation_state = XdgActivationState::new::<Self>(&display);
         let kde_decoration_state =
             KdeDecorationState::new::<Self>(&display, KdeDefaultMode::Server);
+        let pointer_idle = CursorIdle::Since(clock.now());
         let mut state = Self {
             display,
             handle,
@@ -337,6 +336,7 @@ impl LocusState {
             pointer,
             cursor: None,
             pointer_stale: false,
+            pointer_idle,
             cursor_status: CursorImageStatus::Named(CursorIcon::Default),
             cursors: Cursors::from_env(),
             next_shell_surface: 1,

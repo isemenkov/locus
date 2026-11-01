@@ -18,6 +18,8 @@
 //! Popups of a layer surface are hit before every surface of its level.
 //! There is no focus-follows-mouse.
 
+use std::time::{Duration, Instant};
+
 use locus_core::{Action, Logical, OutputId, Point, Rect, Vector, WindowId};
 use locus_wm::Event;
 use locus_wm::layout::border_content;
@@ -109,6 +111,14 @@ pub(crate) fn axis<B: InputBackend>(event: &impl PointerAxisEvent<B>) -> Pointer
     }
 }
 
+/// Whether the cursor is drawn: since when no pointer input came, or
+/// hidden after idling (not drawn, no pointer focus).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum CursorIdle {
+    Since(Instant),
+    Hidden,
+}
+
 /// What is under the cursor.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Hit {
@@ -127,6 +137,12 @@ pub(crate) struct Hit {
 impl LocusState {
     pub(crate) fn pointer_input(&mut self, input: PointerInput, time: u32) {
         self.input_activity();
+        let hidden = self.pointer_idle == CursorIdle::Hidden;
+        self.pointer_idle = CursorIdle::Since(self.clock.now());
+        if hidden {
+            self.schedule_cursor_frame();
+            self.pointer_motion(time);
+        }
         match input {
             PointerInput::Motion { output, position } => {
                 let Some(entry) = self.outputs.iter().find(|entry| entry.id == output) else {
@@ -458,17 +474,56 @@ impl LocusState {
 
     /// Moves the pointer focus when the surface under a still cursor
     /// changed: something mapped, unmapped or moved, or a grab ended.
+    /// A hidden cursor keeps no focus until the next pointer input.
     pub(crate) fn pointer_refresh(&mut self, time: u32) {
         let Some(cursor) = self.cursor else {
             return;
         };
-        if self.pointer.is_grabbed() {
+        if self.pointer.is_grabbed() || self.pointer_idle == CursorIdle::Hidden {
             return;
         }
         let hit = self.hit(cursor).map(|hit| hit.surface);
         if hit != self.pointer.current_focus() {
             self.pointer_motion(time);
         }
+    }
+
+    /// Hides the cursor once `input.cursor.hide_after_ms` passed without
+    /// pointer input and no grab is active: not drawn, and the pointer
+    /// focus left so hover effects end. Returns how long until the next
+    /// check is useful, `None` when none is (off, hidden, no cursor yet).
+    pub(crate) fn hide_check(&mut self, time: u32) -> Option<Duration> {
+        let timeout = Duration::from_millis(u64::from(self.shell.input.cursor.hide_after_ms));
+        let CursorIdle::Since(seen) = self.pointer_idle else {
+            return None;
+        };
+        if timeout.is_zero() || self.cursor.is_none() {
+            return None;
+        }
+        if self.pointer.is_grabbed() {
+            return Some(timeout);
+        }
+        let idle = self.clock.now().saturating_duration_since(seen);
+        let remaining = timeout.saturating_sub(idle);
+        if !remaining.is_zero() {
+            return Some(remaining);
+        }
+        self.pointer_idle = CursorIdle::Hidden;
+        self.schedule_cursor_frame();
+        let location = self.cursor.map(|c| (c.x, c.y).into()).unwrap_or_default();
+        let pointer = self.pointer.clone();
+        pointer.motion(
+            self,
+            None,
+            &MotionEvent {
+                location,
+                serial: SERIAL_COUNTER.next_serial(),
+                time,
+            },
+        );
+        pointer.frame(self);
+        self.update_constraint();
+        None
     }
 
     /// The topmost surface accepting input at `point`.

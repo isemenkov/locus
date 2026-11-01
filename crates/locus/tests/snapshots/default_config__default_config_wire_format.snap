@@ -679,6 +679,9 @@ expression: config
       "natural_scroll": false,
       "accel_speed": 0.0,
       "accel_profile": "adaptive"
+    },
+    "cursor": {
+      "hide_after_ms": 0
     }
   },
   "xwayland": {

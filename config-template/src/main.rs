@@ -177,6 +177,13 @@ fn config() -> Config {
         options: "grp:lctrl_lshift_toggle".into(),
         ..KeyboardConfig::default()
     })
+    // Hide the cursor after 5 s without pointer input; 0 never hides it.
+    .input(InputConfig {
+        cursor: CursorConfig {
+            hide_after_ms: 5000,
+        },
+        ..InputConfig::default()
+    })
     // Image of every workspace, absolute or `~/` path.
     .wallpaper(WALLPAPER)
     // Spawned once at startup, in this order.

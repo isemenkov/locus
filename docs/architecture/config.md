@@ -71,9 +71,12 @@ fn config_is_valid() {
   position. `input: InputConfig { touchpad: TouchpadConfig { tap,
   natural_scroll, disable_while_typing, accel_speed, accel_profile,
   middle_emulation, click_method }, mouse: MouseConfig { natural_scroll,
-  accel_speed, accel_profile } }`, applied best-effort by libinput
-  capability (a device that taps is a touchpad). Defaults: tap and
-  natural scroll on touchpads, neither on mice.
+  accel_speed, accel_profile }, cursor: CursorConfig { hide_after_ms }
+  }`, touchpad and mouse applied best-effort by libinput capability (a
+  device that taps is a touchpad). Defaults: tap and natural scroll on
+  touchpads, neither on mice. `cursor.hide_after_ms` hides the cursor
+  after that long without pointer input (sway's `hide_cursor`); `0`, the
+  default, never hides it.
 - **Wallpaper.** `wallpaper: WallpaperConfig { default:
   Option<WallpaperImage>, workspaces: BTreeMap<WorkspaceNumber,
   WallpaperImage> }`, `WallpaperImage { path, mode: WallpaperMode (fill,

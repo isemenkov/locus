@@ -46,7 +46,9 @@ pub use bar::{
 pub use builder::{ConfigBuilder, Example, RuleBuilder, Scratchpad, Width, cmd};
 pub use config::{Config, KeyboardConfig, WorkspaceDef, XwaylandConfig};
 pub use error::{ConfigError, ConfigErrorKind, ConfigErrors};
-pub use input::{AccelProfile, ClickMethod, InputConfig, MouseConfig, TouchpadConfig};
+pub use input::{
+    AccelProfile, ClickMethod, CursorConfig, InputConfig, MouseConfig, TouchpadConfig,
+};
 pub use keys::{Binding, Key, Modifiers, key_to_lower};
 pub use output::{ModeConfig, Output, OutputConfig};
 pub use validate::{ShellConfig, ValidConfig, is_bar_text_name};

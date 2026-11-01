@@ -18,6 +18,7 @@ use smithay::wayland::compositor::{TraversalAction, with_states, with_surface_tr
 use crate::convert;
 use crate::cursor::Icon;
 use crate::handlers::layer_shell;
+use crate::pointer::CursorIdle;
 use crate::state::{LocusState, OutputEntry};
 
 /// One output's frame: the layers `locus-render` planned and the surfaces
@@ -229,8 +230,11 @@ fn dnd_icon(
     Some((icon.surface.clone(), at))
 }
 
-/// The cursor if it is on output `index`.
+/// The cursor if it is on output `index` and not hidden.
 fn cursor(state: &mut LocusState, index: usize) -> Option<CursorDraw> {
+    if state.pointer_idle == CursorIdle::Hidden {
+        return None;
+    }
     let entry = &state.outputs[index];
     let position = state.cursor.filter(|&c| entry.rect.contains(c))?;
     let local = position - entry.rect.origin.to_vector();

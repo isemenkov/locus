@@ -7,6 +7,15 @@ pins one release through its `tag`; `locus-bar` and `locus-wallpaper` must
 come from the same one. Every change has its own version; versions marked
 `(untagged)` have no tag and are reached only through a branch or commit.
 
+## [0.5.21] - 2026-11-01 (untagged)
+
+### Added
+
+- `input.cursor.hide_after_ms`: the cursor hides after that long
+  without pointer input, and the window under it gets a pointer leave,
+  as sway's `hide_cursor`; the next pointer input shows it again. `0`,
+  the default, never hides it. The template hides it after 5 s.
+
 ## [0.5.20] - 2026-11-01 (untagged)
 
 ### Added

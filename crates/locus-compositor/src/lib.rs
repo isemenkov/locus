@@ -402,6 +402,8 @@ impl Compositor {
             })
             .map_err(event_loop_error)?;
 
+        state.hide_timer()?;
+
         for output in &spec.outputs {
             state.add_output(output);
         }
@@ -556,6 +558,7 @@ impl LocusState {
         self.reap();
         self.expire_tokens();
         self.lock_check();
+        self.hide_check(convert::millis(self.started.elapsed()));
         #[cfg(feature = "xwayland")]
         self.xwayland_tick();
         let now = self.clock.now();
@@ -568,6 +571,22 @@ impl LocusState {
         };
         self.wallpaper.tick(now, session, &self.handle);
         self.bar.tick(now, session, &self.handle);
+    }
+
+    /// Checks for an idle cursor when the last pointer input is
+    /// `input.cursor.hide_after_ms` old; no timer when that is 0.
+    fn hide_timer(&self) -> Result<(), CompositorError> {
+        let hide_after = Duration::from_millis(u64::from(self.shell.input.cursor.hide_after_ms));
+        if hide_after.is_zero() {
+            return Ok(());
+        }
+        self.handle
+            .insert_source(Timer::from_duration(hide_after), move |_, (), state| {
+                let time = convert::millis(state.started.elapsed());
+                TimeoutAction::ToDuration(state.hide_check(time).unwrap_or(hide_after))
+            })
+            .map_err(event_loop_error)?;
+        Ok(())
     }
 
     /// The wallpaper, then the bar: both before autostart.
@@ -823,7 +842,8 @@ mod test_support {
             }
         }
 
-        /// What the 1 s timer does: `Event::Tick` and child reaping.
+        /// What the 1 s timer does: `Event::Tick`, child reaping and the
+        /// idle cursor check.
         pub fn tick(&mut self) {
             self.state.tick();
         }
