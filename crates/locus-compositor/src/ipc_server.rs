@@ -9,9 +9,11 @@ use std::path::{Path, PathBuf};
 use locus_core::{Action, StateChange};
 use locus_ipc::{
     Codec, Envelope, ErrorCode, Event, IpcError, JsonLines, LineBuffer, Message, Request, Topic,
+    ToplevelState, ToplevelStatus,
 };
 use smithay::reexports::calloop::generic::Generic;
 use smithay::reexports::calloop::{Interest, Mode, PostAction, RegistrationToken};
+use smithay::reexports::wayland_server::Resource;
 use tracing::{debug, error, info, warn};
 
 use crate::CompositorError;
@@ -360,6 +362,7 @@ impl LocusState {
                 state: self.wm.snapshot(),
                 xwayland: self.xwayland_status(),
                 keyboard: self.keyboard_layout.clone(),
+                toplevels: self.toplevel_statuses(),
             },
             Request::Workspaces => Message::Workspaces {
                 workspaces: locus_ipc::workspaces(&self.wm.snapshot()),
@@ -381,12 +384,73 @@ impl LocusState {
                 texts: self.ipc.bar_texts.clone(),
             },
             Request::FrameStats { reset } => self.ipc_frame_stats(reset),
+            Request::LogFilter { filter } => self.ipc_log_filter(filter.as_deref()),
             _ => Message::Error(IpcError::new(
                 ErrorCode::Internal,
                 "request not implemented by this server",
             )),
         };
         self.ipc.send(id, &Envelope::new(request.id, reply));
+    }
+
+    fn ipc_log_filter(&mut self, filter: Option<&str>) -> Message {
+        if let Some(filter) = filter {
+            if let Err(err) = self.log_control.set_filter(filter) {
+                return Message::Error(IpcError::new(
+                    ErrorCode::InvalidRequest,
+                    format!("log filter {filter:?} not valid: {err}"),
+                ));
+            }
+            info!(filter = %self.log_control.filter(), "log filter changed");
+        }
+        Message::LogFilter {
+            filter: self.log_control.filter(),
+        }
+    }
+
+    /// Every toplevel, placed ones by window id first.
+    fn toplevel_statuses(&self) -> Vec<ToplevelStatus> {
+        let mut toplevels: Vec<ToplevelStatus> = self
+            .windows
+            .all()
+            .filter_map(|entry| {
+                let toplevel = entry.toplevel()?;
+                let surface = toplevel.wl_surface();
+                let props = self.windows.props(toplevel);
+                let pid = surface
+                    .client()
+                    .and_then(|client| client.get_credentials(&self.display).ok())
+                    .and_then(|credentials| u32::try_from(credentials.pid).ok());
+                let buffer = smithay::backend::renderer::utils::with_renderer_surface_state(
+                    surface,
+                    |state| state.buffer().is_some(),
+                )
+                .unwrap_or(false);
+                let status = match entry.id {
+                    None => ToplevelState::Unannounced,
+                    Some(_) if entry.has_buffer => ToplevelState::Mapped,
+                    Some(_) => ToplevelState::Pending,
+                };
+                Some(ToplevelStatus {
+                    window: entry.id,
+                    app_id: props.app_id,
+                    title: props.title,
+                    pid,
+                    status,
+                    configured: toplevel.is_initial_configure_sent(),
+                    buffer,
+                })
+            })
+            .collect();
+        toplevels.sort_by(|a, b| {
+            (a.window.is_none(), a.window, a.pid, &a.app_id).cmp(&(
+                b.window.is_none(),
+                b.window,
+                b.pid,
+                &b.app_id,
+            ))
+        });
+        toplevels
     }
 
     fn ipc_frame_stats(&mut self, reset: bool) -> Message {

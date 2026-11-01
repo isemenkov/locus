@@ -26,11 +26,13 @@ use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use locus_compositor::{Compositor, CompositorError};
+use locus_compositor::{Compositor, CompositorError, LogControl};
 use locus_config::{Config, ValidConfig};
 use locus_core::SystemClock;
 use tracing::{error, warn};
-use tracing_subscriber::EnvFilter;
+use tracing_subscriber::layer::SubscriberExt;
+use tracing_subscriber::util::SubscriberInitExt;
+use tracing_subscriber::{EnvFilter, Registry, fmt, reload};
 
 pub mod prelude;
 
@@ -44,7 +46,7 @@ pub use locus_config as config;
 ///
 /// An invalid config prints every problem to stderr and fails without
 /// starting anything. Logging goes to stderr, filtered by `RUST_LOG`
-/// (default `locus=info`).
+/// (default `locus=info`) until `locusctl debug log` replaces the filter.
 ///
 /// The backend is `LOCUS_BACKEND` (`winit`, `udev` or `headless`); without
 /// it, Locus inside another session (`WAYLAND_DISPLAY` or `DISPLAY` set)
@@ -78,13 +80,13 @@ pub fn run(config: Config) -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
-    init_tracing();
+    let filter = init_tracing();
     install_panic_hook();
     let (kind, choice) = backend::from_env();
     let log = std::env::var_os("LOCUS_RECORD")
         .filter(|path| !path.is_empty())
         .and_then(|path| open_log(&PathBuf::from(path)));
-    match start(valid, choice, log) {
+    match start(valid, choice, log, filter) {
         Ok(()) => ExitCode::SUCCESS,
         Err(err) => {
             eprintln!("error[{}]: {err}", err.code());
@@ -103,21 +105,43 @@ fn start(
     valid: ValidConfig,
     backend: locus_compositor::BackendChoice,
     log: Option<Box<dyn Write>>,
+    filter: Option<ReloadFilter>,
 ) -> Result<(), CompositorError> {
     let mut compositor = match log {
         Some(log) => Compositor::recording(valid, backend, Box::new(SystemClock), log)?,
         None => Compositor::new(valid, backend)?,
     };
+    if let Some(filter) = filter {
+        compositor.set_log_control(Box::new(filter));
+    }
     compositor.autostart();
     compositor.run()
 }
 
-fn init_tracing() {
+/// Installs the stderr subscriber; `None` when one is already installed.
+fn init_tracing() -> Option<ReloadFilter> {
     let filter = EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("locus=info"));
-    let _ = tracing_subscriber::fmt()
-        .with_env_filter(filter)
-        .with_writer(std::io::stderr)
-        .try_init();
+    let (filter, handle) = reload::Layer::new(filter);
+    tracing_subscriber::registry()
+        .with(filter)
+        .with(fmt::layer().with_writer(std::io::stderr))
+        .try_init()
+        .ok()?;
+    Some(ReloadFilter(handle))
+}
+
+/// The installed subscriber's filter, replaced in place.
+struct ReloadFilter(reload::Handle<EnvFilter, Registry>);
+
+impl LogControl for ReloadFilter {
+    fn filter(&self) -> String {
+        self.0.with_current(ToString::to_string).unwrap_or_default()
+    }
+
+    fn set_filter(&mut self, filter: &str) -> Result<(), String> {
+        let filter = EnvFilter::try_new(filter).map_err(|err| err.to_string())?;
+        self.0.reload(filter).map_err(|err| err.to_string())
+    }
 }
 
 /// The event log at `path`, readable by its owner only; `None` (and a
@@ -171,4 +195,21 @@ fn install_panic_hook() {
         }
         default(info);
     }));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reload_filter_replaces_valid_filters_only() {
+        let (layer, handle) = reload::Layer::new(EnvFilter::new("locus=info"));
+        let mut control = ReloadFilter(handle);
+        assert_eq!(control.filter(), "locus=info");
+        control.set_filter("locus_compositor=debug").unwrap();
+        assert_eq!(control.filter(), "locus_compositor=debug");
+        assert!(control.set_filter("locus=nonsense[").is_err());
+        assert_eq!(control.filter(), "locus_compositor=debug");
+        drop(layer);
+    }
 }

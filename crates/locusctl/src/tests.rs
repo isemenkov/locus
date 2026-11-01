@@ -6,7 +6,7 @@ use locus_core::{
     ScratchpadName, TrackDirection, WidthDelta, WindowId, WorkspaceNumber, WorkspaceRef,
 };
 
-use super::{Cli, Cmd};
+use super::{Cli, Cmd, DebugCmd};
 
 fn parse(args: &[&str]) -> Result<Cli, clap::Error> {
     Cli::try_parse_from(std::iter::once("locusctl").chain(args.iter().copied()))
@@ -258,4 +258,20 @@ fn workspace_last_parses_and_is_listed_in_errors() {
     );
     let err = parse(&["action", "focus-workspace", "first"]).unwrap_err();
     assert!(err.to_string().contains("next, prev, last"), "{err}");
+}
+
+#[test]
+fn debug_log_takes_an_optional_filter() {
+    assert!(matches!(
+        parse(&["debug", "log"]).unwrap().command,
+        Cmd::Debug {
+            what: DebugCmd::Log { filter: None }
+        }
+    ));
+    assert!(matches!(
+        parse(&["debug", "log", "locus=debug"]).unwrap().command,
+        Cmd::Debug {
+            what: DebugCmd::Log { filter: Some(f) }
+        } if f == "locus=debug"
+    ));
 }

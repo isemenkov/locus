@@ -79,7 +79,7 @@ enum Cmd {
 
 #[derive(Debug, Subcommand)]
 enum DebugCmd {
-    /// The whole state as pretty JSON
+    /// The whole state as pretty JSON, with every toplevel's map status
     State,
     /// Frame CPU time, damage and layer counts per output over the last
     /// 600 frames
@@ -88,6 +88,9 @@ enum DebugCmd {
         #[arg(long)]
         reset: bool,
     },
+    /// Print the log filter; with FILTER (`RUST_LOG` syntax, e.g.
+    /// `locus=info,locus_compositor=debug`) replace it until Locus exits
+    Log { filter: Option<String> },
 }
 
 #[derive(Debug)]
@@ -169,9 +172,23 @@ fn run(cli: Cli, out: &mut impl Write) -> Result<(), Error> {
                 state,
                 xwayland,
                 keyboard,
+                toplevels,
             } => {
-                print::debug_state(out, &state, xwayland.as_ref(), keyboard.as_ref())?;
+                print::debug_state(
+                    out,
+                    &state,
+                    xwayland.as_ref(),
+                    keyboard.as_ref(),
+                    &toplevels,
+                )?;
             }
+            other => return Err(unexpected(&other)),
+        },
+        Cmd::Debug {
+            what: DebugCmd::Log { filter },
+        } => match client.request(&Request::LogFilter { filter })? {
+            message if json => print::message(out, &message)?,
+            Message::LogFilter { filter } => print::log_filter(out, &filter)?,
             other => return Err(unexpected(&other)),
         },
         Cmd::Debug {

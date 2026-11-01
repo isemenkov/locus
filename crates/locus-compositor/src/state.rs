@@ -235,6 +235,7 @@ pub(crate) struct LocusState {
     pub(crate) started: Instant,
     /// `LOCUS_RECORD`'s log; dropped after its first write error.
     pub(crate) recorder: Option<Recorder<Box<dyn Write>>>,
+    pub(crate) log_control: Box<dyn crate::LogControl>,
 }
 
 /// The one instant `wm` reads while handling an event, so the recorder
@@ -375,6 +376,7 @@ impl LocusState {
             backend,
             started: Instant::now(),
             recorder: None,
+            log_control: Box::new(crate::log_control::StoredFilter::default()),
         };
         state.refresh_keyboard_layout();
         Ok(state)

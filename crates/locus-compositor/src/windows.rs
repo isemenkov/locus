@@ -25,6 +25,8 @@ pub(crate) struct WindowEntry {
     /// An activation asked for before the first buffer: `true` if its
     /// token was fresh.
     pub(crate) activation: Option<bool>,
+    /// A buffer it drew while unannounced was logged.
+    pub(crate) warned_unannounced: bool,
 }
 
 impl WindowEntry {
@@ -56,6 +58,7 @@ impl Windows {
                 has_buffer: false,
                 outputs: HashSet::new(),
                 activation: None,
+                warned_unannounced: false,
             },
         );
     }
@@ -78,6 +81,10 @@ impl Windows {
 
     pub(crate) fn id_of(&self, surface: &WlSurface) -> Option<WindowId> {
         self.entries.get(surface)?.id
+    }
+
+    pub(crate) fn all(&self) -> impl Iterator<Item = &WindowEntry> {
+        self.entries.values()
     }
 
     pub(crate) fn mapped(&self) -> impl Iterator<Item = (WindowId, &WindowEntry)> {

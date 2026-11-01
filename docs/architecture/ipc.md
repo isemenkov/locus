@@ -19,16 +19,16 @@ pub const PROTOCOL_VERSION: u32 = 1;
 pub enum Request { Version, State, Workspaces, Windows, Action { action: Action },
                    Subscribe { topics: Vec<Topic> }, Unsubscribe { topics: Vec<Topic> },
                    SetBarText { name: String, text: Option<String> }, BarTexts,
-                   FrameStats { reset: bool } }
+                   FrameStats { reset: bool }, LogFilter { filter: Option<String> } }
 
 #[serde(tag = "type", rename_all = "snake_case")] #[non_exhaustive]
 pub enum Message { Version { protocol: u32, compositor: String },
                    State { state: StateSnapshot, xwayland: Option<XwaylandStatus>,
-                           keyboard: Option<KeyboardLayout> },
+                           keyboard: Option<KeyboardLayout>, toplevels: Vec<ToplevelStatus> },
                    Workspaces { workspaces: Vec<WorkspaceSnapshot> }, Windows { windows: Vec<WindowInfo> },
                    Ok, Subscribed { topics: Vec<Topic> }, Error(IpcError), Event { event: Event },
                    BarTexts { texts: BTreeMap<String, String> },
-                   FrameStats { outputs: Vec<OutputFrameStats> } }
+                   FrameStats { outputs: Vec<OutputFrameStats> }, LogFilter { filter: String } }
 
 // Mirrors StateChange variant for variant (From<StateChange> is an exhaustive
 // match), plus BarTextChanged and KeyboardLayoutChanged, which are no
@@ -77,7 +77,16 @@ pub struct IpcError { pub code: ErrorCode, pub message: String }   // "{code}: {
   The `state` reply also carries `xwayland: {display, running,
   client_windows} | null` (step 15; absent parses as `null`), which
   `locusctl debug state` prints beside the snapshot and `locusctl state`
-  leaves out.
+  leaves out, and `toplevels` (change 042; absent parses as empty):
+  every `xdg_toplevel` as `ToplevelStatus { window, app_id, title, pid,
+  status: unannounced|pending|mapped, configured, buffer }`, placed ones
+  by window id first ([diagnostics](diagnostics.md#debugging-a-client)).
+- **Log filter** (change 042). `log_filter {filter}` replaces the
+  compositor's log filter (`RUST_LOG` syntax) until it exits; `filter`
+  null or absent only reads. The reply is `log_filter {filter}`, the
+  filter in effect; an invalid one is `invalid_request` with the
+  parser's message and leaves the filter. Additive: no
+  `PROTOCOL_VERSION` bump.
 - **Subscriptions.** `subscribe` adds topics (idempotent), `unsubscribe`
   removes them (`all` clears); both reply `subscribed` with the
   connection's set. Connections stay request-capable: replies and events
@@ -122,7 +131,7 @@ pub struct IpcError { pub code: ErrorCode, pub message: String }   // "{code}: {
   deliberately when a field is renamed or removed (including in
   `locus-core`'s `Action` and snapshots, which are serialized as-is).
 - **`locusctl`** (`clap` derive): `locusctl [--socket PATH] [--json]
-  <version|state|workspaces|windows|debug state|debug frames [--reset]|action …|subscribe
+  <version|state|workspaces|windows|debug state|debug frames [--reset]|debug log [FILTER]|action …|subscribe
   TOPIC…|bar-text NAME [TEXT…]|bar-texts>`. `bar-text mode resize` sets
   `mode` (words joined by spaces), `bar-text mode` clears it,
   `bar-texts` prints `NAME TEXT` per line. `action` has one kebab-case subcommand per `Action`
@@ -135,6 +144,7 @@ pub struct IpcError { pub code: ErrorCode, pub message: String }   // "{code}: {
   human line per item, `state` one JSON line, `debug state` pretty JSON,
   `debug frames` a `NAME: N frames` line per output and its CPU time
   (µs), damaged share (%) and layer count as p50/p95/p99/max,
+  `debug log` the filter in effect,
   `subscribe` one event per line until the server closes; `--json`
   prints each reply's message. Exit 0 ok, 1 `error[code]: message`, 2
   usage.

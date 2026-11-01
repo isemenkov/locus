@@ -198,24 +198,34 @@ fn ipc_error_displays_code_and_message() {
 }
 
 #[test]
-fn a_state_without_xwayland_or_keyboard_parses() {
+fn a_state_without_xwayland_keyboard_or_toplevels_parses() {
     let mut value = serde_json::to_value(Message::State {
         state: common::populated(),
         xwayland: None,
         keyboard: None,
+        toplevels: Vec::new(),
     })
     .unwrap();
     assert_eq!(value["xwayland"], serde_json::Value::Null);
     assert_eq!(value["keyboard"], serde_json::Value::Null);
-    value.as_object_mut().unwrap().remove("xwayland");
-    value.as_object_mut().unwrap().remove("keyboard");
+    assert_eq!(value["toplevels"], serde_json::json!([]));
+    for field in ["xwayland", "keyboard", "toplevels"] {
+        value.as_object_mut().unwrap().remove(field);
+    }
     let message: Message = serde_json::from_value(value).unwrap();
     assert!(matches!(
         message,
         Message::State {
             xwayland: None,
             keyboard: None,
+            ref toplevels,
             ..
-        }
+        } if toplevels.is_empty()
     ));
+}
+
+#[test]
+fn a_log_filter_request_without_filter_reads() {
+    let request = decode_request(br#"{"v":1,"id":3,"type":"log_filter"}"#).unwrap();
+    assert_eq!(request.body, Request::LogFilter { filter: None });
 }

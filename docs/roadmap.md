@@ -210,6 +210,7 @@ is added with status `planned` and updated when the change lands.
 | 039 | Workspaces widget: the active workspace's minimap (Scroll layout) is drawn without its bottom line | [039-minimap-without-underline](plans/changes/039-minimap-without-underline.md) | done |
 | 040 | Window popups drawn at the window geometry origin (where they take the pointer) and constrained to the output's usable area, so menus of windows with client-side shadows (Firefox) work and stay out of the bar | [040-window-popup-offset](plans/changes/040-window-popup-offset.md) | done |
 | 041 | Windows that ask for fullscreen or maximize before their first commit (Flameshot's capture overlay) are announced and mapped as tiles instead of dropped silently | [041-early-fullscreen-request](plans/changes/041-early-fullscreen-request.md) | done |
+| 042 | Client debug tools: `locusctl debug state` lists every toplevel with its map status and pid, ignored window requests log at debug level, `locusctl debug log [FILTER]` changes the log filter at runtime | [042-client-debug-tools](plans/changes/042-client-debug-tools.md) | implemented, real-session measurement pending |
 
 ## Dependency notes
 Steps 1-7 are pure crates: build and test without GPU, seat or Wayland

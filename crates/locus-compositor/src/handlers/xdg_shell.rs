@@ -101,16 +101,40 @@ impl XdgShellHandler for LocusState {
     /// Locus has no fullscreen state: the window keeps its tile and gets
     /// no configure before its initial commit, which announces it.
     fn fullscreen_request(&mut self, surface: ToplevelSurface, _output: Option<WlOutput>) {
+        self.ignored_request(&surface, "set_fullscreen");
         if surface.is_initial_configure_sent() {
             surface.send_pending_configure();
         }
     }
 
+    fn unfullscreen_request(&mut self, surface: ToplevelSurface) {
+        self.ignored_request(&surface, "unset_fullscreen");
+    }
+
     /// Locus has no maximized state; as `fullscreen_request`.
     fn maximize_request(&mut self, surface: ToplevelSurface) {
+        self.ignored_request(&surface, "set_maximized");
         if surface.is_initial_configure_sent() {
             surface.send_pending_configure();
         }
+    }
+
+    fn unmaximize_request(&mut self, surface: ToplevelSurface) {
+        self.ignored_request(&surface, "unset_maximized");
+    }
+
+    fn minimize_request(&mut self, surface: ToplevelSurface) {
+        self.ignored_request(&surface, "set_minimized");
+    }
+
+    fn show_window_menu(
+        &mut self,
+        surface: ToplevelSurface,
+        _seat: WlSeat,
+        _serial: Serial,
+        _location: Point<i32, Logical>,
+    ) {
+        self.ignored_request(&surface, "show_window_menu");
     }
 
     fn toplevel_destroyed(&mut self, surface: ToplevelSurface) {
@@ -163,6 +187,9 @@ impl LocusState {
         let known = entry.id;
         let Some(id) = known.or_else(|| self.announce(surface, &toplevel).filter(|_| has_buffer))
         else {
+            if known.is_none() && has_buffer {
+                self.warn_unannounced(&toplevel);
+            }
             return;
         };
         let Some(entry) = self.windows.get_mut(surface) else {
@@ -193,6 +220,37 @@ impl LocusState {
             });
         }
         self.schedule_all_frames();
+    }
+
+    /// Logs, once per toplevel, a buffer that will not be shown because
+    /// window management never heard of the toplevel.
+    fn warn_unannounced(&mut self, toplevel: &ToplevelSurface) {
+        let props = self.windows.props(toplevel);
+        let Some(entry) = self.windows.get_mut(toplevel.wl_surface()) else {
+            return;
+        };
+        if std::mem::replace(&mut entry.warned_unannounced, true) {
+            return;
+        }
+        warn!(
+            app_id = props.app_id.as_deref().unwrap_or("-"),
+            title = props.title.as_deref().unwrap_or("-"),
+            "toplevel drew without being announced; it is not shown"
+        );
+    }
+
+    /// A request Locus does not act on, logged at debug level.
+    fn ignored_request(&self, toplevel: &ToplevelSurface, request: &'static str) {
+        debug!(
+            request,
+            app_id = self
+                .windows
+                .props(toplevel)
+                .app_id
+                .as_deref()
+                .unwrap_or("-"),
+            "window request ignored"
+        );
     }
 
     /// Announces a toplevel as pending and sends its initial configure

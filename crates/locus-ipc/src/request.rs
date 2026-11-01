@@ -36,6 +36,12 @@ pub enum Request {
         #[serde(default)]
         reset: bool,
     },
+    /// Replaces the log filter (`RUST_LOG` syntax) until the compositor
+    /// exits; `None` only reads it. Answered with the filter in effect.
+    LogFilter {
+        #[serde(default)]
+        filter: Option<String>,
+    },
 }
 
 /// Longest bar text name, in bytes.
@@ -74,7 +80,7 @@ pub fn check_bar_text(name: &str, text: Option<&str>) -> Result<(), String> {
 
 impl Request {
     /// Every request's `type`, in declaration order.
-    pub const TYPES: [&'static str; 10] = [
+    pub const TYPES: [&'static str; 11] = [
         "version",
         "state",
         "workspaces",
@@ -85,6 +91,7 @@ impl Request {
         "set_bar_text",
         "bar_texts",
         "frame_stats",
+        "log_filter",
     ];
 
     /// Its `type` on the wire.
@@ -101,6 +108,7 @@ impl Request {
             Self::SetBarText { .. } => "set_bar_text",
             Self::BarTexts => "bar_texts",
             Self::FrameStats { .. } => "frame_stats",
+            Self::LogFilter { .. } => "log_filter",
         }
     }
 }
@@ -201,6 +209,7 @@ mod tests {
             },
             Request::BarTexts,
             Request::FrameStats { reset: false },
+            Request::LogFilter { filter: None },
         ];
         for request in &all {
             match request {
@@ -213,7 +222,8 @@ mod tests {
                 | Request::Unsubscribe { .. }
                 | Request::SetBarText { .. }
                 | Request::BarTexts
-                | Request::FrameStats { .. } => {}
+                | Request::FrameStats { .. }
+                | Request::LogFilter { .. } => {}
             }
             let json = serde_json::to_value(request).unwrap();
             assert_eq!(json["type"], request.type_name());

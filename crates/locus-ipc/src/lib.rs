@@ -45,8 +45,8 @@ pub use codec::{
 pub use envelope::Envelope;
 pub use error::{ClientError, CodecError, ErrorCode, IpcError};
 pub use message::{
-    Event, KeyboardLayout, Message, OutputFrameStats, Spread, WindowInfo, WindowKind,
-    XwaylandStatus,
+    Event, KeyboardLayout, Message, OutputFrameStats, Spread, ToplevelState, ToplevelStatus,
+    WindowInfo, WindowKind, XwaylandStatus,
 };
 pub use path::{SOCKET_ENV, resolve, socket_path};
 pub use request::{BAR_TEXT_MAX, BAR_TEXT_NAME_MAX, BAR_TEXTS_MAX, Request, Topic, check_bar_text};

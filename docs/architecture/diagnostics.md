@@ -52,7 +52,38 @@
   `validate` reads like a compiler error.
 - `tracing` everywhere. Spans: `event{kind}` around each `State::handle`,
   `frame{output}` around each render. `RUST_LOG`-style filtering through
-  `tracing-subscriber`, with journald output under a session.
+  `tracing-subscriber`, with journald output under a session. `locus::run`
+  installs the filter behind a `reload` layer and hands the compositor a
+  `LogControl`, so `locusctl debug log [FILTER]` reads and replaces it
+  until exit (change 042). The reload layer takes an uncontended read
+  lock only for events the filter lets through; disabled call sites stay
+  cached as never-enabled, rebuilt on each reload.
 - `unwrap`/`expect` are denied by lint outside tests. Invariant breaks use
   `debug_assert!` in pure crates. In release, the compositor logs and
   degrades (e.g. re-runs layout) rather than aborting the session.
+
+## Debugging a client
+
+A window that misbehaves under Locus, in the order to try:
+
+1. `locusctl debug state`: `toplevels` lists every `xdg_toplevel`,
+   placed or not, with `window` (id or `null`), `app_id`, `title`,
+   `pid` (satellite's for X11 windows), `configured` (initial configure
+   sent), `buffer` (the last commit had one) and `status`:
+   `unannounced` (window management never heard of it: before its
+   initial commit was handled, or after a null-buffer unmap),
+   `pending` (announced, waiting for its first buffer), `mapped`.
+   A window that never shows is usually `unannounced` with a buffer, or
+   `pending` with `configured: false`.
+2. `locusctl debug log locus=info,locus_compositor=debug`: requests
+   Locus does not act on (`set_fullscreen`, `unset_fullscreen`,
+   `set_maximized`, `unset_maximized`, `set_minimized`,
+   `show_window_menu`) log `window request ignored` with the request and
+   app id. A buffer drawn by an unannounced toplevel logs a `warn` once
+   per toplevel at the default filter. `locusctl debug log` alone prints
+   the filter; it lasts until Locus exits, `RUST_LOG` sets the start.
+3. `WAYLAND_DEBUG=1 <client>`: the client's side of the protocol on its
+   stderr. Locus has no server-side protocol trace.
+4. `LOCUS_RECORD=<path>` for the session: every window-management event,
+   replayable with `cargo xtask replay` when the fault is in placement
+   rather than the protocol.

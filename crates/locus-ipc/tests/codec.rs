@@ -13,7 +13,8 @@ use locus_core::{
 };
 use locus_ipc::{
     Codec, Envelope, ErrorCode, Event, IpcError, JsonLines, KeyboardLayout, LineBuffer,
-    LineTooLong, Message, Request, Topic, WindowInfo, WindowKind, XwaylandStatus, decode_request,
+    LineTooLong, Message, Request, Topic, ToplevelState, ToplevelStatus, WindowInfo, WindowKind,
+    XwaylandStatus, decode_request,
 };
 use proptest::collection::vec;
 use proptest::option;
@@ -319,6 +320,7 @@ fn request() -> impl Strategy<Value = Request> {
         topics().prop_map(|topics| Request::Unsubscribe { topics }),
         (text(), option::of(text())).prop_map(|(name, text)| Request::SetBarText { name, text }),
         Just(Request::BarTexts),
+        option::of(text()).prop_map(|filter| Request::LogFilter { filter }),
     ]
 }
 
@@ -342,6 +344,33 @@ fn keyboard_layout() -> impl Strategy<Value = KeyboardLayout> {
         short,
         name,
     })
+}
+
+fn toplevel_status() -> impl Strategy<Value = ToplevelStatus> {
+    (
+        option::of(window()),
+        option::of(text()),
+        option::of(text()),
+        option::of(any::<u32>()),
+        prop::sample::select(vec![
+            ToplevelState::Unannounced,
+            ToplevelState::Pending,
+            ToplevelState::Mapped,
+        ]),
+        any::<bool>(),
+        any::<bool>(),
+    )
+        .prop_map(
+            |(window, app_id, title, pid, status, configured, buffer)| ToplevelStatus {
+                window,
+                app_id,
+                title,
+                pid,
+                status,
+                configured,
+                buffer,
+            },
+        )
 }
 
 fn window_info() -> impl Strategy<Value = WindowInfo> {
@@ -380,12 +409,14 @@ fn message() -> impl Strategy<Value = Message> {
         (
             state_snapshot(),
             option::of(xwayland_status()),
-            option::of(keyboard_layout())
+            option::of(keyboard_layout()),
+            vec(toplevel_status(), 0..3)
         )
-            .prop_map(|(state, xwayland, keyboard)| Message::State {
+            .prop_map(|(state, xwayland, keyboard, toplevels)| Message::State {
                 state,
                 xwayland,
-                keyboard
+                keyboard,
+                toplevels
             }),
         vec(workspace_snapshot(), 0..3).prop_map(|workspaces| Message::Workspaces { workspaces }),
         vec(window_info(), 0..3).prop_map(|windows| Message::Windows { windows }),
@@ -404,6 +435,7 @@ fn message() -> impl Strategy<Value = Message> {
         }),
         prop::collection::btree_map(text(), text(), 0..3)
             .prop_map(|texts| Message::BarTexts { texts }),
+        text().prop_map(|filter| Message::LogFilter { filter }),
     ]
 }
 

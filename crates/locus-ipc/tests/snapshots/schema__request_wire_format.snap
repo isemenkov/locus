@@ -12,3 +12,4 @@ expression: "lines(Some(7), all_requests())"
 {"v":1,"id":7,"type":"set_bar_text","name":"mode","text":"resize"}
 {"v":1,"id":7,"type":"bar_texts"}
 {"v":1,"id":7,"type":"frame_stats","reset":true}
+{"v":1,"id":7,"type":"log_filter","filter":"locus=info,locus_compositor=debug"}

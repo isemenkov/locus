@@ -50,6 +50,7 @@ mod frame_stats;
 mod handlers;
 mod input;
 mod ipc_server;
+mod log_control;
 mod outputs;
 mod pacing;
 mod pointer;
@@ -82,6 +83,7 @@ pub use backend::headless::CursorShown;
 pub use client_supervisor::ClientSpec;
 pub use error::CompositorError;
 pub use locus_render::{Layer, ShellLevel};
+pub use log_control::LogControl;
 
 use crate::backend::AnyBackend;
 use crate::bindings::Keymap;
@@ -437,6 +439,12 @@ impl Compositor {
     #[must_use]
     pub fn x_display(&self) -> Option<&OsStr> {
         self.state.x_display()
+    }
+
+    /// Lets the `log_filter` IPC request read and replace the log filter
+    /// through `control`. Until then it only stores the string.
+    pub fn set_log_control(&mut self, control: Box<dyn LogControl>) {
+        self.state.log_control = control;
     }
 
     /// Spawns the configured autostart commands, in order.

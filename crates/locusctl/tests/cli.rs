@@ -104,16 +104,26 @@ fn debug_state_is_pretty() {
     let mut expected = snapshot();
     expected["xwayland"] = Value::Null;
     expected["keyboard"] = Value::Null;
+    expected["toplevels"] = json!([]);
     assert_eq!(printed, expected);
     assert!(stdout(&output).lines().count() > 10);
     server.join().unwrap();
 }
 
 #[test]
-fn debug_state_shows_the_x_display_and_keyboard_layout() {
+fn debug_state_shows_the_x_display_keyboard_layout_and_toplevels() {
     let dir = tempfile::tempdir().unwrap();
     let xwayland = json!({"display": ":1", "running": true, "client_windows": 2});
     let keyboard = json!({"index": 1, "short": "ua", "name": "Ukrainian"});
+    let toplevels = json!([{
+        "window": null,
+        "app_id": "flameshot",
+        "title": null,
+        "pid": 77,
+        "status": "unannounced",
+        "configured": true,
+        "buffer": true,
+    }]);
     let (path, server) = serve(
         dir.path(),
         vec![vec![json!({
@@ -121,6 +131,7 @@ fn debug_state_shows_the_x_display_and_keyboard_layout() {
             "state": snapshot(),
             "xwayland": xwayland,
             "keyboard": keyboard,
+            "toplevels": toplevels,
         })]],
     );
     let output = locusctl(Some(&path), &["debug", "state"]);
@@ -129,6 +140,7 @@ fn debug_state_shows_the_x_display_and_keyboard_layout() {
     let mut expected = snapshot();
     expected["xwayland"] = xwayland;
     expected["keyboard"] = keyboard;
+    expected["toplevels"] = toplevels;
     assert_eq!(printed, expected);
     server.join().unwrap();
 }
@@ -380,4 +392,50 @@ fn debug_frames_prints_each_output_and_can_reset() {
     let sent = server.join().unwrap();
     assert_eq!(sent[0]["type"], "frame_stats");
     assert_eq!(sent[0]["reset"], true);
+}
+
+#[test]
+fn debug_log_reads_and_sets_the_filter() {
+    for (args, filter, printed) in [
+        (&["debug", "log"][..], Value::Null, "locus=info"),
+        (
+            &["debug", "log", "locus=debug"][..],
+            json!("locus=debug"),
+            "locus=debug",
+        ),
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let (path, server) = serve(
+            dir.path(),
+            vec![vec![json!({"type": "log_filter", "filter": printed})]],
+        );
+        let output = locusctl(Some(&path), args);
+        assert!(output.status.success(), "{}", stderr(&output));
+        assert_eq!(stdout(&output), format!("{printed}\n"));
+        let requests = server.join().unwrap();
+        assert_eq!(requests[0]["type"], "log_filter");
+        assert_eq!(requests[0].get("filter"), Some(&filter));
+    }
+}
+
+#[test]
+fn debug_log_reports_an_invalid_filter() {
+    let dir = tempfile::tempdir().unwrap();
+    let (path, server) = serve(
+        dir.path(),
+        vec![vec![json!({
+            "type": "error",
+            "code": "invalid_request",
+            "message": "log filter \"locus=[\" not valid: bad",
+        })]],
+    );
+    let output = locusctl(Some(&path), &["debug", "log", "locus=["]);
+    assert_eq!(output.status.code(), Some(1));
+    assert!(
+        stderr(&output).starts_with("error[invalid_request]: "),
+        "{}",
+        stderr(&output)
+    );
+    assert_eq!(stdout(&output), "");
+    server.join().unwrap();
 }

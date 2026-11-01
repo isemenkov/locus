@@ -7,6 +7,19 @@ pins one release through its `tag`; `locus-bar` and `locus-wallpaper` must
 come from the same one. Every change has its own version; versions marked
 `(untagged)` have no tag and are reached only through a branch or commit.
 
+## [0.5.26] - 2026-11-01 (untagged)
+
+### Added
+
+- `locusctl debug state` lists every toplevel with its map status
+  (`unannounced`, `pending`, `mapped`), client pid, whether its initial
+  configure was sent and whether it has a buffer.
+- `locusctl debug log [FILTER]` prints the log filter and replaces it at
+  runtime (same syntax as `RUST_LOG`), until Locus exits.
+- Window requests Locus does not act on (fullscreen, maximize, minimize,
+  window menu) log at debug level, and a toplevel that draws without
+  being announced logs a warning once.
+
 ## [0.5.25] - 2026-11-01 (untagged)
 
 ### Fixed

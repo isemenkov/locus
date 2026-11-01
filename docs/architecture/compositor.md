@@ -55,6 +55,7 @@ locus-compositor/src/
   client_supervisor.rs ClientSpec, Handoffs; spawns locus-bar and locus-wallpaper with their hand-offs
                     on stdin (non-blocking, written from a calloop source), restarts with backoff
   frame_stats.rs    per-output ring of the last 600 frames: CPU time, damaged share, layer count
+  log_control.rs    LogControl: the log filter seam behind the `log_filter` IPC request
   xwayland/         (feature `xwayland`) mod.rs: XwaylandSpec discovery, --test-listenfd-support,
                     lazy satellite spawn, crash-loop guard, debug-state status; sockets.rs: X
                     display search, lock file, abstract + path listeners, cleanup on drop
@@ -454,6 +455,16 @@ locus-compositor/src/
   CPU under 1 ms p99 at 20 windows. Measured headless by the frame bench
   (reference machine, release profile, median): 0.29 ms at 20 windows,
   0.08 ms at 5; GL time is not part of it.
+- **Client debug tools** (change 042). `state` lists every entry of
+  `Windows`, not only the mapped ones: status from the entry's id and
+  `has_buffer` (`wm` sees a window as pending exactly until the commit
+  that sets `has_buffer`), `buffer` from the renderer surface state, pid
+  from the client's credentials. `XdgShellHandler` logs the requests it
+  does not act on at `debug`; `toplevel_commit` warns once per entry
+  (`warned_unannounced`) when a toplevel without an id commits a buffer.
+  The log filter is behind `LogControl`: `locus::run` hands over its
+  `reload` handle with `Compositor::set_log_control`; without one the
+  compositor only stores the string.
 - **Hit-testing where things are drawn.** A window mid-animation is hit at
   its animated rect, as the planner draws it, and an ending animation
   refreshes the pointer focus.

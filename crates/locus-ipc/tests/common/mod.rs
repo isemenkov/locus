@@ -14,7 +14,7 @@ use locus_core::{
 };
 use locus_ipc::{
     ErrorCode, Event, IpcError, KeyboardLayout, Message, OutputFrameStats, Request, Spread, Topic,
-    WindowInfo, WindowKind, XwaylandStatus,
+    ToplevelState, ToplevelStatus, WindowInfo, WindowKind, XwaylandStatus,
 };
 
 pub(crate) fn window(n: u64) -> WindowId {
@@ -349,6 +349,9 @@ fn request_fixture(witness: &Request) -> Request {
         },
         Request::BarTexts => Request::BarTexts,
         Request::FrameStats { .. } => Request::FrameStats { reset: true },
+        Request::LogFilter { .. } => Request::LogFilter {
+            filter: Some("locus=info,locus_compositor=debug".to_owned()),
+        },
         _ => unreachable!("every request has a fixture"),
     }
 }
@@ -373,6 +376,7 @@ pub(crate) fn all_requests() -> Vec<Request> {
         },
         Request::BarTexts,
         Request::FrameStats { reset: false },
+        Request::LogFilter { filter: None },
     ]
     .iter()
     .map(request_fixture)
@@ -393,6 +397,26 @@ fn message_fixture(witness: &Message) -> Message {
                 client_windows: 2,
             }),
             keyboard: Some(keyboard_layout()),
+            toplevels: vec![
+                ToplevelStatus {
+                    window: Some(window(2)),
+                    app_id: Some("firefox".to_owned()),
+                    title: Some("Inbox".to_owned()),
+                    pid: Some(4242),
+                    status: ToplevelState::Mapped,
+                    configured: true,
+                    buffer: true,
+                },
+                ToplevelStatus {
+                    window: None,
+                    app_id: Some("flameshot".to_owned()),
+                    title: None,
+                    pid: None,
+                    status: ToplevelState::Unannounced,
+                    configured: true,
+                    buffer: false,
+                },
+            ],
         },
         Message::Workspaces { .. } => Message::Workspaces {
             workspaces: vec![populated().workspaces[0].clone()],
@@ -448,6 +472,9 @@ fn message_fixture(witness: &Message) -> Message {
                 },
             }],
         },
+        Message::LogFilter { .. } => Message::LogFilter {
+            filter: "locus=info".to_owned(),
+        },
         _ => unreachable!("every message has a fixture"),
     }
 }
@@ -462,6 +489,7 @@ pub(crate) fn all_messages() -> Vec<Message> {
             state: populated(),
             xwayland: None,
             keyboard: Some(keyboard_layout()),
+            toplevels: Vec::new(),
         },
         Message::Workspaces {
             workspaces: Vec::new(),
@@ -480,6 +508,9 @@ pub(crate) fn all_messages() -> Vec<Message> {
         },
         Message::FrameStats {
             outputs: Vec::new(),
+        },
+        Message::LogFilter {
+            filter: String::new(),
         },
     ]
     .iter()

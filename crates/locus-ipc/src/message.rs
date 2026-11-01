@@ -25,6 +25,9 @@ pub enum Message {
         /// `None` before the keyboard has a keymap.
         #[serde(default)]
         keyboard: Option<KeyboardLayout>,
+        /// Every `xdg_toplevel` the compositor holds, placed or not.
+        #[serde(default)]
+        toplevels: Vec<ToplevelStatus>,
     },
     Workspaces {
         workspaces: Vec<WorkspaceSnapshot>,
@@ -48,6 +51,10 @@ pub enum Message {
     /// The reply to `frame_stats`, outputs in connection order.
     FrameStats {
         outputs: Vec<OutputFrameStats>,
+    },
+    /// The log filter in effect after a `log_filter` request.
+    LogFilter {
+        filter: String,
     },
 }
 
@@ -97,7 +104,7 @@ pub enum Event {
 
 impl Message {
     /// Every message's `type`, in declaration order.
-    pub const TYPES: [&'static str; 10] = [
+    pub const TYPES: [&'static str; 11] = [
         "version",
         "state",
         "workspaces",
@@ -108,6 +115,7 @@ impl Message {
         "event",
         "bar_texts",
         "frame_stats",
+        "log_filter",
     ];
 
     /// Its `type` on the wire.
@@ -124,6 +132,7 @@ impl Message {
             Self::Event { .. } => "event",
             Self::BarTexts { .. } => "bar_texts",
             Self::FrameStats { .. } => "frame_stats",
+            Self::LogFilter { .. } => "log_filter",
         }
     }
 }
@@ -220,6 +229,35 @@ pub struct XwaylandStatus {
     pub running: bool,
     /// Mapped windows of satellite's Wayland connection: the X11 windows.
     pub client_windows: u32,
+}
+
+/// One `xdg_toplevel` as `locusctl debug state` lists it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ToplevelStatus {
+    /// `None` while unannounced.
+    pub window: Option<WindowId>,
+    pub app_id: Option<String>,
+    pub title: Option<String>,
+    /// The client's process; under `xwayland-satellite`, satellite's.
+    pub pid: Option<u32>,
+    pub status: ToplevelState,
+    /// Its initial configure was sent.
+    pub configured: bool,
+    /// Its last commit had a buffer.
+    pub buffer: bool,
+}
+
+/// Where a toplevel is on its way to the screen.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ToplevelState {
+    /// Not known to window management: before its initial commit was
+    /// handled, or after it unmapped.
+    Unannounced,
+    /// Announced, waiting for its first buffer.
+    Pending,
+    /// Placed and drawn.
+    Mapped,
 }
 
 /// One output's last frames, at most 600.
@@ -324,6 +362,7 @@ mod tests {
                 },
                 xwayland: None,
                 keyboard: None,
+                toplevels: Vec::new(),
             },
             Message::Workspaces {
                 workspaces: Vec::new(),
@@ -343,6 +382,9 @@ mod tests {
             Message::FrameStats {
                 outputs: Vec::new(),
             },
+            Message::LogFilter {
+                filter: String::new(),
+            },
         ];
         for message in &all {
             match message {
@@ -355,7 +397,8 @@ mod tests {
                 | Message::Error(_)
                 | Message::Event { .. }
                 | Message::BarTexts { .. }
-                | Message::FrameStats { .. } => {}
+                | Message::FrameStats { .. }
+                | Message::LogFilter { .. } => {}
             }
             assert_eq!(tag(message), message.type_name());
         }
