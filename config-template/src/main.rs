@@ -183,6 +183,20 @@ fn config() -> Config {
     // Hide the cursor after 5 s without pointer input; 0 never hides it.
     // Moving the pointer onto a window focuses it.
     .input(InputConfig {
+        touchpad: TouchpadConfig {
+            tap: true,
+            natural_scroll: false,
+            disable_while_typing: true,
+            accel_speed: 0.15,
+            accel_profile: AccelProfile::Adaptive,
+            middle_emulation: true,
+            ..TouchpadConfig::default()
+        },
+        mouse: MouseConfig {
+            natural_scroll: false,
+            accel_speed: 0.0,
+            accel_profile: AccelProfile::Adaptive,
+        },
         cursor: CursorConfig {
             hide_after_ms: 5000,
         },
@@ -192,6 +206,18 @@ fn config() -> Config {
     // Image of every workspace, absolute or `~/` path.
     .wallpaper(WALLPAPER)
     // Spawned once at startup, in this order.
+    .autostart(cmd([
+        "systemctl",
+        "--user",
+        "import-environment",
+        "QT_QPA_PLATFORM",
+        "QT_QPA_PLATFORMTHEME",
+        "QT_WAYLAND_DISABLE_WINDOWDECORATION",
+        "OZONE_PLATFORM",
+        "ELECTRON_OZONE_PLATFORM_HINT",
+        "MOZ_ENABLE_WAYLAND",
+        "_JAVA_AWT_WM_NONREPARENTING",
+    ]))
     .autostart(cmd(["dunst"]))
     .autostart(cmd(["lxqt-policykit-agent"]))
     .autostart(cmd([
