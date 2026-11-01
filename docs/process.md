@@ -54,6 +54,11 @@ caches grow by gigabytes per session and only speed up the next edit;
 compiled dependencies in `deps/` stay, so the next build does not start
 from scratch. Do it every time, also when the disk is not full.
 
+Config-only changes (exempt from plans above) run no `make ci` and
+no build: the values are edited and reported as not built. Building
+the template (`docker compose run --rm dev cargo xtask template`) or
+the maintainer's config happens only on request.
+
 Before `make ci`, check free space on the disk holding the target
 volume (`df -h /`). Under 10 GiB free, clear the incremental cache as
 above first; still under 10 GiB, stop and tell the maintainer instead
@@ -214,8 +219,8 @@ not the version is tagged:
   event log `locus_wm::log::VERSION` (`crates/locus-wm/src/log.rs`). Either
   bump is a breaking change for the workspace version too; say so in the
   changelog section.
-- Config-only changes skip the bump unless they change shipped defaults
-  in `config-template/`, which is a patch.
+- Config-only changes skip the bump and the changelog, shipped defaults
+  in `config-template/` included.
 - Docs-only changes skip the bump and the changelog: ones that edit
   Markdown alone (`docs/`, `README.md`, `config-template/README.md`)
   and touch no code, config or doc comments in `crates/`.

@@ -56,6 +56,11 @@ When a task is finished, every time: clear the rebuildable cache,
 `docker compose run --rm dev sh -c 'rm -rf /home/dev/target/*/incremental'`
 (gigabytes per session; `deps/` stays so the next build is not cold).
 
+Config-only changes (see the plan exception above) run no `make ci`
+and no build: edit the values, report them as not built. Template
+build (`docker compose run --rm dev cargo xtask template`) or user
+config build only on request.
+
 Before `make ci`, check free disk space (`df -h /`). Under 10 GiB:
 clear the incremental cache first; still under 10 GiB, stop and tell
 the maintainer (a full disk kills the linker with `signal 7`).
@@ -147,8 +152,8 @@ step from the current version by
 - The plan names the bump in its `Decisions` table (level, why, tagged or
   not), and its definition of done includes the version and changelog
   lines.
-- Config-only changes skip the bump unless they change shipped defaults
-  in `config-template/`, which is a patch.
+- Config-only changes skip the bump and the changelog, shipped defaults
+  in `config-template/` included.
 - Docs-only changes skip the bump and the changelog: ones that edit
   Markdown alone (`docs/`, `README.md`, `config-template/README.md`)
   and touch no code, config or doc comments in `crates/`.
