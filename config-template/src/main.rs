@@ -273,6 +273,13 @@ fn bar() -> BarConfig {
                         background: color(GRAY3),
                         underline: color(WHITE1),
                     },
+                    // Urgent workspace: a red background; the text keeps the normal
+                    // colour, which would otherwise turn red.
+                    urgent: ItemStyle {
+                        foreground: color(FOREGROUND),
+                        background: color(RED),
+                        ..Default::default()
+                    },
                     ..Default::default()
                 },
                 // Closed scratchpad text; an open one looks like the active workspace.
