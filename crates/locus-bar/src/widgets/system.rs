@@ -43,10 +43,10 @@ impl Label for Battery {
         {
             return None;
         }
-        let template = match state.status {
-            BatteryStatus::Full => &options.format_full,
-            BatteryStatus::Charging => &options.format_charging,
-            _ => &options.format,
+        let (template, icon_size) = match state.status {
+            BatteryStatus::Full => (&options.format_full, options.icon_size_full),
+            BatteryStatus::Charging => (&options.format_charging, options.icon_size_charging),
+            _ => (&options.format, None),
         };
         let text = render(template, |name| match name {
             "icon" => icon(&options.icons, u32::from(state.percent), 100).to_owned(),
@@ -54,7 +54,8 @@ impl Label for Battery {
             "time" => state.minutes.map(duration).unwrap_or_default(),
             "status" => state.status.as_str().to_owned(),
             _ => String::new(),
-        });
+        })
+        .with_icon_size(icon_size);
         let color =
             if state.status == BatteryStatus::Discharging && state.percent <= options.critical {
                 cx.urgent()
@@ -81,18 +82,27 @@ fn volume_label(
     cx: &Cx<'_>,
 ) -> Option<(Line, Color)> {
     let state = state.filter(|s| !(s.muted && options.hide_muted))?;
-    let (template, icons) = if !state.muted {
-        (&options.format, &options.icons)
+    let (template, icons, icon_size) = if !state.muted {
+        (&options.format, &options.icons, None)
     } else if options.icons_muted.is_empty() {
-        (&options.format_muted, &options.icons)
+        (
+            &options.format_muted,
+            &options.icons,
+            options.icon_size_muted,
+        )
     } else {
-        (&options.format_muted, &options.icons_muted)
+        (
+            &options.format_muted,
+            &options.icons_muted,
+            options.icon_size_muted,
+        )
     };
     let text = render(template, |name| match name {
         "icon" => icon(icons, state.percent, options.max).to_owned(),
         "percent" => state.percent.to_string(),
         _ => String::new(),
-    });
+    })
+    .with_icon_size(icon_size);
     Some((text, cx.resolve(&options.style).foreground))
 }
 
@@ -197,11 +207,13 @@ impl Label for Network {
             .network
             .as_ref()
             .filter(|s| !(s.kind == NetworkKind::Disconnected && options.hide_disconnected))?;
-        let template = match state.kind {
-            NetworkKind::Wifi => &options.format_wifi,
-            NetworkKind::Ethernet => &options.format_ethernet,
-            NetworkKind::Other => &options.format_other,
-            NetworkKind::Disconnected => &options.format_disconnected,
+        let (template, icon_size) = match state.kind {
+            NetworkKind::Wifi => (&options.format_wifi, options.icon_size_wifi),
+            NetworkKind::Ethernet => (&options.format_ethernet, options.icon_size_ethernet),
+            NetworkKind::Other => (&options.format_other, options.icon_size_other),
+            NetworkKind::Disconnected => {
+                (&options.format_disconnected, options.icon_size_disconnected)
+            }
         };
         let strength = state.strength.map_or(100, u32::from);
         let text = render(template, |name| match name {
@@ -210,7 +222,8 @@ impl Label for Network {
             "strength" => state.strength.map(|s| s.to_string()).unwrap_or_default(),
             "name" => state.name.clone(),
             _ => String::new(),
-        });
+        })
+        .with_icon_size(icon_size);
         Some((text, cx.resolve(&options.style).foreground))
     }
 
@@ -263,18 +276,18 @@ impl Label for Bluetooth {
     fn label(&self, view: View<'_>, cx: &Cx<'_>) -> Option<(Line, Color)> {
         let state = view.system.bluetooth.as_ref()?;
         let options = &self.options;
-        let template = if !state.powered {
+        let (template, icon_size) = if !state.powered {
             if options.hide_off {
                 return None;
             }
-            &options.format_off
+            (&options.format_off, options.icon_size_off)
         } else if state.devices.is_empty() {
             if options.hide_disconnected {
                 return None;
             }
-            &options.format_none
+            (&options.format_none, options.icon_size_none)
         } else {
-            &options.format
+            (&options.format, None)
         };
         let count = u32::try_from(state.devices.len()).unwrap_or(u32::MAX);
         let last = u32::try_from(options.icons.len().saturating_sub(1)).unwrap_or(u32::MAX);
@@ -283,7 +296,8 @@ impl Label for Bluetooth {
             "devices" => state.devices.join(&options.separator),
             "count" => count.to_string(),
             _ => String::new(),
-        });
+        })
+        .with_icon_size(icon_size);
         let color = if state.powered {
             cx.resolve(&options.style).foreground
         } else {

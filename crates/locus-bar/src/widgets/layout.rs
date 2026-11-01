@@ -27,17 +27,18 @@ impl LayoutWidget {
     /// `None` hides the widget.
     fn text(&self, view: View<'_>) -> Option<Line> {
         let layout = view.output.layout?;
-        let icons = &self.options.icons;
-        let icon = match layout {
-            LayoutKind::Scroll => &icons.scroll,
-            LayoutKind::Stack => &icons.stack,
-            LayoutKind::Grid => &icons.grid,
+        let (icons, sizes) = (&self.options.icons, &self.options.icon_sizes);
+        let (icon, icon_size) = match layout {
+            LayoutKind::Scroll => (&icons.scroll, sizes.scroll),
+            LayoutKind::Stack => (&icons.stack, sizes.stack),
+            LayoutKind::Grid => (&icons.grid, sizes.grid),
         };
         let text = render(&self.options.format, |key| match key {
             "name" => name(layout).to_owned(),
             "icon" => icon.clone(),
             _ => String::new(),
-        });
+        })
+        .with_icon_size(icon_size);
         (!text.is_empty()).then_some(text)
     }
 }

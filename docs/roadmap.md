@@ -196,6 +196,7 @@ is added with status `planned` and updated when the change lands.
 | 025 | `custom_script` children die with the bar and are killed with their own children (process group); bar session tests wait for the bar, so nextest reports no leak | [025-bar-session-test-leak](plans/changes/025-bar-session-test-leak.md) | done |
 | 026 | No D-Bus test or bar exit hangs: find the step behind the rare `locus-bar::dbus` tray test hang, bound every D-Bus test wait, a bounded D-Bus thread stop on bar exit, a method timeout on the bar's bus calls, a run-wide nextest limit; tray items read one task each, registrations read once, the watcher served before it is claimed | [026-dbus-test-hang](plans/changes/026-dbus-test-hang.md) | done |
 | 027 | Tests for the missed mutants of the second 2026-10-31 full mutation run: event log diff minimal-edit cases, equivalent `Ascending` and backtrack mutants removed; check run status for 020 and 023 | [027-mutants-rules-wm-diff](plans/changes/027-mutants-rules-wm-diff.md) | done |
+| 028 | Icon size per widget state (`icon_size_<state>`) and per layout / keyboard layout icon (`icon_sizes`); template volume icon 16 with muted kept at 18, muted volume and microphone show only the icon | [028-icon-size-per-state](plans/changes/028-icon-size-per-state.md) | done |
 
 ## Dependency notes
 Steps 1-7 are pure crates: build and test without GPU, seat or Wayland

@@ -52,7 +52,15 @@ its characters, workspace icons, Nerd Font and emoji characters typed
 into a format or printed by a script, tray icons) are drawn at
 `style.icon_size` pixels, the template's 18 against 12 for text; a
 widget's own `style.icon_size` overrides it, and `None` draws glyphs at
-the text size and tray icons at the bar's height less padding.
+the text size and tray icons at the bar's height less padding. Widgets
+with state formats size each state's icons on their own with
+`icon_size_<state>` beside `format_<state>` (`volume` and `microphone`
+`icon_size_muted`, `battery` `icon_size_charging` and `icon_size_full`,
+`network` `icon_size_wifi`, `icon_size_ethernet`, `icon_size_other` and
+`icon_size_disconnected`, `bluetooth` `icon_size_none` and
+`icon_size_off`); `layout` takes `icon_sizes` by layout and
+`keyboard_layout` `icon_sizes` by short name. The template's volume
+and microphone icons are 17 and their muted icons 18.
 
 Widgets hide while their source is missing (no battery, no adapter, no
 player) or their format is empty. `hide_<state>` options hide them in

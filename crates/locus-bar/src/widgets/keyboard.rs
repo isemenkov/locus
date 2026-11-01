@@ -26,7 +26,8 @@ impl Label for KeyboardLayoutWidget {
                 .unwrap_or(&layout.short)
                 .clone(),
             _ => String::new(),
-        });
+        })
+        .with_icon_size(self.options.icon_sizes.get(&layout.short).copied());
         Some((text, cx.resolve(&self.options.style).foreground))
     }
 

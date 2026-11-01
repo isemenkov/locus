@@ -38,10 +38,10 @@ pub use locus_wm::{ScratchpadDef, WmConfig, anim, layout, rules};
 pub use appearance::{Appearance, Border, Color, ColorError};
 pub use bar::{
     BarConfig, BarHandoff, BarPosition, BarStyle, BatteryOptions, BluetoothOptions, ClickCommands,
-    ClockOptions, CpuOptions, Decoration, KeyboardLayoutOptions, LayoutIcons, LayoutOptions,
-    MemoryOptions, MprisOptions, NetSpeedOptions, NetworkOptions, PowerlineDirection,
-    TemperatureOptions, TitleOptions, TrayOptions, VolumeOptions, WidgetConfig, WidgetStyle,
-    WorkspacesOptions,
+    ClockOptions, CpuOptions, Decoration, KeyboardLayoutOptions, LayoutIconSizes, LayoutIcons,
+    LayoutOptions, MemoryOptions, MprisOptions, NetSpeedOptions, NetworkOptions,
+    PowerlineDirection, TemperatureOptions, TitleOptions, TrayOptions, VolumeOptions, WidgetConfig,
+    WidgetStyle, WorkspacesOptions,
 };
 pub use builder::{ConfigBuilder, Example, RuleBuilder, Scratchpad, Width, cmd};
 pub use config::{Config, KeyboardConfig, WorkspaceDef, XwaylandConfig};

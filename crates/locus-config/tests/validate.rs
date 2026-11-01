@@ -7,10 +7,10 @@ use locus_config::rules::{Matcher, Rule, RuleEffects, RuleExample, RuleName};
 use locus_config::{
     BarConfig, BatteryOptions, Binding, BluetoothOptions, ClickCommands, ClockOptions, Config,
     ConfigErrors, CpuOptions, Decoration, InputConfig, Key, KeyboardConfig, KeyboardLayoutOptions,
-    LayoutOptions, MemoryOptions, ModeConfig, Modifiers, MprisOptions, NetSpeedOptions,
-    NetworkOptions, Output, RuleBuilder, Scratchpad, ScratchpadDef, TemperatureOptions,
-    TitleOptions, TrayOptions, VolumeOptions, Wallpaper, WallpaperImage, WidgetConfig, WidgetStyle,
-    WorkspaceDef, cmd,
+    LayoutIconSizes, LayoutOptions, MemoryOptions, ModeConfig, Modifiers, MprisOptions,
+    NetSpeedOptions, NetworkOptions, Output, RuleBuilder, Scratchpad, ScratchpadDef,
+    TemperatureOptions, TitleOptions, TrayOptions, VolumeOptions, Wallpaper, WallpaperImage,
+    WidgetConfig, WidgetStyle, WorkspaceDef, cmd,
 };
 use locus_core::{Action, ScratchpadName, WindowProps, WorkspaceNumber, WorkspaceRef};
 
@@ -561,6 +561,128 @@ fn icon_sizes_are_positive_and_fit_the_bar() {
         config,
         "bar_style",
         "`bar.right[0].style.icon_size` must be finite, > 0 and at most the bar height, got 29",
+    );
+}
+
+fn assert_icon_size_rejected(widget: WidgetConfig, field: &str, value: &str) {
+    let mut config = bar_with(widget);
+    config.bar.height = 28;
+    assert_only(
+        config,
+        "bar_style",
+        &format!(
+            "`bar.right[0].{field}` must be finite, > 0 and at most the bar height, got {value}"
+        ),
+    );
+}
+
+#[test]
+fn volume_and_battery_state_icon_sizes_are_checked() {
+    assert_icon_size_rejected(
+        WidgetConfig::Volume(VolumeOptions {
+            icon_size_muted: Some(0.0),
+            ..VolumeOptions::default()
+        }),
+        "icon_size_muted",
+        "0",
+    );
+    assert_icon_size_rejected(
+        WidgetConfig::Microphone(VolumeOptions {
+            icon_size_muted: Some(f32::NAN),
+            ..VolumeOptions::microphone()
+        }),
+        "icon_size_muted",
+        "NaN",
+    );
+    assert_icon_size_rejected(
+        WidgetConfig::Battery(BatteryOptions {
+            icon_size_charging: Some(-1.0),
+            ..BatteryOptions::default()
+        }),
+        "icon_size_charging",
+        "-1",
+    );
+    assert_icon_size_rejected(
+        WidgetConfig::Battery(BatteryOptions {
+            icon_size_full: Some(29.0),
+            ..BatteryOptions::default()
+        }),
+        "icon_size_full",
+        "29",
+    );
+    let mut config = bar_with(WidgetConfig::Volume(VolumeOptions {
+        icon_size_muted: Some(28.0),
+        ..VolumeOptions::default()
+    }));
+    config.bar.height = 28;
+    config.validate().unwrap();
+}
+
+#[test]
+fn network_and_bluetooth_state_icon_sizes_are_checked() {
+    let network = |edit: fn(&mut NetworkOptions)| {
+        let mut options = NetworkOptions::default();
+        edit(&mut options);
+        WidgetConfig::Network(options)
+    };
+    assert_icon_size_rejected(
+        network(|o| o.icon_size_wifi = Some(0.0)),
+        "icon_size_wifi",
+        "0",
+    );
+    assert_icon_size_rejected(
+        network(|o| o.icon_size_ethernet = Some(0.0)),
+        "icon_size_ethernet",
+        "0",
+    );
+    assert_icon_size_rejected(
+        network(|o| o.icon_size_other = Some(0.0)),
+        "icon_size_other",
+        "0",
+    );
+    assert_icon_size_rejected(
+        network(|o| o.icon_size_disconnected = Some(f32::INFINITY)),
+        "icon_size_disconnected",
+        "inf",
+    );
+    assert_icon_size_rejected(
+        WidgetConfig::Bluetooth(BluetoothOptions {
+            icon_size_none: Some(0.0),
+            ..BluetoothOptions::default()
+        }),
+        "icon_size_none",
+        "0",
+    );
+    assert_icon_size_rejected(
+        WidgetConfig::Bluetooth(BluetoothOptions {
+            icon_size_off: Some(0.0),
+            ..BluetoothOptions::default()
+        }),
+        "icon_size_off",
+        "0",
+    );
+}
+
+#[test]
+fn layout_icon_sizes_are_checked() {
+    assert_icon_size_rejected(
+        WidgetConfig::Layout(LayoutOptions {
+            icon_sizes: LayoutIconSizes {
+                stack: Some(0.0),
+                ..LayoutIconSizes::default()
+            },
+            ..LayoutOptions::default()
+        }),
+        "icon_sizes.stack",
+        "0",
+    );
+    assert_icon_size_rejected(
+        WidgetConfig::KeyboardLayout(KeyboardLayoutOptions {
+            icon_sizes: [("ua".to_owned(), 0.0)].into(),
+            ..KeyboardLayoutOptions::default()
+        }),
+        "icon_sizes.ua",
+        "0",
     );
 }
 

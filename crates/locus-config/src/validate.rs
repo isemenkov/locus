@@ -856,6 +856,9 @@ impl Validator<'_> {
                     format!("{group}[{i}].style.icon_size"),
                     widget.style().icon_size,
                 ));
+                for (field, size) in widget.state_icon_sizes() {
+                    icon_sizes.push((format!("{group}[{i}].{field}"), Some(size)));
+                }
                 if let Some(gap) = widget.style().icon_gap {
                     lengths.push((format!("{group}[{i}].style.icon_gap"), gap));
                 }

@@ -93,8 +93,11 @@ pub fn pieces(text: &str) -> Vec<(&str, bool)> {
 
 /// One line of a widget: text and icon pieces in order, each icon drawn
 /// at the icon size.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct Line(Vec<(String, bool)>);
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Line {
+    pieces: Vec<(String, bool)>,
+    icon_size: Option<f32>,
+}
 
 impl Line {
     /// `icon` as one icon piece, whatever its characters.
@@ -103,6 +106,21 @@ impl Line {
         let mut line = Self::default();
         line.push_icon(icon);
         line
+    }
+
+    /// Its icons drawn at `size` logical pixels instead of the widget's
+    /// icon size; `None` keeps the widget's.
+    #[must_use]
+    pub fn with_icon_size(self, size: Option<f32>) -> Self {
+        Self {
+            icon_size: size,
+            ..self
+        }
+    }
+
+    #[must_use]
+    pub fn icon_size(&self) -> Option<f32> {
+        self.icon_size
     }
 
     /// Appends `text`, its icon characters as icons.
@@ -121,20 +139,22 @@ impl Line {
         if piece.is_empty() {
             return;
         }
-        match self.0.last_mut() {
+        match self.pieces.last_mut() {
             Some((last, last_icon)) if *last_icon == icon => last.push_str(piece),
-            _ => self.0.push((piece.to_owned(), icon)),
+            _ => self.pieces.push((piece.to_owned(), icon)),
         }
     }
 
     #[must_use]
     pub fn is_empty(&self) -> bool {
-        self.0.is_empty()
+        self.pieces.is_empty()
     }
 
     /// The pieces in order; `true` marks icons.
     pub fn pieces(&self) -> impl Iterator<Item = (&str, bool)> {
-        self.0.iter().map(|(piece, icon)| (piece.as_str(), *icon))
+        self.pieces
+            .iter()
+            .map(|(piece, icon)| (piece.as_str(), *icon))
     }
 }
 
@@ -154,7 +174,9 @@ impl From<String> for Line {
 
 impl std::fmt::Display for Line {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        self.0.iter().try_for_each(|(piece, _)| f.write_str(piece))
+        self.pieces
+            .iter()
+            .try_for_each(|(piece, _)| f.write_str(piece))
     }
 }
 

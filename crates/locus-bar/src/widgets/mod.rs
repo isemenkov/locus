@@ -92,12 +92,12 @@ impl Cx<'_> {
     }
 
     /// `line` as (text, size, gap before) runs: one per piece, icons at
-    /// the look's icon size and the rest at the text size, the icon gap
-    /// between them; one run when both sizes are equal and there is no
-    /// gap.
+    /// the line's icon size, else the look's, and the rest at the text
+    /// size, the icon gap between them; one run when both sizes are equal
+    /// and there is no gap.
     fn runs<'t>(&self, look: &Look, line: &'t Line) -> Vec<(Cow<'t, str>, f32, f32)> {
         let size = self.font_size();
-        let icon_size = look.icon_size.unwrap_or(size);
+        let icon_size = line.icon_size().or(look.icon_size).unwrap_or(size);
         if icon_size.to_bits() == size.to_bits() && look.icon_gap <= 0.0 {
             let mut pieces = line.pieces();
             return match (pieces.next(), pieces.next()) {

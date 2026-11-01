@@ -297,18 +297,27 @@ fn bar() -> BarConfig {
                 ..Default::default()
             }),
             WidgetConfig::Volume(VolumeOptions {
-                style: right(GRAY3),
+                style: WidgetStyle {
+                    icon_size: Some(17.0),
+                    ..right(GRAY3)
+                },
                 icons: vec!["\u{f057f}".into(), "\u{f0580}".into(), "\u{f057e}".into()],
                 // Shown instead of `format` while muted, `{icon}` from `icons_muted`.
-                format_muted: "{icon} {percent}%".into(),
+                format_muted: "{icon}".into(),
                 icons_muted: vec!["\u{f0581}".into()],
+                // Icon size while muted, instead of `style.icon_size`.
+                icon_size_muted: Some(18.0),
                 ..Default::default()
             }),
             WidgetConfig::Microphone(VolumeOptions {
-                style: right(GRAY2),
+                style: WidgetStyle {
+                    icon_size: Some(17.0),
+                    ..right(GRAY2)
+                },
                 icons: vec!["\u{f036c}".into()],
-                format_muted: "{icon} {percent}%".into(),
+                format_muted: "{icon}".into(),
                 icons_muted: vec!["\u{f036d}".into()],
+                icon_size_muted: Some(18.0),
                 // Microphone defaults instead of the speaker's.
                 ..VolumeOptions::microphone()
             }),

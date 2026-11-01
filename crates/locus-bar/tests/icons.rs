@@ -9,8 +9,8 @@ use locus_bar::engine::{Button, Click};
 use locus_bar::model::View;
 use locus_bar::widgets::Cx;
 use locus_config::{
-    BarConfig, BatteryOptions, KeyboardLayoutOptions, LayoutIcons, LayoutOptions, TrayOptions,
-    WidgetConfig, WidgetStyle, WorkspacesOptions,
+    BarConfig, BatteryOptions, KeyboardLayoutOptions, LayoutIconSizes, LayoutIcons, LayoutOptions,
+    TrayOptions, WidgetConfig, WidgetStyle, WorkspacesOptions,
 };
 use locus_core::Action;
 use locus_ipc::KeyboardLayout;
@@ -39,6 +39,7 @@ fn layout(format: &str, icon_size: Option<f32>) -> WidgetConfig {
             icon_size,
             ..WidgetStyle::default()
         },
+        ..LayoutOptions::default()
     })
 }
 
@@ -222,6 +223,54 @@ fn keyboard_layout_fills_its_placeholders_and_hides_without_one() {
 }
 
 #[test]
+fn layout_icons_take_their_own_size() {
+    let sized = |sizes: LayoutIconSizes| {
+        let mut config = right(layout(ICON, None));
+        if let WidgetConfig::Layout(options) = &mut config.right[0] {
+            options.icon_sizes = sizes;
+        }
+        width(config)
+    };
+    let plain = width(right(layout(ICON, None)));
+    let scroll = sized(LayoutIconSizes {
+        scroll: Some(24.0),
+        ..LayoutIconSizes::default()
+    });
+    assert!(scroll > plain, "{scroll} <= {plain}");
+    assert_eq!(scroll, width(right(layout(ICON, Some(24.0)))));
+    let other = sized(LayoutIconSizes {
+        stack: Some(24.0),
+        grid: Some(24.0),
+        ..LayoutIconSizes::default()
+    });
+    assert_eq!(other, plain);
+}
+
+#[test]
+fn keyboard_layout_icons_take_their_own_size() {
+    let sized = |sizes: &[(&str, f32)]| {
+        let config = right(WidgetConfig::KeyboardLayout(KeyboardLayoutOptions {
+            format: "{icon}".into(),
+            icons: [("ua".to_owned(), ICON.to_owned())].into(),
+            icon_sizes: sizes.iter().map(|&(k, v)| (k.to_owned(), v)).collect(),
+            ..KeyboardLayoutOptions::default()
+        }));
+        let k = Keyboard::new(Some(ua()));
+        engine(config)
+            .place(k.view(), WIDTH, 1.0)
+            .right
+            .first()
+            .copied()
+            .flatten()
+            .map_or(0.0, |span| span.width)
+    };
+    let plain = sized(&[]);
+    let big = sized(&[("ua", 24.0)]);
+    assert!(big > plain, "{big} <= {plain}");
+    assert_eq!(sized(&[("de", 24.0)]), plain);
+}
+
+#[test]
 fn keyboard_layout_switches_on_click_and_wheel() {
     let k = Keyboard::new(Some(ua()));
     let mut engine = engine(keyboard("{short}"));
@@ -258,6 +307,7 @@ fn gapped_layout(format: &str, style: WidgetStyle) -> WidgetConfig {
             ..LayoutIcons::default()
         },
         style,
+        ..LayoutOptions::default()
     })
 }
 

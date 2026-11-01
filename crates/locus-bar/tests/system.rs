@@ -9,8 +9,8 @@ use locus_bar::engine::{
     VolumeCommand,
 };
 use locus_bar::model::{
-    BatteryStatus, BluetoothState, NetworkKind, NetworkState, PlaybackStatus, SystemState,
-    SystemUpdate, View, VolumeState,
+    BatteryState, BatteryStatus, BluetoothState, NetworkKind, NetworkState, PlaybackStatus,
+    SystemState, SystemUpdate, View, VolumeState,
 };
 use locus_bar::widgets::{
     Battery, Bluetooth, Clock, Cpu, Cx, Label, Memory, Microphone, Mpris, NetSpeedWidget, Network,
@@ -636,6 +636,172 @@ fn muted_volume_picks_from_icons_muted() {
         ..options
     };
     assert_eq!(shown(&fallback, 80, true), "HIGH 80%");
+}
+
+/// The icon size of the line `widget` shows in `system`.
+fn icon_size(widget: &dyn Label, system: &SystemState) -> Option<f32> {
+    let handoff: BarHandoff = handoff(bar());
+    let mut text = text();
+    let cx = Cx {
+        text: &mut text,
+        handoff: &handoff,
+        height: 28.0,
+        scale: 1.0,
+    };
+    let output = OutputView::default();
+    let view = View {
+        output: &output,
+        system,
+    };
+    widget.label(view, &cx).unwrap().0.icon_size()
+}
+
+#[test]
+fn volume_and_battery_icon_sizes_size_their_state_only() {
+    let volume = |muted| {
+        let mut system = system();
+        system.volume = Some(VolumeState { percent: 50, muted });
+        system.microphone = system.volume;
+        system
+    };
+    let options = VolumeOptions {
+        icon_size_muted: Some(20.0),
+        ..VolumeOptions::default()
+    };
+    let speaker = Volume {
+        options: options.clone(),
+    };
+    assert_eq!(icon_size(&speaker, &volume(true)), Some(20.0));
+    assert_eq!(icon_size(&speaker, &volume(false)), None);
+    let muted_icons = Volume {
+        options: VolumeOptions {
+            icons_muted: vec!["OFF".into()],
+            ..options.clone()
+        },
+    };
+    assert_eq!(icon_size(&muted_icons, &volume(true)), Some(20.0));
+    let microphone = Microphone { options };
+    assert_eq!(icon_size(&microphone, &volume(true)), Some(20.0));
+    assert_eq!(icon_size(&microphone, &volume(false)), None);
+
+    let battery = Battery {
+        index: 0,
+        options: BatteryOptions {
+            icon_size_charging: Some(19.0),
+            icon_size_full: Some(21.0),
+            ..BatteryOptions::default()
+        },
+    };
+    let charge = |status| {
+        let mut system = system();
+        system.battery.insert(
+            0,
+            BatteryState {
+                percent: 50,
+                status,
+                minutes: None,
+            },
+        );
+        system
+    };
+    assert_eq!(
+        icon_size(&battery, &charge(BatteryStatus::Charging)),
+        Some(19.0)
+    );
+    assert_eq!(
+        icon_size(&battery, &charge(BatteryStatus::Full)),
+        Some(21.0)
+    );
+    assert_eq!(
+        icon_size(&battery, &charge(BatteryStatus::Discharging)),
+        None
+    );
+    assert_eq!(
+        icon_size(&battery, &charge(BatteryStatus::NotCharging)),
+        None
+    );
+}
+
+#[test]
+fn network_and_bluetooth_icon_sizes_size_their_state_only() {
+    let network = Network {
+        options: NetworkOptions {
+            icon_size_wifi: Some(15.0),
+            icon_size_ethernet: Some(16.0),
+            icon_size_other: Some(17.0),
+            icon_size_disconnected: Some(18.0),
+            ..NetworkOptions::default()
+        },
+    };
+    let connected = |kind| {
+        let mut system = system();
+        system.network = Some(NetworkState {
+            kind,
+            name: "home".into(),
+            ssid: None,
+            strength: None,
+        });
+        system
+    };
+    for (kind, size) in [
+        (NetworkKind::Wifi, 15.0),
+        (NetworkKind::Ethernet, 16.0),
+        (NetworkKind::Other, 17.0),
+        (NetworkKind::Disconnected, 18.0),
+    ] {
+        assert_eq!(
+            icon_size(&network, &connected(kind)),
+            Some(size),
+            "{kind:?}"
+        );
+    }
+    let unsized_network = Network {
+        options: NetworkOptions::default(),
+    };
+    assert_eq!(
+        icon_size(&unsized_network, &connected(NetworkKind::Wifi)),
+        None
+    );
+
+    let bluetooth = Bluetooth {
+        options: BluetoothOptions {
+            icon_size_none: Some(13.0),
+            icon_size_off: Some(14.0),
+            ..BluetoothOptions::default()
+        },
+    };
+    let adapter = |powered, devices: &[&str]| {
+        let mut system = system();
+        system.bluetooth = Some(BluetoothState {
+            powered,
+            devices: devices.iter().map(|&d| d.to_owned()).collect(),
+        });
+        system
+    };
+    assert_eq!(icon_size(&bluetooth, &adapter(true, &[])), Some(13.0));
+    assert_eq!(icon_size(&bluetooth, &adapter(false, &[])), Some(14.0));
+    assert_eq!(icon_size(&bluetooth, &adapter(true, &["A"])), None);
+}
+
+#[test]
+fn a_state_icon_size_widens_the_widget() {
+    let width = |icon_size_muted| {
+        let mut f = Fixture::new();
+        f.system.volume = Some(VolumeState {
+            percent: 50,
+            muted: true,
+        });
+        let config = right(vec![WidgetConfig::Volume(VolumeOptions {
+            format_muted: "\u{f0581}".into(),
+            icon_size_muted,
+            ..VolumeOptions::default()
+        })]);
+        engine(config).place(f.edp(), WIDTH, 1.0).right[0]
+            .unwrap()
+            .width
+    };
+    let plain = width(None);
+    assert!(width(Some(24.0)) > plain, "{plain}");
 }
 
 #[test]

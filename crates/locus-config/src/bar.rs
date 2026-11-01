@@ -153,6 +153,8 @@ impl Default for WorkspacesOptions {
 pub struct LayoutOptions {
     pub format: String,
     pub icons: LayoutIcons,
+    #[serde(skip_serializing_if = "is_default")]
+    pub icon_sizes: LayoutIconSizes,
     pub style: WidgetStyle,
 }
 
@@ -165,6 +167,7 @@ impl Default for LayoutOptions {
         Self {
             format: "{name}".to_owned(),
             icons: LayoutIcons::default(),
+            icon_sizes: LayoutIconSizes::default(),
             style: WidgetStyle::default(),
         }
     }
@@ -189,6 +192,19 @@ impl Default for LayoutIcons {
     }
 }
 
+/// Logical pixels of each layout's icon line, instead of
+/// `style.icon_size`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct LayoutIconSizes {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub scroll: Option<f32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub stack: Option<f32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub grid: Option<f32>,
+}
+
 /// The active keyboard layout. Placeholders `{short}` (its entry in
 /// `keyboard.layout`, e.g. `us`), `{name}` (xkb's, e.g. `English (US)`)
 /// and `{icon}` (`icons[short]`, else `{short}`). Left click and the
@@ -199,6 +215,10 @@ pub struct KeyboardLayoutOptions {
     pub format: String,
     /// By short name.
     pub icons: BTreeMap<String, String>,
+    /// Logical pixels of the line's icons by short name, instead of
+    /// `style.icon_size`.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub icon_sizes: BTreeMap<String, f32>,
     pub commands: ClickCommands,
     pub style: WidgetStyle,
 }
@@ -212,6 +232,7 @@ impl Default for KeyboardLayoutOptions {
         Self {
             format: "{short}".to_owned(),
             icons: BTreeMap::new(),
+            icon_sizes: BTreeMap::new(),
             commands: ClickCommands::default(),
             style: WidgetStyle::default(),
         }
@@ -308,6 +329,14 @@ pub struct BatteryOptions {
     pub format: String,
     pub format_charging: String,
     pub format_full: String,
+    /// Logical pixels of the icons of `format_charging`, instead of
+    /// `style.icon_size`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub icon_size_charging: Option<f32>,
+    /// Logical pixels of the icons of `format_full`, instead of
+    /// `style.icon_size`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub icon_size_full: Option<f32>,
     /// Picked by charge, emptiest first, in equal bands.
     pub icons: Vec<String>,
     /// Percent at or below which the text takes the accent colour.
@@ -331,6 +360,8 @@ impl Default for BatteryOptions {
             format: "{icon} {percent}%".to_owned(),
             format_charging: "{icon} {percent}% +".to_owned(),
             format_full: "{icon} full".to_owned(),
+            icon_size_charging: None,
+            icon_size_full: None,
             icons: vec!["BAT".to_owned()],
             warning: 20,
             critical: 10,
@@ -348,6 +379,10 @@ impl Default for BatteryOptions {
 pub struct VolumeOptions {
     pub format: String,
     pub format_muted: String,
+    /// Logical pixels of the icons of `format_muted`, instead of
+    /// `style.icon_size`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub icon_size_muted: Option<f32>,
     /// Picked by volume, quietest first, in equal bands over `0..=max`.
     pub icons: Vec<String>,
     /// `{icon}` while muted, picked like `icons`; empty takes `icons`.
@@ -381,6 +416,7 @@ impl Default for VolumeOptions {
         Self {
             format: "{icon} {percent}%".to_owned(),
             format_muted: "MUTE".to_owned(),
+            icon_size_muted: None,
             icons: vec!["VOL".to_owned()],
             icons_muted: Vec::new(),
             step: 5,
@@ -401,6 +437,16 @@ pub struct NetworkOptions {
     pub format_ethernet: String,
     pub format_other: String,
     pub format_disconnected: String,
+    /// Logical pixels of the icons of each format, instead of
+    /// `style.icon_size`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub icon_size_wifi: Option<f32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub icon_size_ethernet: Option<f32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub icon_size_other: Option<f32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub icon_size_disconnected: Option<f32>,
     /// Picked by wifi strength, weakest first.
     pub icons: Vec<String>,
     /// Hide instead of showing `format_disconnected`.
@@ -420,6 +466,10 @@ impl Default for NetworkOptions {
             format_ethernet: "ETH".to_owned(),
             format_other: "{name}".to_owned(),
             format_disconnected: "OFF".to_owned(),
+            icon_size_wifi: None,
+            icon_size_ethernet: None,
+            icon_size_other: None,
+            icon_size_disconnected: None,
             icons: vec!["WIFI".to_owned()],
             hide_disconnected: false,
             commands: ClickCommands::default(),
@@ -468,6 +518,14 @@ pub struct BluetoothOptions {
     pub format_none: String,
     /// No adapter powered.
     pub format_off: String,
+    /// Logical pixels of the icons of `format_none`, instead of
+    /// `style.icon_size`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub icon_size_none: Option<f32>,
+    /// Logical pixels of the icons of `format_off`, instead of
+    /// `style.icon_size`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub icon_size_off: Option<f32>,
     pub separator: String,
     /// Picked by connected devices, none first; the last covers the rest.
     pub icons: Vec<String>,
@@ -489,6 +547,8 @@ impl Default for BluetoothOptions {
             format: "{icon} {devices}".to_owned(),
             format_none: "{icon}".to_owned(),
             format_off: "BT OFF".to_owned(),
+            icon_size_none: None,
+            icon_size_off: None,
             separator: ", ".to_owned(),
             icons: vec!["BT".to_owned()],
             hide_disconnected: false,
@@ -772,6 +832,7 @@ pub enum WidgetConfig {
 struct MicrophoneOptions {
     format: String,
     format_muted: String,
+    icon_size_muted: Option<f32>,
     icons: Vec<String>,
     icons_muted: Vec<String>,
     step: u32,
@@ -924,6 +985,45 @@ impl WidgetConfig {
             Self::Mpris(o) => &o.style,
             Self::KeyboardLayout(o) => &o.style,
             Self::CustomScript { style, .. } | Self::IpcText { style, .. } => style,
+        }
+    }
+
+    /// Its set icon sizes besides `style.icon_size`, by field path.
+    #[must_use]
+    pub fn state_icon_sizes(&self) -> Vec<(String, f32)> {
+        fn set(sizes: &[(&str, Option<f32>)]) -> Vec<(String, f32)> {
+            sizes
+                .iter()
+                .filter_map(|(field, size)| size.map(|size| ((*field).to_owned(), size)))
+                .collect()
+        }
+        match self {
+            Self::Layout(o) => set(&[
+                ("icon_sizes.scroll", o.icon_sizes.scroll),
+                ("icon_sizes.stack", o.icon_sizes.stack),
+                ("icon_sizes.grid", o.icon_sizes.grid),
+            ]),
+            Self::KeyboardLayout(o) => o
+                .icon_sizes
+                .iter()
+                .map(|(short, size)| (format!("icon_sizes.{short}"), *size))
+                .collect(),
+            Self::Battery(o) => set(&[
+                ("icon_size_charging", o.icon_size_charging),
+                ("icon_size_full", o.icon_size_full),
+            ]),
+            Self::Volume(o) | Self::Microphone(o) => set(&[("icon_size_muted", o.icon_size_muted)]),
+            Self::Network(o) => set(&[
+                ("icon_size_wifi", o.icon_size_wifi),
+                ("icon_size_ethernet", o.icon_size_ethernet),
+                ("icon_size_other", o.icon_size_other),
+                ("icon_size_disconnected", o.icon_size_disconnected),
+            ]),
+            Self::Bluetooth(o) => set(&[
+                ("icon_size_none", o.icon_size_none),
+                ("icon_size_off", o.icon_size_off),
+            ]),
+            _ => Vec::new(),
         }
     }
 

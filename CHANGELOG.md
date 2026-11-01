@@ -7,6 +7,27 @@ pins one release through its `tag`; `locus-bar` and `locus-wallpaper` must
 come from the same one. Every change has its own version; versions marked
 `(untagged)` have no tag and are reached only through a branch or commit.
 
+## [0.5.15] - 2026-11-01 (untagged)
+
+### Added
+
+- Icon sizes per widget state: `icon_size_<state>` beside each
+  `format_<state>` sizes the icons of that state's line (`volume` and
+  `microphone` `icon_size_muted`, `battery` `icon_size_charging` and
+  `icon_size_full`, `network` `icon_size_wifi`, `icon_size_ethernet`,
+  `icon_size_other` and `icon_size_disconnected`, `bluetooth`
+  `icon_size_none` and `icon_size_off`). Unset, the widget's
+  `style.icon_size` applies as before.
+- Icon sizes per layout (`layout` `icon_sizes.scroll`, `.stack`,
+  `.grid`) and per keyboard layout (`keyboard_layout` `icon_sizes` by
+  short name).
+
+### Changed
+
+- Template: the volume and microphone icons are 17 px, their muted
+  icons stay 18 px, and muted volume and microphone show only their
+  icon.
+
 ## [0.5.14] - 2026-10-31 (untagged)
 
 ### Changed

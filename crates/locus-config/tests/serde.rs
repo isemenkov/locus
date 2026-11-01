@@ -266,6 +266,55 @@ fn system_widget_options_take_defaults() {
 }
 
 #[test]
+fn state_icon_sizes_are_left_out_unless_set() {
+    for kind in [
+        "layout",
+        "keyboard_layout",
+        "battery",
+        "volume",
+        "microphone",
+        "network",
+        "bluetooth",
+    ] {
+        let json = serde_json::to_string(&WidgetConfig::with_defaults(kind).unwrap()).unwrap();
+        assert!(!json.contains("icon_size_"), "{json}");
+        assert!(!json.contains("icon_sizes"), "{json}");
+    }
+    let widgets: Vec<WidgetConfig> = serde_json::from_str(
+        r#"[{"microphone": {"icon_size_muted": 18.0}},
+            {"layout": {"icon_sizes": {"grid": 20.0}}},
+            {"keyboard_layout": {"icon_sizes": {"ua": 16.0}}},
+            {"network": {"icon_size_disconnected": 14.0}}]"#,
+    )
+    .unwrap();
+    let WidgetConfig::Microphone(microphone) = &widgets[0] else {
+        panic!("{widgets:?}");
+    };
+    assert_eq!(microphone.icon_size_muted, Some(18.0));
+    assert_eq!(
+        microphone.format_muted,
+        VolumeOptions::microphone().format_muted
+    );
+    let json = serde_json::to_string(&widgets).unwrap();
+    assert_eq!(
+        serde_json::from_str::<Vec<WidgetConfig>>(&json).unwrap(),
+        widgets
+    );
+    assert_eq!(
+        widgets
+            .iter()
+            .map(WidgetConfig::state_icon_sizes)
+            .collect::<Vec<_>>(),
+        [
+            vec![("icon_size_muted".to_owned(), 18.0)],
+            vec![("icon_sizes.grid".to_owned(), 20.0)],
+            vec![("icon_sizes.ua".to_owned(), 16.0)],
+            vec![("icon_size_disconnected".to_owned(), 14.0)],
+        ]
+    );
+}
+
+#[test]
 fn default_bar_wire_format() {
     insta::assert_json_snapshot!(BarConfig::default());
 }

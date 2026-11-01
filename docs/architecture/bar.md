@@ -134,8 +134,17 @@ locus-bar/src/
   their characters; other text is cut into icons (Private Use Area and
   emoji characters, `text::pieces`) and the rest. `Cx::measure` and
   `Cx::draw` shape each piece as its own run, icons at `icon_size` (the
-  widget's `WidgetStyle`, else `BarStyle`, else the text size), each run
-  centred on the bar's middle. `icon_gap` (same chain, default 0) adds
+  line's own `Line::icon_size`, else the widget's `WidgetStyle`, else
+  `BarStyle`, else the text size), each run centred on the bar's middle.
+  A label sets the line's size from the option of the state it draws:
+  `icon_size_<state>` beside each `format_<state>` (`volume` /
+  `microphone` `icon_size_muted`, `battery` `icon_size_charging` and
+  `icon_size_full`, `network` `icon_size_wifi`, `_ethernet`, `_other`
+  and `_disconnected`, `bluetooth` `icon_size_none` and `icon_size_off`;
+  the base `format` keeps the style chain), `layout.icon_sizes`
+  (`LayoutIconSizes` per layout kind) and `keyboard_layout.icon_sizes`
+  (by short name). Validation holds every one to the `style.icon_size`
+  rule: finite, > 0 and at most the bar height. `icon_gap` (same chain, default 0) adds
   logical pixels between each icon and the text next to it, on top of
   the format's own spacing. A width limit cuts the run it falls in with
   `…` and drops the rest; widths within 0.01 px of the room count as
