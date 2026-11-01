@@ -7,6 +7,7 @@ use smithay::desktop::{
 use smithay::input::Seat;
 use smithay::input::pointer::Focus;
 use smithay::reexports::wayland_protocols::xdg::shell::server::xdg_toplevel;
+use smithay::reexports::wayland_server::protocol::wl_output::WlOutput;
 use smithay::reexports::wayland_server::protocol::wl_seat::WlSeat;
 use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
 use smithay::utils::{Logical, Point, Rectangle, Serial};
@@ -97,6 +98,21 @@ impl XdgShellHandler for LocusState {
         self.refresh_focus();
     }
 
+    /// Locus has no fullscreen state: the window keeps its tile and gets
+    /// no configure before its initial commit, which announces it.
+    fn fullscreen_request(&mut self, surface: ToplevelSurface, _output: Option<WlOutput>) {
+        if surface.is_initial_configure_sent() {
+            surface.send_pending_configure();
+        }
+    }
+
+    /// Locus has no maximized state; as `fullscreen_request`.
+    fn maximize_request(&mut self, surface: ToplevelSurface) {
+        if surface.is_initial_configure_sent() {
+            surface.send_pending_configure();
+        }
+    }
+
     fn toplevel_destroyed(&mut self, surface: ToplevelSurface) {
         if let Some(entry) = self.windows.remove(surface.wl_surface()) {
             if let Some(id) = entry.id {
@@ -127,10 +143,10 @@ impl XdgShellHandler for LocusState {
 delegate_xdg_shell!(LocusState);
 
 impl LocusState {
-    /// Announces a toplevel as pending on its initial commit, so its first
-    /// configure carries the size it will get; maps it on its first buffer
-    /// and unmaps it on a null-buffer commit. Reports property and size
-    /// changes.
+    /// Announces a toplevel as pending on its first commit, so its first
+    /// configure carries the size it will get, even if a configure already
+    /// went out; maps it on its first buffer (on that same commit too) and
+    /// unmaps it on a null-buffer commit. Reports property and size changes.
     pub(crate) fn toplevel_commit(&mut self, surface: &WlSurface) {
         let Some(entry) = self.windows.get_mut(surface) else {
             return;
@@ -144,51 +160,66 @@ impl LocusState {
                 state.buffer().is_some()
             })
             .unwrap_or(false);
-        match entry.id {
-            None => {
-                if toplevel.is_initial_configure_sent() {
-                    return;
-                }
-                let props = self.windows.props(&toplevel);
-                if props.app_id.is_none() {
-                    debug!("toplevel mapped without app_id; rules see none");
-                }
-                match self.windows.map(surface, props.clone()) {
-                    Ok(id) => self.handle(Event::WindowPending { id, props }),
-                    Err(err) => error!(%err, "toplevel not mapped"),
-                }
-                if !toplevel.is_initial_configure_sent() {
-                    toplevel.send_configure();
-                }
-            }
-            Some(id) => {
-                if entry.has_buffer && !has_buffer {
-                    self.windows.unmap(surface);
-                    self.handle(Event::WindowUnmapped(id));
-                    self.schedule_all_frames();
-                    return;
-                }
-                let first = !entry.has_buffer && has_buffer;
-                entry.has_buffer = has_buffer;
-                let size = has_buffer.then(|| entry.window.geometry().size);
-                let size_changed = size.is_some() && size != entry.size;
-                if size_changed {
-                    entry.size = size;
-                }
-                if first {
-                    self.first_buffer(&toplevel, id);
-                } else {
-                    self.props_changed(&toplevel);
-                }
-                if let (true, Some(size)) = (size_changed, size) {
-                    self.handle(Event::WindowSizeChanged {
-                        id,
-                        size: locus_core::Size::new(f64::from(size.w), f64::from(size.h)),
-                    });
-                }
-                self.schedule_all_frames();
-            }
+        let known = entry.id;
+        let Some(id) = known.or_else(|| self.announce(surface, &toplevel).filter(|_| has_buffer))
+        else {
+            return;
+        };
+        let Some(entry) = self.windows.get_mut(surface) else {
+            return;
+        };
+        if entry.has_buffer && !has_buffer {
+            self.windows.unmap(surface);
+            self.handle(Event::WindowUnmapped(id));
+            self.schedule_all_frames();
+            return;
         }
+        let first = !entry.has_buffer && has_buffer;
+        entry.has_buffer = has_buffer;
+        let size = has_buffer.then(|| entry.window.geometry().size);
+        let size_changed = size.is_some() && size != entry.size;
+        if size_changed {
+            entry.size = size;
+        }
+        if first {
+            self.first_buffer(&toplevel, id);
+        } else {
+            self.props_changed(&toplevel);
+        }
+        if let (true, Some(size)) = (size_changed, size) {
+            self.handle(Event::WindowSizeChanged {
+                id,
+                size: locus_core::Size::new(f64::from(size.w), f64::from(size.h)),
+            });
+        }
+        self.schedule_all_frames();
+    }
+
+    /// Announces a toplevel as pending and sends its initial configure
+    /// unless something already sent it.
+    fn announce(
+        &mut self,
+        surface: &WlSurface,
+        toplevel: &ToplevelSurface,
+    ) -> Option<locus_core::WindowId> {
+        let props = self.windows.props(toplevel);
+        if props.app_id.is_none() {
+            debug!("toplevel mapped without app_id; rules see none");
+        }
+        let id = match self.windows.map(surface, props.clone()) {
+            Ok(id) => {
+                self.handle(Event::WindowPending { id, props });
+                Some(id)
+            }
+            Err(err) => {
+                error!(%err, "toplevel not mapped");
+                None
+            }
+        };
+        if !toplevel.is_initial_configure_sent() {
+            toplevel.send_configure();
+        }
+        id
     }
 
     /// Places the window with its current properties, then runs an

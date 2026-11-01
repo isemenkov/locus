@@ -209,6 +209,7 @@ is added with status `planned` and updated when the change lands.
 | 038 | `fifo-v1` and `commit-timing-v1` for Vulkan FIFO presentation: barriers and commit timers released with the frame callbacks, hidden surfaces cleared on their last output's refresh so occluded clients do not stall | [038-fifo-commit-timing](plans/changes/038-fifo-commit-timing.md) | planned |
 | 039 | Workspaces widget: the active workspace's minimap (Scroll layout) is drawn without its bottom line | [039-minimap-without-underline](plans/changes/039-minimap-without-underline.md) | done |
 | 040 | Window popups drawn at the window geometry origin (where they take the pointer) and constrained to the output's usable area, so menus of windows with client-side shadows (Firefox) work and stay out of the bar | [040-window-popup-offset](plans/changes/040-window-popup-offset.md) | done |
+| 041 | Windows that ask for fullscreen or maximize before their first commit (Flameshot's capture overlay) are announced and mapped as tiles instead of dropped silently | [041-early-fullscreen-request](plans/changes/041-early-fullscreen-request.md) | done |
 
 ## Dependency notes
 Steps 1-7 are pure crates: build and test without GPU, seat or Wayland

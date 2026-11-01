@@ -7,6 +7,7 @@ use std::time::Duration;
 use common::{Harness, OUTPUT, ToplevelState, config};
 use locus_compositor::Layer;
 use locus_core::{LayoutKind, Point, Rect, Size};
+use wayland_protocols::xdg::shell::client::xdg_toplevel::XdgToplevel;
 
 #[test]
 fn globals_are_advertised() {
@@ -210,4 +211,50 @@ fn popups_are_configured_inside_the_output() {
         "popup at {left},{top} leaves the output"
     );
     assert!(h.snapshot().overlays.is_empty(), "popups never reach wm");
+}
+
+fn requested_before_first_commit_tiles(setup: impl FnOnce(&XdgToplevel)) {
+    let mut h = Harness::new(config().default_width(0.5).build());
+    let mut client = h.client();
+    client.toplevel(&mut h.comp, "a");
+    let b = client.pending_toplevel_with(&mut h.comp, "b", setup);
+    assert_eq!(client.window(&b).configures.len(), 1, "one configure");
+    assert_eq!(client.last_configure(&b).size, (960, 1080));
+
+    client.draw(&mut h.comp, &b.surface, 960, 1080);
+    let (a_id, b_id) = (h.id("a"), h.id("b"));
+    let snapshot = h.snapshot();
+    let columns: Vec<_> = snapshot.workspaces[0]
+        .columns
+        .iter()
+        .map(|c| c.window)
+        .collect();
+    assert_eq!(columns, [a_id, b_id]);
+    assert_eq!(snapshot.focused_window, Some(b_id));
+    assert_eq!(client.data.focus.last(), Some(&Some(b.index)));
+}
+
+#[test]
+fn fullscreen_before_the_first_commit_opens_a_tile() {
+    requested_before_first_commit_tiles(|toplevel| toplevel.set_fullscreen(None));
+}
+
+#[test]
+fn maximize_before_the_first_commit_opens_a_tile() {
+    requested_before_first_commit_tiles(XdgToplevel::set_maximized);
+}
+
+#[test]
+fn fullscreen_after_mapping_changes_nothing() {
+    let mut h = Harness::new(config().default_width(0.5).build());
+    let mut client = h.client();
+    let a = client.toplevel(&mut h.comp, "a");
+    let before = client.window(&a).configures.len();
+    let column = h.snapshot().workspaces[0].columns[0].clone();
+
+    a.role.set_fullscreen(None);
+    a.role.set_maximized();
+    client.roundtrip(&mut h.comp);
+    assert_eq!(client.window(&a).configures.len(), before, "no configure");
+    assert_eq!(h.snapshot().workspaces[0].columns[0], column);
 }

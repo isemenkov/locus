@@ -290,7 +290,11 @@ locus-compositor/src/
   commit, before any buffer, with props from `xdg_toplevel` (`app_id`,
   `title`, `parent` resolved to a known `WindowId`, min/max size where
   both dimensions are set); the first configure carries the size it will
-  get. It enters the output `wm` predicts for it (else the focused one)
+  get. It is announced on that commit even if a configure already went
+  out before it; if the commit also carries a buffer it maps there too.
+  `set_fullscreen` and `set_maximized` are ignored (Locus has neither
+  state): the window tiles, and no configure is sent before its initial
+  commit. It enters the output `wm` predicts for it (else the focused one)
   and gets that output's preferred scale, so its first buffer is drawn
   sharp. It maps (`WindowMapped`, with the props it has then) on its
   first buffer commit: layout, focus and content change in one frame, and

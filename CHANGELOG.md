@@ -7,6 +7,13 @@ pins one release through its `tag`; `locus-bar` and `locus-wallpaper` must
 come from the same one. Every change has its own version; versions marked
 `(untagged)` have no tag and are reached only through a branch or commit.
 
+## [0.5.25] - 2026-11-01 (untagged)
+
+### Fixed
+
+- Windows that ask for fullscreen or maximize before they first draw
+  (Flameshot's capture overlay) open as tiles instead of never showing.
+
 ## [0.5.24] - 2026-11-01 (untagged)
 
 ### Fixed
