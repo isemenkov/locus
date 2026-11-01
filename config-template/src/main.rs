@@ -275,8 +275,12 @@ fn bar() -> BarConfig {
                     },
                     ..Default::default()
                 },
-                // An open scratchpad looks like the active workspace.
+                // Closed scratchpad text; an open one looks like the active workspace.
                 scratchpad: ScratchpadStates {
+                    closed: ItemStyle {
+                        foreground: color(GRAY5),
+                        ..Default::default()
+                    },
                     open: ItemStyle {
                         foreground: color(FOREGROUND),
                         background: color(GRAY3),
