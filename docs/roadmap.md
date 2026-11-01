@@ -199,6 +199,7 @@ is added with status `planned` and updated when the change lands.
 | 028 | Icon size per widget state (`icon_size_<state>`) and per layout / keyboard layout icon (`icon_sizes`); template volume icon 16 with muted kept at 18, muted volume and microphone show only the icon | [028-icon-size-per-state](plans/changes/028-icon-size-per-state.md) | done |
 | 029 | Workspaces widget: `item_padding`, `underline_width`, per-state text colour, background and bottom line for workspaces (`occupied`, `empty`, `active`, `urgent`) and scratchpads (`closed`, `pending`, `open`, `urgent`), `hover` look for both with bar hover tracking | [029-workspace-item-style](plans/changes/029-workspace-item-style.md) | done |
 | 030 | Workspaces widget: the Scroll-layout minimap sits above the active item's bottom line instead of overlapping it; viewport outline on whole pixels | [030-minimap-above-underline](plans/changes/030-minimap-above-underline.md) | done |
+| 031 | Bar widgets: `style.padding` per widget instead of the bar's; template workspaces widget at 0 | [031-widget-padding](plans/changes/031-widget-padding.md) | done |
 
 ## Dependency notes
 Steps 1-7 are pure crates: build and test without GPU, seat or Wayland

@@ -245,8 +245,12 @@ fn bar() -> BarConfig {
                     },
                     ..Default::default()
                 },
-                // Colours, font, decoration and icon size over the bar's.
-                style: segment(GRAY1, PowerlineDirection::Right),
+                // Colours, font, decoration and icon size over the bar's; no padding
+                // at the widget's outer edges (logical px).
+                style: WidgetStyle {
+                    padding: Some(0.0),
+                    ..segment(GRAY1, PowerlineDirection::Right)
+                },
                 // Every other option at its default.
                 ..Default::default()
             }),

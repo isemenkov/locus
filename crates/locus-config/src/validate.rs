@@ -863,6 +863,9 @@ impl Validator<'_> {
                 if let Some(gap) = widget.style().icon_gap {
                     lengths.push((format!("{group}[{i}].style.icon_gap"), gap));
                 }
+                if let Some(padding) = widget.style().padding {
+                    lengths.push((format!("{group}[{i}].style.padding"), padding));
+                }
                 if let WidgetConfig::Workspaces(o) = widget {
                     if let Some(padding) = o.item_padding {
                         lengths.push((format!("{group}[{i}].item_padding"), padding));

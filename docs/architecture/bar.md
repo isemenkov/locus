@@ -151,7 +151,7 @@ locus-bar/src/
   fitting (`Cx::limit`), since rooms are rebuilt from measured widths
   through padding and decoration and float round-off would otherwise
   cut a widget given exactly its width. Tray icons take the same
-  `icon_size` chain, else bar height − 2 × padding.
+  `icon_size` chain, else bar height − 2 × the tray's padding.
 - **Hiding.** A widget is hidden while its source is absent or its
   format renders empty. `hide_<state>` options (default `false`) hide it
   in a state that has a format: `bluetooth.hide_disconnected`
@@ -169,7 +169,9 @@ locus-bar/src/
   front, a notch around the tip of a same-way powerline at the back,
   flat otherwise), all `#[serde(default)]`. Each `WidgetConfig` in
   `left`, `center` and `right` carries its own options and `WidgetStyle`
-  overrides (`Cpu(CpuOptions)`, …), so one kind may be listed several
+  overrides (`Cpu(CpuOptions)`, …; font, colours, decoration,
+  `icon_size`, `icon_gap`, `padding` left and right inside the widget),
+  resolved once into `Look` by `Cx::resolve`, so one kind may be listed several
   times with different options; a bare kind name on the wire reads as
   that kind with default options. At most one `tray` and one `mpris`. Fonts:
   the first installed family of a stack, missing ones warned once, none
@@ -294,8 +296,8 @@ locus-bar/src/
   its `hover` look's `underline`) the strip moves up by
   `underline_width`, leaving one clear row above the line.
 - **Workspace items.** Each workspace and scratchpad item is its text
-  plus `item_padding` (else the bar's `padding`) on both sides; the
-  widget's outer edges keep `padding`. `workspace` (`occupied`, `empty`,
+  plus `item_padding` (else the widget's `style.padding`, else the
+  bar's) on both sides; the widget's outer edges keep its padding. `workspace` (`occupied`, `empty`,
   `active`, `urgent`, `hover`) and `scratchpad` (`closed`, `pending`,
   `open`, `urgent`, `hover`) set an `ItemStyle { foreground, background,
   underline }` per state. Workspace states layer field by field: base

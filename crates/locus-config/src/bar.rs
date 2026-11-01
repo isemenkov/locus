@@ -828,6 +828,9 @@ pub struct WidgetStyle {
     pub icon_size: Option<f32>,
     /// Instead of the bar's.
     pub icon_gap: Option<f32>,
+    /// Logical px left and right inside this widget, instead of the
+    /// bar's `padding`.
+    pub padding: Option<f32>,
 }
 
 /// What the compositor writes to `locus-bar`'s stdin: one JSON object.

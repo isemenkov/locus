@@ -7,6 +7,16 @@ pins one release through its `tag`; `locus-bar` and `locus-wallpaper` must
 come from the same one. Every change has its own version; versions marked
 `(untagged)` have no tag and are reached only through a branch or commit.
 
+## [0.5.18] - 2026-11-01 (untagged)
+
+### Added
+
+- Bar widgets `style.padding`: space left and right inside one widget,
+  instead of the bar's `padding`. A workspaces widget without
+  `item_padding` pads its items with it too, and the tray's default icon
+  size follows the tray's own padding. The template's workspaces widget
+  sets it to 0.
+
 ## [0.5.17] - 2026-11-01 (untagged)
 
 ### Fixed

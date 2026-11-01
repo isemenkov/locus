@@ -60,11 +60,6 @@ impl Cx<'_> {
     }
 
     #[must_use]
-    pub fn padding(&self) -> f32 {
-        self.handoff.bar.style.padding
-    }
-
-    #[must_use]
     pub fn accent(&self) -> Color {
         self.handoff.bar.style.accent(&self.handoff.appearance)
     }
@@ -90,6 +85,7 @@ impl Cx<'_> {
             decoration: style.decoration.unwrap_or(bar.style.decoration),
             icon_size: style.icon_size.or(bar.style.icon_size),
             icon_gap: style.icon_gap.unwrap_or(bar.style.icon_gap),
+            padding: style.padding.unwrap_or(bar.style.padding),
         }
     }
 
@@ -198,6 +194,8 @@ pub struct Look {
     pub icon_size: Option<f32>,
     /// Logical pixels between an icon and its neighbouring text.
     pub icon_gap: f32,
+    /// Logical pixels left and right inside the widget.
+    pub padding: f32,
 }
 
 impl Look {
@@ -309,7 +307,7 @@ impl<T: Label> Widget for T {
             return 0.0;
         };
         let look = cx.resolve(Label::style(self, cx.handoff));
-        cx.measure(&look, &text) + 2.0 * cx.padding()
+        cx.measure(&look, &text) + 2.0 * look.padding
     }
 
     fn paint(&self, view: View<'_>, cx: &mut Cx<'_>, span: Span, pixmap: &mut Pixmap) {
@@ -317,7 +315,7 @@ impl<T: Label> Widget for T {
             return;
         };
         let look = cx.resolve(Label::style(self, cx.handoff));
-        let padding = cx.padding();
+        let padding = look.padding;
         let room = (span.width - 2.0 * padding).max(0.0);
         let limit = cx.limit(&look, &text, room);
         cx.draw(pixmap, &look, &text, span.x + padding, limit, color);

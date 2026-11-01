@@ -135,7 +135,7 @@ impl Workspaces {
             accent: cx.accent(),
             urgent: cx.urgent(),
         };
-        let padding = cx.padding();
+        let padding = look.padding;
         let item_padding = options.item_padding.unwrap_or(padding);
         let mut items = Vec::new();
         let mut x = padding;

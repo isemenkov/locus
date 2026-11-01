@@ -514,7 +514,8 @@ expression: config
             "background": null,
             "decoration": null,
             "icon_size": null,
-            "icon_gap": null
+            "icon_gap": null,
+            "padding": null
           }
         }
       },
@@ -527,7 +528,8 @@ expression: config
             "background": null,
             "decoration": null,
             "icon_size": null,
-            "icon_gap": null
+            "icon_gap": null,
+            "padding": null
           }
         }
       }
@@ -551,7 +553,8 @@ expression: config
             "background": null,
             "decoration": null,
             "icon_size": null,
-            "icon_gap": null
+            "icon_gap": null,
+            "padding": null
           }
         }
       }
@@ -574,7 +577,8 @@ expression: config
             "background": null,
             "decoration": null,
             "icon_size": null,
-            "icon_gap": null
+            "icon_gap": null,
+            "padding": null
           }
         }
       },
@@ -602,7 +606,8 @@ expression: config
             "background": null,
             "decoration": null,
             "icon_size": null,
-            "icon_gap": null
+            "icon_gap": null,
+            "padding": null
           }
         }
       },
@@ -631,7 +636,8 @@ expression: config
             "background": null,
             "decoration": null,
             "icon_size": null,
-            "icon_gap": null
+            "icon_gap": null,
+            "padding": null
           }
         }
       }

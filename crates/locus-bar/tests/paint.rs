@@ -637,6 +637,84 @@ fn item_padding_sets_the_item_width() {
     assert!((wider - 10.0 * items).abs() < 0.01, "{wider}");
 }
 
+fn padded(padding: Option<f32>) -> WidgetStyle {
+    WidgetStyle {
+        padding,
+        ..WidgetStyle::default()
+    }
+}
+
+#[test]
+fn widget_padding_sets_a_label_width() {
+    let width = |padding| {
+        let config = only(WidgetConfig::Clock(locus_config::ClockOptions {
+            style: padded(padding),
+            ..locus_config::ClockOptions::default()
+        }));
+        let mut engine = engine(config);
+        let output = OutputView::default();
+        let system = system();
+        let view = View {
+            output: &output,
+            system: &system,
+        };
+        engine.place(view, 640.0, 1.0).left[0].unwrap().width
+    };
+    let bar_padding = BarConfig::default().style.padding;
+    assert!((width(None) - width(Some(bar_padding))).abs() < 0.01);
+    let wider = width(Some(bar_padding + 5.0)) - width(None);
+    assert!((wider - 10.0).abs() < 0.01, "{wider}");
+}
+
+#[test]
+fn widget_padding_is_the_workspaces_item_padding_when_unset() {
+    let width = |padding, item_padding| {
+        let mut engine = engine(only(WidgetConfig::Workspaces(WorkspacesOptions {
+            minimap: false,
+            item_padding,
+            style: padded(padding),
+            ..WorkspacesOptions::default()
+        })));
+        engine.place(&edp(), 640.0, 1.0).left[0].unwrap().width
+    };
+    let view = edp();
+    #[expect(clippy::cast_precision_loss, reason = "a few items")]
+    let items = (view.workspaces.len() + view.scratchpads.len()) as f32;
+    let bar_padding = BarConfig::default().style.padding;
+    let narrower = width(None, None) - width(Some(0.0), None);
+    assert!(
+        (narrower - 2.0 * bar_padding * (items + 1.0)).abs() < 0.01,
+        "{narrower}"
+    );
+    let narrower = width(None, Some(bar_padding)) - width(Some(0.0), Some(bar_padding));
+    assert!((narrower - 2.0 * bar_padding).abs() < 0.01, "{narrower}");
+}
+
+#[test]
+fn workspaces_at_padding_zero_beside_a_padded_widget() {
+    let boxed = |padding| WidgetStyle {
+        background: Some(Color::rgb(0x40, 0x40, 0x60)),
+        decoration: Some(Decoration::Box { radius: 0.0 }),
+        ..padded(padding)
+    };
+    let config = BarConfig {
+        left: vec![
+            WidgetConfig::Workspaces(WorkspacesOptions {
+                minimap: false,
+                style: boxed(Some(0.0)),
+                ..WorkspacesOptions::default()
+            }),
+            WidgetConfig::Layout(locus_config::LayoutOptions {
+                style: boxed(None),
+                ..locus_config::LayoutOptions::default()
+            }),
+        ],
+        ..bar()
+    };
+    let mut engine = engine(config);
+    insta::assert_binary_snapshot!(".png", png(&mut engine, &edp(), 1));
+}
+
 #[test]
 fn workspaces_active_background_and_underline() {
     let mut engine = engine(only(WidgetConfig::Workspaces(styled_workspaces())));

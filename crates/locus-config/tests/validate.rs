@@ -713,6 +713,30 @@ fn icon_gaps_are_lengths() {
 }
 
 #[test]
+fn widget_paddings_are_lengths() {
+    let padded = |padding: f32| {
+        bar_with(WidgetConfig::Layout(LayoutOptions {
+            style: WidgetStyle {
+                padding: Some(padding),
+                ..WidgetStyle::default()
+            },
+            ..LayoutOptions::default()
+        }))
+    };
+    assert_only(
+        padded(-1.0),
+        "bar_style",
+        "`bar.right[0].style.padding` must be finite and >= 0, got -1",
+    );
+    assert_only(
+        padded(f32::INFINITY),
+        "bar_style",
+        "`bar.right[0].style.padding` must be finite",
+    );
+    padded(0.0).validate().unwrap();
+}
+
+#[test]
 fn workspace_item_lengths_are_checked() {
     let workspaces = |padding: Option<f32>, underline: f32| {
         bar_with(WidgetConfig::Workspaces(WorkspacesOptions {

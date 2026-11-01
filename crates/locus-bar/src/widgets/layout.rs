@@ -49,7 +49,7 @@ impl Widget for LayoutWidget {
             return 0.0;
         };
         let look = cx.resolve(&self.options.style);
-        cx.measure(&look, &text) + 2.0 * cx.padding()
+        cx.measure(&look, &text) + 2.0 * look.padding
     }
 
     fn paint(&self, view: View<'_>, cx: &mut Cx<'_>, span: Span, pixmap: &mut Pixmap) {
@@ -57,7 +57,7 @@ impl Widget for LayoutWidget {
             return;
         };
         let look = cx.resolve(&self.options.style);
-        let x = span.x + cx.padding();
+        let x = span.x + look.padding;
         cx.draw(pixmap, &look, &text, x, None, look.foreground);
     }
 

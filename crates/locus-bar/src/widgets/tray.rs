@@ -18,7 +18,8 @@ pub struct Tray {
 }
 
 /// Logical pixels of an icon: the tray's `icon_size`, else the bar's,
-/// else the bar's height less its padding on both sides; at least 1.
+/// else the bar's height less the tray's padding on both sides; at
+/// least 1.
 #[must_use]
 pub fn tray_icon_size(handoff: &BarHandoff) -> f32 {
     let bar = &handoff.bar;
@@ -28,13 +29,17 @@ pub fn tray_icon_size(handoff: &BarHandoff) -> f32 {
         .chain(&bar.center)
         .chain(&bar.right)
         .find_map(|widget| match widget {
-            WidgetConfig::Tray(options) => options.style.icon_size,
+            WidgetConfig::Tray(options) => Some(&options.style),
             _ => None,
         });
+    let padding = own
+        .and_then(|style| style.padding)
+        .unwrap_or(bar.style.padding);
     #[expect(clippy::cast_precision_loss, reason = "a bar height")]
     let height = bar.height as f32;
-    own.or(bar.style.icon_size)
-        .unwrap_or(height - 2.0 * bar.style.padding)
+    own.and_then(|style| style.icon_size)
+        .or(bar.style.icon_size)
+        .unwrap_or(height - 2.0 * padding)
         .max(1.0)
 }
 
@@ -50,7 +55,7 @@ impl Tray {
     /// Each shown item with its span's left edge from the widget's.
     fn layout<'v>(&self, view: View<'v>, cx: &Cx<'_>) -> Vec<(&'v TrayItem, f32)> {
         let size = tray_icon_size(cx.handoff);
-        let padding = cx.padding();
+        let padding = cx.resolve(&self.options.style).padding;
         let mut x = padding;
         self.items(view)
             .map(|item| {
@@ -70,7 +75,7 @@ impl Tray {
         x: f32,
     ) -> Option<(&'v TrayItem, f32)> {
         let size = tray_icon_size(cx.handoff);
-        let half = cx.padding() / 2.0;
+        let half = cx.resolve(&self.options.style).padding / 2.0;
         self.layout(view, cx).into_iter().find(|(_, at)| {
             Span {
                 x: span.x + at - half,
@@ -89,7 +94,7 @@ impl Widget for Tray {
         }
         #[expect(clippy::cast_precision_loss, reason = "a handful of items")]
         let count = count as f32;
-        let padding = cx.padding();
+        let padding = cx.resolve(&self.options.style).padding;
         padding + count * (tray_icon_size(cx.handoff) + padding)
     }
 

@@ -30,7 +30,7 @@ impl Widget for Title {
             return 0.0;
         };
         let look = cx.resolve(&self.options.style);
-        cx.measure(&look, &text) + 2.0 * cx.padding()
+        cx.measure(&look, &text) + 2.0 * look.padding
     }
 
     fn paint(&self, view: View<'_>, cx: &mut Cx<'_>, span: Span, pixmap: &mut Pixmap) {
@@ -38,7 +38,7 @@ impl Widget for Title {
             return;
         };
         let look = cx.resolve(&self.options.style);
-        let padding = cx.padding();
+        let padding = look.padding;
         let room = (span.width - 2.0 * padding).max(0.0);
         let limit = cx.limit(&look, &text, room);
         cx.draw(
