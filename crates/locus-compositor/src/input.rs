@@ -186,7 +186,7 @@ impl LocusState {
 
 /// The modifiers bindings know, from xkb's effective state; Lock and
 /// `NumLock` never take part.
-fn modifiers(state: &ModifiersState) -> Modifiers {
+pub(crate) fn modifiers(state: &ModifiersState) -> Modifiers {
     let mut mods = Modifiers::empty();
     mods.set(Modifiers::SUPER, state.logo);
     mods.set(Modifiers::CTRL, state.ctrl);

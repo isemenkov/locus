@@ -12,7 +12,7 @@ use crate::{
     Config, ConfigError, ConfigErrorKind, ConfigErrors, CpuOptions, Decoration, InputConfig,
     KeyboardConfig, KeyboardLayoutOptions, LayoutOptions, MemoryOptions, MprisOptions,
     NetSpeedOptions, NetworkOptions, OutputConfig, TemperatureOptions, VolumeOptions,
-    WallpaperConfig, WallpaperImage, WidgetConfig, WorkspaceDef, XwaylandConfig,
+    WallpaperConfig, WallpaperImage, WheelBinding, WidgetConfig, WorkspaceDef, XwaylandConfig,
 };
 
 pub(crate) const MAX_ANIMATION: Duration = Duration::from_millis(1000);
@@ -34,6 +34,7 @@ pub struct ValidConfig {
 #[derive(Clone, Debug, PartialEq)]
 pub struct ShellConfig {
     pub bindings: Vec<Binding>,
+    pub wheel_bindings: Vec<WheelBinding>,
     pub workspaces: Vec<WorkspaceDef>,
     pub appearance: Appearance,
     pub keyboard: KeyboardConfig,
@@ -59,6 +60,11 @@ impl ValidConfig {
     #[must_use]
     pub fn bindings(&self) -> &[Binding] {
         &self.config.bindings
+    }
+
+    #[must_use]
+    pub fn wheel_bindings(&self) -> &[WheelBinding] {
+        &self.config.wheel_bindings
     }
 
     #[must_use]
@@ -112,6 +118,7 @@ impl ValidConfig {
         let c = self.config;
         let shell = ShellConfig {
             bindings: c.bindings,
+            wheel_bindings: c.wheel_bindings,
             workspaces: c.workspaces,
             appearance: c.appearance,
             keyboard: c.keyboard,
@@ -138,7 +145,8 @@ impl Config {
     ///    defined once;
     /// 4. bindings: no two with the same [`chord`](Binding::chord),
     ///    workspace numbers in range, scratchpads defined, non-empty spawn
-    ///    commands;
+    ///    commands; wheel bindings the same, on modifiers and wheel
+    ///    direction;
     /// 5. autostart: non-empty commands;
     /// 6. scratchpads: unique names, non-empty commands, each named by some
     ///    rule's `scratchpad` effect;
@@ -314,7 +322,6 @@ impl Validator<'_> {
         let at = |i| origin(&c.origins.bindings, bindings.len(), i);
         let mut seen = HashMap::new();
         for (i, b) in bindings.iter().enumerate() {
-            let context = || format!("binding {i} `{b}`");
             if let Some(&first) = seen.get(&b.chord()) {
                 self.push(
                     ConfigErrorKind::DuplicateBinding {
@@ -328,16 +335,39 @@ impl Validator<'_> {
             } else {
                 seen.insert(b.chord(), i);
             }
-            match &b.action {
-                Action::FocusWorkspace(WorkspaceRef::Number(n))
-                | Action::SendToWorkspace {
-                    target: WorkspaceRef::Number(n),
-                    ..
-                } => self.check_workspace(*n, context, at(i)),
-                Action::ToggleScratchpad(name) => self.check_pad(name, context, at(i)),
-                Action::Spawn(command) => self.check_command(command, context, at(i)),
-                _ => {}
+            self.check_action(&b.action, || format!("binding {i} `{b}`"), at(i));
+        }
+        let wheels = &c.wheel_bindings;
+        let at = |i| origin(&c.origins.wheel_bindings, wheels.len(), i);
+        let mut seen = HashMap::new();
+        for (i, b) in wheels.iter().enumerate() {
+            if let Some(&first) = seen.get(&b.chord()) {
+                self.push(
+                    ConfigErrorKind::DuplicateWheelBinding {
+                        binding: b.to_string(),
+                        index: i,
+                        first,
+                        first_location: at(first),
+                    },
+                    at(i),
+                );
+            } else {
+                seen.insert(b.chord(), i);
             }
+            self.check_action(&b.action, || format!("wheel binding {i} `{b}`"), at(i));
+        }
+    }
+
+    fn check_action(&mut self, action: &Action, context: impl FnOnce() -> String, at: Option<Loc>) {
+        match action {
+            Action::FocusWorkspace(WorkspaceRef::Number(n))
+            | Action::SendToWorkspace {
+                target: WorkspaceRef::Number(n),
+                ..
+            } => self.check_workspace(*n, context, at),
+            Action::ToggleScratchpad(name) => self.check_pad(name, context, at),
+            Action::Spawn(command) => self.check_command(command, context, at),
+            _ => {}
         }
     }
 

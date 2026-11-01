@@ -16,10 +16,22 @@
 //! delivered at the pre-scroll position. A press on an `on_demand` layer
 //! surface gives it the keyboard until a window is clicked (`focus.rs`).
 //! Popups of a layer surface are hit before every surface of its level.
-//! There is no focus-follows-mouse.
+//!
+//! Focus follows mouse (`input.focus_follows_mouse`): pointer input that
+//! moves the cursor onto another window than the one under its previous
+//! position focuses it through `wm`, as sway's `yes`. A window that comes
+//! under a still cursor (map, scroll, animation) is not focused, nor is
+//! anything while a grab is active or the session is locked. An
+//! `on_demand` layer surface keeps the keyboard until a click.
+//!
+//! Wheel bindings: steps of a wheel (or tilt wheel) with the held
+//! modifiers bound to an action run it once per 120 `v120` units, so
+//! high-resolution wheels fire once per detent; those axes are not sent
+//! to the client. Touchpad scrolling is never a binding.
 
 use std::time::{Duration, Instant};
 
+use locus_config::{Modifiers, Wheel};
 use locus_core::{Action, Logical, OutputId, Point, Rect, Vector, WindowId};
 use locus_wm::Event;
 use locus_wm::layout::border_content;
@@ -35,6 +47,8 @@ use smithay::utils::{self, SERIAL_COUNTER};
 use smithay::wayland::compositor::{RectangleKind, get_parent};
 use smithay::wayland::pointer_constraints::{PointerConstraint, with_pointer_constraint};
 use smithay::wayland::shell::wlr_layer::Layer as WlrLayer;
+
+use tracing::trace;
 
 use crate::convert;
 use crate::handlers::activation::Press;
@@ -119,6 +133,57 @@ pub(crate) enum CursorIdle {
     Hidden,
 }
 
+/// `v120` wheel units towards the next bound step, per axis, for the
+/// modifiers they were collected under.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct WheelSteps {
+    mods: Modifiers,
+    horizontal: i32,
+    vertical: i32,
+}
+
+impl WheelSteps {
+    /// Adds `v120` units on one axis and returns how many whole steps they
+    /// complete. A change of modifiers or direction starts over.
+    pub(crate) fn add(&mut self, mods: Modifiers, axis: Axis, v120: i32) -> u32 {
+        if mods != self.mods {
+            *self = Self {
+                mods,
+                ..Self::default()
+            };
+        }
+        let acc = match axis {
+            Axis::Horizontal => &mut self.horizontal,
+            Axis::Vertical => &mut self.vertical,
+        };
+        if acc.signum() == -v120.signum() {
+            *acc = 0;
+        }
+        *acc = acc.saturating_add(v120);
+        let steps = acc.unsigned_abs() / 120;
+        *acc %= 120;
+        steps
+    }
+
+    pub(crate) fn clear(&mut self, axis: Axis) {
+        match axis {
+            Axis::Horizontal => self.horizontal = 0,
+            Axis::Vertical => self.vertical = 0,
+        }
+    }
+}
+
+/// The wheel direction of `v120` units on `axis`; positive is down or
+/// right, as libinput reports it after `natural_scroll`.
+fn wheel(axis: Axis, v120: i32) -> Wheel {
+    match (axis, v120 > 0) {
+        (Axis::Vertical, true) => Wheel::Down,
+        (Axis::Vertical, false) => Wheel::Up,
+        (Axis::Horizontal, true) => Wheel::Right,
+        (Axis::Horizontal, false) => Wheel::Left,
+    }
+}
+
 /// What is under the cursor.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Hit {
@@ -180,23 +245,56 @@ impl LocusState {
                 dx,
                 dy,
                 discrete,
-            } => {
-                let mut frame = AxisFrame::new(time).source(source);
-                for (axis, value, steps) in [
-                    (Axis::Horizontal, dx, discrete.map(|d| d.0)),
-                    (Axis::Vertical, dy, discrete.map(|d| d.1)),
-                ] {
-                    if value != 0.0 {
-                        frame = frame.value(axis, value);
-                    }
-                    if let Some(steps) = steps.filter(|&s| s != 0) {
-                        frame = frame.v120(axis, steps);
-                    }
+            } => self.pointer_axis(source, (dx, dy), discrete, time),
+        }
+    }
+
+    /// Runs the wheel bindings the steps match and sends the rest of the
+    /// scroll to the client.
+    fn pointer_axis(
+        &mut self,
+        source: AxisSource,
+        (dx, dy): (f64, f64),
+        discrete: Option<(i32, i32)>,
+        time: u32,
+    ) {
+        let wheel_source = matches!(source, AxisSource::Wheel | AxisSource::WheelTilt);
+        let mods = crate::input::modifiers(&self.keyboard.modifier_state());
+        let mut frame = AxisFrame::new(time).source(source);
+        let mut sent = false;
+        let mut actions = Vec::new();
+        for (axis, value, steps) in [
+            (Axis::Horizontal, dx, discrete.map(|d| d.0)),
+            (Axis::Vertical, dy, discrete.map(|d| d.1)),
+        ] {
+            let steps = steps.filter(|&s| s != 0);
+            if let Some(v120) = steps.filter(|_| wheel_source && !self.locked())
+                && let Some(action) = self.shell.keymap.lookup_wheel(mods, wheel(axis, v120))
+            {
+                let action = action.clone();
+                for _ in 0..self.wheel_steps.add(mods, axis, v120) {
+                    actions.push(action.clone());
                 }
-                let pointer = self.pointer.clone();
-                pointer.axis(self, frame);
-                pointer.frame(self);
+                continue;
             }
+            self.wheel_steps.clear(axis);
+            if value != 0.0 {
+                frame = frame.value(axis, value);
+                sent = true;
+            }
+            if let Some(steps) = steps {
+                frame = frame.v120(axis, steps);
+                sent = true;
+            }
+        }
+        if sent {
+            let pointer = self.pointer.clone();
+            pointer.axis(self, frame);
+            pointer.frame(self);
+        }
+        for action in actions {
+            trace!(?action, "wheel binding");
+            self.handle(Event::Action(action));
         }
     }
 
@@ -204,6 +302,8 @@ impl LocusState {
     /// at all while locked (no motion is sent), kept inside the region
     /// while confined.
     fn constrained_motion(&mut self, to: Point<Logical>, time: u32) {
+        let follow = self.shell.input.focus_follows_mouse;
+        let before = follow.then(|| self.hovered_window());
         let to = match self.active_constraint() {
             Some(Constraint::Locked) => return,
             Some(Constraint::Confined(rects)) => {
@@ -218,6 +318,29 @@ impl LocusState {
         };
         self.move_cursor(to);
         self.pointer_motion(time);
+        if let Some(before) = before {
+            self.follow_mouse(before);
+        }
+    }
+
+    fn hovered_window(&self) -> Option<WindowId> {
+        self.cursor
+            .and_then(|c| self.hit(c))
+            .and_then(|hit| hit.window)
+    }
+
+    /// Focuses the window the cursor moved onto, when it is not the one
+    /// under the cursor's previous position.
+    fn follow_mouse(&mut self, before: Option<WindowId>) {
+        if self.locked() || self.pointer.is_grabbed() {
+            return;
+        }
+        let Some(window) = self.hovered_window() else {
+            return;
+        };
+        if before != Some(window) && self.focus != Some(window) {
+            self.handle(Event::Action(Action::FocusWindow(window)));
+        }
     }
 
     /// `zwp_relative_pointer_v1` motion to the pointer focus, with and

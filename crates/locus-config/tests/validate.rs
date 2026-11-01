@@ -9,7 +9,7 @@ use locus_config::{
     ConfigErrors, CpuOptions, Decoration, InputConfig, Key, KeyboardConfig, KeyboardLayoutOptions,
     LayoutIconSizes, LayoutOptions, MemoryOptions, MinimapStyle, ModeConfig, Modifiers,
     MprisOptions, NetSpeedOptions, NetworkOptions, Output, RuleBuilder, Scratchpad, ScratchpadDef,
-    TemperatureOptions, TitleOptions, TrayOptions, VolumeOptions, Wallpaper, WallpaperImage,
+    TemperatureOptions, TitleOptions, TrayOptions, VolumeOptions, Wallpaper, WallpaperImage, Wheel,
     WidgetConfig, WidgetStyle, WorkspaceDef, WorkspacesOptions, cmd,
 };
 use locus_core::{Action, ScratchpadName, WindowProps, WorkspaceNumber, WorkspaceRef};
@@ -318,6 +318,76 @@ fn duplicate_binding_names_both() {
         rendered.contains(&format!("--> {}:{}:", file!(), first + 1)),
         "{rendered}"
     );
+}
+
+#[test]
+fn duplicate_wheel_binding_names_both() {
+    let first = line!() + 4;
+    let config = Config::builder()
+        .bind(Modifiers::SUPER, Key::q, Action::Close)
+        .bind_wheel(Modifiers::SUPER, Wheel::Up, Action::FocusPrev)
+        .bind_wheel(Modifiers::SUPER, Wheel::Down, Action::FocusNext)
+        .bind_wheel(Modifiers::SUPER, Wheel::Down, Action::Close)
+        .build();
+    let rendered = only(config);
+    assert!(
+        rendered.starts_with(
+            "error[duplicate_wheel_binding]: wheel binding 2 `SUPER+WheelDown` repeats wheel binding 1"
+        ),
+        "{rendered}"
+    );
+    assert!(
+        rendered.contains(&format!("first bound at {}:{first}:", file!())),
+        "{rendered}"
+    );
+    assert!(
+        rendered.contains(&format!("--> {}:{}:", file!(), first + 1)),
+        "{rendered}"
+    );
+}
+
+#[test]
+fn wheel_and_key_bindings_with_the_same_mods_do_not_clash() {
+    let valid = Config::builder()
+        .bind(Modifiers::SUPER, Key::l, Action::FocusNext)
+        .bind_wheel(Modifiers::SUPER, Wheel::Down, Action::FocusNext)
+        .bind_wheel(
+            Modifiers::SUPER | Modifiers::SHIFT,
+            Wheel::Down,
+            Action::Close,
+        )
+        .bind_wheel(Modifiers::SUPER, Wheel::Right, Action::FocusNext)
+        .build()
+        .validate()
+        .unwrap();
+    assert_eq!(valid.wheel_bindings().len(), 3);
+    let (_, _, shell) = valid.into_parts();
+    assert_eq!(shell.wheel_bindings.len(), 3);
+}
+
+#[test]
+fn wheel_binding_actions_are_checked() {
+    let config = Config::builder()
+        .workspaces(3)
+        .bind_wheel(
+            Modifiers::SUPER,
+            Wheel::Down,
+            Action::FocusWorkspace(WorkspaceRef::Number(WorkspaceNumber::new(7).unwrap())),
+        )
+        .build();
+    assert_only(
+        config,
+        "workspace_out_of_range",
+        "wheel binding 0 `SUPER+WheelDown`",
+    );
+    let config = Config::builder()
+        .bind_wheel(
+            Modifiers::SUPER,
+            Wheel::Up,
+            Action::ToggleScratchpad(ScratchpadName::new("nope").unwrap()),
+        )
+        .build();
+    assert_only(config, "undefined_scratchpad", "wheel binding 0");
 }
 
 #[test]

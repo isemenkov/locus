@@ -50,7 +50,7 @@ fn config_is_valid() {
   scratchpad names referenced by rules but never defined, rule examples) are
   checked by `validate`, and the template's `#[test]` runs that before any
   rebuild.
-- **Schema.** `Config { wm: WmConfig, rules, bindings, workspaces (labels/
+- **Schema.** `Config { wm: WmConfig, rules, bindings, wheel_bindings, workspaces (labels/
   icons, same on every output), appearance (border width + active/
   inactive/urgent colours, corner radius, background), keyboard (xkb
   RMLVO names, repeat, Num Lock at start), autostart, bar, outputs, input, xwayland,
@@ -62,6 +62,15 @@ fn config_is_valid() {
   integers. `Rule` in the prelude is `locus_config::RuleBuilder`; its name
   defaults to the matcher (`app_id=firefox`). `Scratchpad::app_id(..)`
   adds a rule `scratchpad:<name>` claiming that app id.
+- **Wheel bindings.** `wheel_bindings: Vec<WheelBinding { mods, wheel:
+  Wheel (up, down, left, right), action }>`, builder
+  `.bind_wheel(SUPER, Wheel::Down, Action::FocusNext)`, a list beside the
+  key bindings so `Binding` and `.bind` are unchanged. The direction is
+  libinput's after `natural_scroll` (what the content does, as sway's
+  `button4`..`button7`). Only mouse wheels and tilt wheels trigger them,
+  one action per 120 `v120` units; touchpad scroll never does. The
+  built-in defaults and the template bind `SUPER+wheel` up/down to
+  `FocusPrev`/`FocusNext`.
 - **Outputs and input.** `outputs: Vec<OutputConfig { name, enabled,
   mode: Option<ModeConfig { width, height, refresh_mhz }>, scale,
   position }>` matched by connector name (`eDP-1`, `DP-2`, `HDMI-A-1`);
@@ -71,12 +80,14 @@ fn config_is_valid() {
   position. `input: InputConfig { touchpad: TouchpadConfig { tap,
   natural_scroll, disable_while_typing, accel_speed, accel_profile,
   middle_emulation, click_method }, mouse: MouseConfig { natural_scroll,
-  accel_speed, accel_profile }, cursor: CursorConfig { hide_after_ms }
-  }`, touchpad and mouse applied best-effort by libinput capability (a
+  accel_speed, accel_profile }, cursor: CursorConfig { hide_after_ms },
+  focus_follows_mouse }`, touchpad and mouse applied best-effort by libinput capability (a
   device that taps is a touchpad). Defaults: tap and natural scroll on
   touchpads, neither on mice. `cursor.hide_after_ms` hides the cursor
   after that long without pointer input (sway's `hide_cursor`); `0`, the
-  default, never hides it.
+  default, never hides it. `focus_follows_mouse` (sway's `yes`, default
+  `false`, the template turns it on) focuses the window the pointer
+  moves onto.
 - **Wallpaper.** `wallpaper: WallpaperConfig { default:
   Option<WallpaperImage>, workspaces: BTreeMap<WorkspaceNumber,
   WallpaperImage> }`, `WallpaperImage { path, mode: WallpaperMode (fill,
@@ -95,7 +106,9 @@ fn config_is_valid() {
 - **Validation** collects every problem, in this order: builder inputs;
   animation duration ≤ 1 s and scratchpad timeout in 1 ms..=60 s;
   workspace definitions in range and unique; bindings (duplicate chord,
-  workspace numbers in range, pads defined, non-empty spawn commands);
+  workspace numbers in range, pads defined, non-empty spawn commands;
+  then wheel bindings the same, `duplicate_wheel_binding` on the same
+  modifiers and direction);
   autostart commands; scratchpads (unique, non-empty command, claimed by
   some rule's `scratchpad` effect); rules (`RuleSet::compile`, then
   workspace range and pads defined); appearance (finite, ≥ 0); bar

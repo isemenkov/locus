@@ -13,7 +13,7 @@ use crate::layout::{LayoutError, LayoutStyle};
 use crate::rules::{Matcher, Pattern, Rule, RuleEffects, RuleError, RuleExample, RuleName};
 use crate::{
     Appearance, BarConfig, Binding, ColorError, Config, ConfigErrorKind, InputConfig, Key,
-    KeyboardConfig, Modifiers, Output, Wallpaper, WorkspaceDef,
+    KeyboardConfig, Modifiers, Output, Wallpaper, Wheel, WheelBinding, WorkspaceDef,
 };
 
 /// A builder input that could not be turned into config data. Recorded
@@ -220,6 +220,17 @@ impl ConfigBuilder {
     #[track_caller]
     pub fn bind(mut self, mods: Modifiers, key: Key, action: Action) -> Self {
         self.push_binding(Binding::new(mods, key, action), Location::caller());
+        self
+    }
+
+    /// Runs `action` once per wheel step in direction `wheel` while
+    /// exactly `mods` are held; those steps do not reach the window.
+    #[track_caller]
+    pub fn bind_wheel(mut self, mods: Modifiers, wheel: Wheel, action: Action) -> Self {
+        self.config
+            .wheel_bindings
+            .push(WheelBinding::new(mods, wheel, action));
+        self.config.origins.wheel_bindings.push(Location::caller());
         self
     }
 

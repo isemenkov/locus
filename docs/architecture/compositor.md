@@ -39,7 +39,7 @@ locus-compositor/src/
                     (zwlr_output_power_management_v1), the last two on wayland-protocols-wlr's
                     server bindings
   input.rs          key events → binding lookup → wm::Action; interception, binding repeat
-  bindings.rs       compiled keymap: (mods, keysym) → Action, built once from ValidConfig
+  bindings.rs       compiled keymap: (mods, keysym) and (mods, wheel) → Action, built once from ValidConfig
   effects.rs        wm::Effect executor: configure, focus, animate, spawn, close, redraw, exit
   spawn.rs          Command → child process in its own process group, session environment
                     (activation token, XDG_CURRENT_DESKTOP=locus), activation-environment export
@@ -47,7 +47,7 @@ locus-compositor/src/
   convert.rs        f64 layout geometry → Smithay integer geometry
   ipc_server.rs     IPC listener + connection sources, request dispatch, event fan-out, caps
   pointer.rs        PointerInput (any backend) → hit-test, enter/leave/motion/button/axis, click-to-focus,
-                    clamp (relative motion across outputs), cursor status
+                    focus follows mouse, wheel bindings, clamp (relative motion across outputs), cursor status
   cursor.rs         xcursor theme loading per name × pixel size, built-in arrow, animation frames
   outputs.rs        pure: pick_mode, arrange, configured (output config over a backend's spec)
   pacing.rs         pure: per-output vblank pacing state (Idle / Pending { redraw } / Paused)
@@ -233,7 +233,21 @@ locus-compositor/src/
   delivered (at the pre-scroll position when the track moves, as in
   niri). A click on an on-demand layer surface gives it the keyboard
   (see Layer shell); while locked a click picks the output whose lock
-  surface gets the keys. No focus-follows-mouse.
+  surface gets the keys. Focus follows mouse (`input.focus_follows_mouse`,
+  sway's `yes`): pointer motion that puts the cursor on another window
+  than the one under its previous position (both hit in the current
+  scene) runs `Action::FocusWindow` through `handle`. Not while a grab
+  is active or the session is locked, not for layer surfaces (an
+  `on_demand` one keeps the keyboard until a click), and not when a
+  window comes under a still cursor (map, scroll, animation): focusing a
+  column scrolls the track, and following that would loop.
+  Wheel bindings: an axis event from `AxisSource::Wheel` or `WheelTilt`
+  whose direction is bound with the keyboard's held modifiers adds its
+  `v120` to a per-axis `WheelSteps` count and runs the action once per
+  120 (high-resolution wheels send fractions); a new direction or
+  modifier set starts the count over. Bound axes are left out of the
+  frame sent to the client, and an empty frame is not sent. Unbound
+  axes, touchpad scroll and anything while locked reach the client.
 - **Cursor.** `SeatHandler::cursor_image` (`wl_pointer.set_cursor`, and
   `wp_cursor_shape_v1` mapped by Smithay to `CursorIcon` names; Smithay
   ignores stale serials) stores the status and redraws the output under

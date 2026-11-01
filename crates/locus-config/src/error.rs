@@ -45,6 +45,16 @@ pub enum ConfigErrorKind {
         first: usize,
         first_location: Option<&'static Location<'static>>,
     },
+    #[error(
+        "wheel binding {index} `{binding}` repeats wheel binding {first}{}",
+        first_location.map(|l| format!(" (first bound at {l})")).unwrap_or_default()
+    )]
+    DuplicateWheelBinding {
+        binding: String,
+        index: usize,
+        first: usize,
+        first_location: Option<&'static Location<'static>>,
+    },
     #[error("scratchpad `{name}` is defined more than once")]
     DuplicateScratchpad { name: ScratchpadName },
     #[error("{context} names scratchpad `{name}`, which is not defined")]
@@ -121,6 +131,7 @@ impl ConfigErrorKind {
             Self::InvalidWidth => "invalid_width",
             Self::EmptyCommand { .. } => "empty_command",
             Self::DuplicateBinding { .. } => "duplicate_binding",
+            Self::DuplicateWheelBinding { .. } => "duplicate_wheel_binding",
             Self::DuplicateScratchpad { .. } => "duplicate_scratchpad",
             Self::UndefinedScratchpad { .. } => "undefined_scratchpad",
             Self::UnclaimedScratchpad { .. } => "unclaimed_scratchpad",
@@ -244,6 +255,12 @@ mod tests {
                 first: 0,
                 first_location: None,
             },
+            ConfigErrorKind::DuplicateWheelBinding {
+                binding: String::new(),
+                index: 1,
+                first: 0,
+                first_location: None,
+            },
             ConfigErrorKind::DuplicateScratchpad { name: name.clone() },
             ConfigErrorKind::UndefinedScratchpad {
                 name: name.clone(),
@@ -303,6 +320,7 @@ mod tests {
                 | ConfigErrorKind::InvalidWidth
                 | ConfigErrorKind::EmptyCommand { .. }
                 | ConfigErrorKind::DuplicateBinding { .. }
+                | ConfigErrorKind::DuplicateWheelBinding { .. }
                 | ConfigErrorKind::DuplicateScratchpad { .. }
                 | ConfigErrorKind::UndefinedScratchpad { .. }
                 | ConfigErrorKind::UnclaimedScratchpad { .. }

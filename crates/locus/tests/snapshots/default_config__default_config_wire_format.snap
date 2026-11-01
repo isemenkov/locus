@@ -481,6 +481,22 @@ expression: config
       }
     }
   ],
+  "wheel_bindings": [
+    {
+      "mods": "SUPER",
+      "wheel": "up",
+      "action": {
+        "type": "focus_prev"
+      }
+    },
+    {
+      "mods": "SUPER",
+      "wheel": "down",
+      "action": {
+        "type": "focus_next"
+      }
+    }
+  ],
   "workspaces": [],
   "appearance": {
     "border": {
@@ -682,7 +698,8 @@ expression: config
     },
     "cursor": {
       "hide_after_ms": 0
-    }
+    },
+    "focus_follows_mouse": false
   },
   "xwayland": {
     "enabled": true

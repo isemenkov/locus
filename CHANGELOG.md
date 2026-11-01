@@ -7,6 +7,21 @@ pins one release through its `tag`; `locus-bar` and `locus-wallpaper` must
 come from the same one. Every change has its own version; versions marked
 `(untagged)` have no tag and are reached only through a branch or commit.
 
+## [0.5.22] - 2026-11-01 (untagged)
+
+### Added
+
+- Wheel bindings: `.bind_wheel(SUPER, Wheel::Down, action)` runs the
+  action once per mouse wheel step while the modifiers are held, and
+  those steps do not reach the window; high-resolution wheels fire once
+  per detent, touchpad scrolling never does. The built-in defaults and
+  the template bind `SUPER+wheel` up and down to focus the previous and
+  next window.
+- `input.focus_follows_mouse`: moving the pointer onto another window
+  focuses it, as sway's `focus_follows_mouse yes`; a window that comes
+  under a still cursor is not focused. Off by default; the template
+  turns it on.
+
 ## [0.5.21] - 2026-11-01 (untagged)
 
 ### Added

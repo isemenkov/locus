@@ -8,6 +8,10 @@ pub struct InputConfig {
     pub touchpad: TouchpadConfig,
     pub mouse: MouseConfig,
     pub cursor: CursorConfig,
+    /// Moving the pointer onto another window focuses it, as sway's
+    /// `focus_follows_mouse yes`. A window that moves under a still
+    /// cursor is not focused.
+    pub focus_follows_mouse: bool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]

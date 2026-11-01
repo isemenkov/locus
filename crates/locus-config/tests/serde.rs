@@ -4,8 +4,8 @@ use locus_config::{
     BarConfig, BarHandoff, BarPosition, BarStyle, BatteryOptions, Binding, ClickCommands,
     ClockOptions, Color, Config, CpuOptions, Decoration, ItemStyle, Key, KeyboardLayoutOptions,
     MinimapStyle, Modifiers, ScratchpadStates, TitleOptions, VolumeOptions, Wallpaper,
-    WallpaperHandoff, WallpaperMode, WidgetConfig, WidgetStyle, WorkspaceDef, WorkspaceStates,
-    WorkspacesOptions, cmd,
+    WallpaperHandoff, WallpaperMode, Wheel, WheelBinding, WidgetConfig, WidgetStyle, WorkspaceDef,
+    WorkspaceStates, WorkspacesOptions, cmd,
 };
 use locus_core::{Action, LayoutKind, WorkspaceNumber};
 use proptest::prelude::*;
@@ -457,7 +457,7 @@ fn outputs_and_input_have_a_wire_form() {
                 {"name": "eDP-1", "scale": 1.5, "mode": {"width": 2880, "height": 1800}},
                 {"name": "DP-1", "enabled": false, "position": [2880, 0]}
             ],
-            "input": {"touchpad": {"tap": false, "click_method": "button_areas"}, "mouse": {"accel_profile": "flat"}, "cursor": {"hide_after_ms": 5000}}
+            "input": {"touchpad": {"tap": false, "click_method": "button_areas"}, "mouse": {"accel_profile": "flat"}, "cursor": {"hide_after_ms": 5000}, "focus_follows_mouse": true}
         }"#,
     )
     .unwrap();
@@ -481,6 +481,7 @@ fn outputs_and_input_have_a_wire_form() {
             cursor: locus_config::CursorConfig {
                 hide_after_ms: 5000,
             },
+            focus_follows_mouse: true,
         })
         .build();
     assert_eq!(config, expected);
@@ -490,6 +491,34 @@ fn outputs_and_input_have_a_wire_form() {
     assert!(Config::default().input.touchpad.natural_scroll);
     assert!(!Config::default().input.mouse.natural_scroll);
     assert_eq!(Config::default().input.cursor.hide_after_ms, 0);
+    assert!(!Config::default().input.focus_follows_mouse);
+}
+
+#[test]
+fn wheel_bindings_round_trip() {
+    let config = Config::builder()
+        .bind(Modifiers::SUPER, Key::l, Action::FocusNext)
+        .bind_wheel(Modifiers::SUPER, Wheel::Down, Action::FocusNext)
+        .bind_wheel(
+            Modifiers::SUPER | Modifiers::SHIFT,
+            Wheel::Up,
+            Action::Close,
+        )
+        .build();
+    assert_eq!(
+        config.wheel_bindings,
+        [
+            WheelBinding::new(Modifiers::SUPER, Wheel::Down, Action::FocusNext),
+            WheelBinding::new(
+                Modifiers::SUPER | Modifiers::SHIFT,
+                Wheel::Up,
+                Action::Close
+            ),
+        ]
+    );
+    assert_eq!(round_trip(&config), config);
+    let parsed: Config = serde_json::from_str(r#"{"keyboard": {"layout": "de"}}"#).unwrap();
+    assert_eq!(parsed.wheel_bindings, []);
 }
 
 #[test]

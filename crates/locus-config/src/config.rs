@@ -7,7 +7,9 @@ use serde::{Deserialize, Serialize};
 
 use crate::builder::BuildError;
 use crate::rules::Rule;
-use crate::{Appearance, BarConfig, Binding, InputConfig, OutputConfig, WallpaperConfig};
+use crate::{
+    Appearance, BarConfig, Binding, InputConfig, OutputConfig, WallpaperConfig, WheelBinding,
+};
 
 pub(crate) type Loc = &'static Location<'static>;
 
@@ -27,6 +29,8 @@ pub struct Config {
     /// earlier one.
     pub rules: Vec<Rule>,
     pub bindings: Vec<Binding>,
+    /// One action per wheel step while the modifiers are held.
+    pub wheel_bindings: Vec<WheelBinding>,
     /// Labels and icons, the same on every output. A workspace without one
     /// shows its number.
     pub workspaces: Vec<WorkspaceDef>,
@@ -51,6 +55,7 @@ impl PartialEq for Config {
         self.wm == other.wm
             && self.rules == other.rules
             && self.bindings == other.bindings
+            && self.wheel_bindings == other.wheel_bindings
             && self.workspaces == other.workspaces
             && self.appearance == other.appearance
             && self.keyboard == other.keyboard
@@ -69,6 +74,7 @@ impl PartialEq for Config {
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Origins {
     pub(crate) bindings: Vec<Loc>,
+    pub(crate) wheel_bindings: Vec<Loc>,
     pub(crate) rules: Vec<Loc>,
     pub(crate) scratchpads: Vec<Loc>,
     pub(crate) workspaces: Vec<Loc>,

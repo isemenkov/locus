@@ -4,7 +4,7 @@ mod common;
 
 use common::{Client, ClientData, Harness, OUTPUT, Toplevel, config, key};
 use locus_compositor::{Layer, OutputSpec};
-use locus_config::{Key, Modifiers};
+use locus_config::{Key, Modifiers, Wheel};
 use locus_core::{Action, WorkspaceNumber, WorkspaceRef};
 use locus_render::ShellLevel;
 use serde_json::json;
@@ -147,6 +147,28 @@ fn keys_reach_the_lock_surface_and_bindings_do_not_fire() {
 
     h.press(&[LEFTCTRL, LEFTALT, F2]);
     assert_eq!(h.comp.vt_switches(), [2], "VT switching still works");
+}
+
+#[test]
+fn wheel_bindings_do_not_fire_while_locked() {
+    let mut h = Harness::new(
+        config()
+            .bind_wheel(
+                Modifiers::SUPER,
+                Wheel::Down,
+                Action::FocusWorkspace(WorkspaceRef::Number(WorkspaceNumber::new(2).unwrap())),
+            )
+            .build(),
+    );
+    let mut locker = lock(&mut h);
+    let outputs = locker.client.outputs();
+    locker.cover(&mut h, &outputs[0]);
+    h.comp.pointer_move(OUTPUT, 100.0, 100.0);
+    h.comp.key(key::LEFTMETA, true);
+    h.comp.pointer_wheel(0, 120);
+    h.comp.key(key::LEFTMETA, false);
+    locker.client.roundtrip(&mut h.comp);
+    assert_eq!(h.snapshot().outputs[0].active_workspace.get().get(), 1);
 }
 
 #[test]

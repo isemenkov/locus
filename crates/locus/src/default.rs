@@ -7,8 +7,8 @@ const TERMINAL: &str = "ghostty";
 const NO_SINGLE_INSTANCE: &str = "--gtk-single-instance=false";
 
 /// The configuration the `locus` binary runs with: nine scrolling
-/// workspaces with 8 px gaps, a `ghostty` terminal, a `term` scratchpad and a
-/// key for every action.
+/// workspaces with 8 px gaps, a `ghostty` terminal, a `term` scratchpad, a
+/// key for every action and `SUPER+wheel` to move the focus.
 #[must_use]
 pub fn default_config() -> Config {
     let terminal = || cmd([TERMINAL, NO_SINGLE_INSTANCE]);
@@ -21,6 +21,8 @@ pub fn default_config() -> Config {
         .bind(SUPER | SHIFT, Key::e, Action::Quit)
         .bind(SUPER, Key::h, Action::FocusPrev)
         .bind(SUPER, Key::l, Action::FocusNext)
+        .bind_wheel(SUPER, Wheel::Up, Action::FocusPrev)
+        .bind_wheel(SUPER, Wheel::Down, Action::FocusNext)
         .bind(
             SUPER | SHIFT,
             Key::h,

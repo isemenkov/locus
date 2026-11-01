@@ -38,6 +38,9 @@ fn config() -> Config {
         .bind(SUPER, Key::l, Action::FocusNext)
         .bind(SUPER, Key::k, Action::FocusPrev)
         .bind(SUPER, Key::j, Action::FocusNext)
+        // Wheel binding: modifiers, wheel direction, action once per step.
+        .bind_wheel(SUPER, Wheel::Up, Action::FocusPrev)
+        .bind_wheel(SUPER, Wheel::Down, Action::FocusNext)
         .bind(
             SUPER | SHIFT,
             Key::h,
@@ -178,10 +181,12 @@ fn config() -> Config {
         ..KeyboardConfig::default()
     })
     // Hide the cursor after 5 s without pointer input; 0 never hides it.
+    // Moving the pointer onto a window focuses it.
     .input(InputConfig {
         cursor: CursorConfig {
             hide_after_ms: 5000,
         },
+        focus_follows_mouse: true,
         ..InputConfig::default()
     })
     // Image of every workspace, absolute or `~/` path.

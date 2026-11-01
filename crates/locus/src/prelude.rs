@@ -10,7 +10,8 @@ pub use locus_config::{
     Modifiers, MouseConfig, MprisOptions, NetSpeedOptions, NetworkOptions, Output, OutputConfig,
     PowerlineDirection, RuleBuilder as Rule, Scratchpad, ScratchpadStates, TemperatureOptions,
     TitleOptions, TouchpadConfig, TrayOptions, ValidConfig, VolumeOptions, Wallpaper,
-    WallpaperMode, WidgetConfig, WidgetStyle, Width, WorkspaceStates, WorkspacesOptions, cmd,
+    WallpaperMode, Wheel, WidgetConfig, WidgetStyle, Width, WorkspaceStates, WorkspacesOptions,
+    cmd,
 };
 pub use locus_core::{
     Action, ColumnWidth, Command, Direction, LayoutKind, OutputName, OutputRef, ScratchpadName,

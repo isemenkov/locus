@@ -62,7 +62,7 @@ use crate::handlers::screencopy::ScreencopyState;
 use crate::handlers::selection::DndIcon;
 use crate::handlers::session_lock::SessionLock;
 use crate::ipc_server::IpcServer;
-use crate::pointer::CursorIdle;
+use crate::pointer::{CursorIdle, WheelSteps};
 use crate::present::Presented;
 use crate::windows::Windows;
 use crate::{CompositorError, OutputSpec, convert, frame, outputs};
@@ -183,6 +183,7 @@ pub(crate) struct LocusState {
     /// Something drawn changed: the surface under the cursor may differ.
     pub(crate) pointer_stale: bool,
     pub(crate) pointer_idle: CursorIdle,
+    pub(crate) wheel_steps: WheelSteps,
     /// What the pointer focus asked the cursor to look like.
     pub(crate) cursor_status: CursorImageStatus,
     pub(crate) cursors: Cursors,
@@ -337,6 +338,7 @@ impl LocusState {
             cursor: None,
             pointer_stale: false,
             pointer_idle,
+            wheel_steps: WheelSteps::default(),
             cursor_status: CursorImageStatus::Named(CursorIcon::Default),
             cursors: Cursors::from_env(),
             next_shell_surface: 1,

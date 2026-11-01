@@ -63,6 +63,52 @@ pub fn key_to_lower(key: Key) -> Key {
     }
 }
 
+/// A mouse wheel direction, after libinput's `natural_scroll`: the way
+/// the content moves. A tilt wheel scrolls left and right.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Wheel {
+    Up,
+    Down,
+    Left,
+    Right,
+}
+
+/// A modifier set plus a wheel direction and the action one wheel step
+/// triggers.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct WheelBinding {
+    pub mods: Modifiers,
+    pub wheel: Wheel,
+    pub action: Action,
+}
+
+impl WheelBinding {
+    #[must_use]
+    pub fn new(mods: Modifiers, wheel: Wheel, action: Action) -> Self {
+        Self {
+            mods,
+            wheel,
+            action,
+        }
+    }
+
+    /// Identity used for duplicate detection and lookup.
+    #[must_use]
+    pub fn chord(&self) -> (Modifiers, Wheel) {
+        (self.mods, self.wheel)
+    }
+}
+
+impl fmt::Display for WheelBinding {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        for (name, _) in self.mods.iter_names() {
+            write!(f, "{name}+")?;
+        }
+        write!(f, "Wheel{:?}", self.wheel)
+    }
+}
+
 impl fmt::Display for Binding {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         for (name, _) in self.mods.iter_names() {
@@ -129,5 +175,21 @@ mod tests {
             Binding::new(Modifiers::empty(), Key::new(0x1234_5678), Action::Quit).to_string(),
             "0x12345678"
         );
+    }
+
+    #[test]
+    fn wheel_binding_display_and_wire_format() {
+        let b = WheelBinding::new(Modifiers::SUPER, Wheel::Down, Action::FocusNext);
+        assert_eq!(b.to_string(), "SUPER+WheelDown");
+        assert_eq!(
+            WheelBinding::new(Modifiers::empty(), Wheel::Left, Action::Quit).to_string(),
+            "WheelLeft"
+        );
+        let json = serde_json::to_string(&b).unwrap();
+        assert_eq!(
+            json,
+            r#"{"mods":"SUPER","wheel":"down","action":{"type":"focus_next"}}"#
+        );
+        assert_eq!(serde_json::from_str::<WheelBinding>(&json).unwrap(), b);
     }
 }

@@ -19,7 +19,8 @@
 //!
 //! **Bindings** are matched on [`Binding::chord`]: `SHIFT` is part of the
 //! modifiers, so the keysym is folded to lower case and `SUPER+SHIFT+a`
-//! and `SUPER+SHIFT+A` are the same binding.
+//! and `SUPER+SHIFT+A` are the same binding. [`WheelBinding`]s are a
+//! separate list, matched on modifiers and wheel direction.
 
 mod appearance;
 mod bar;
@@ -49,7 +50,7 @@ pub use error::{ConfigError, ConfigErrorKind, ConfigErrors};
 pub use input::{
     AccelProfile, ClickMethod, CursorConfig, InputConfig, MouseConfig, TouchpadConfig,
 };
-pub use keys::{Binding, Key, Modifiers, key_to_lower};
+pub use keys::{Binding, Key, Modifiers, Wheel, WheelBinding, key_to_lower};
 pub use output::{ModeConfig, Output, OutputConfig};
 pub use validate::{ShellConfig, ValidConfig, is_bar_text_name};
 pub use wallpaper::{Wallpaper, WallpaperConfig, WallpaperHandoff, WallpaperImage, WallpaperMode};

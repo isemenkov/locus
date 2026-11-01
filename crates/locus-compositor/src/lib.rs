@@ -354,7 +354,7 @@ impl Compositor {
             Shell {
                 appearance: shell.appearance,
                 autostart: shell.autostart,
-                keymap: Keymap::new(&shell.bindings),
+                keymap: Keymap::new(&shell.bindings, &shell.wheel_bindings),
                 repeat,
                 outputs: shell.outputs,
                 input: shell.input,
@@ -899,6 +899,27 @@ mod test_support {
                 dx: 0.0,
                 dy,
                 discrete: Some((0, steps)),
+            });
+        }
+
+        /// Wheel steps × 120 per axis, 15 logical pixels per step.
+        pub fn pointer_wheel(&mut self, horizontal: i32, vertical: i32) {
+            let px = |v120: i32| f64::from(v120) / 120.0 * 15.0;
+            self.pointer(PointerInput::Axis {
+                source: smithay::backend::input::AxisSource::Wheel,
+                dx: px(horizontal),
+                dy: px(vertical),
+                discrete: Some((horizontal, vertical)),
+            });
+        }
+
+        /// Touchpad scroll in logical pixels.
+        pub fn pointer_finger(&mut self, dx: f64, dy: f64) {
+            self.pointer(PointerInput::Axis {
+                source: smithay::backend::input::AxisSource::Finger,
+                dx,
+                dy,
+                discrete: None,
             });
         }
 
