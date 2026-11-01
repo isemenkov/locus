@@ -9,6 +9,6 @@ pub mod paint;
 pub mod text;
 
 pub use paint::{
-    Button, Click, Engine, MprisAction, MprisCommand, ScrollAccumulator, TrayAction, TrayCommand,
-    TrayMenuClick, VolumeCommand,
+    Button, Click, Engine, HoverKey, MprisAction, MprisCommand, ScrollAccumulator, TrayAction,
+    TrayCommand, TrayMenuClick, VolumeCommand,
 };

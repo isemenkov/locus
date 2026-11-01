@@ -148,8 +148,9 @@ impl Config {
     ///    the valid config's [`WmConfig::border_width`] is then the border
     ///    width;
     /// 9. bar: height at least 1, a non-empty font stack when enabled,
-    ///    non-empty script and click commands, style paddings, spacing,
-    ///    margin and decoration radii finite and `>= 0`, icon sizes finite,
+    ///    non-empty script and click commands, style paddings, workspaces
+    ///    `item_padding`, spacing, margin and decoration radii finite and
+    ///    `>= 0`, workspaces `underline_width` finite and `> 0`, icon sizes finite,
     ///    `> 0` and at most the height, title and mpris
     ///    `max_chars` at least 1; then widget options: formats parse and
     ///    use only their widget's placeholders, clock formats format a
@@ -861,6 +862,21 @@ impl Validator<'_> {
                 }
                 if let Some(gap) = widget.style().icon_gap {
                     lengths.push((format!("{group}[{i}].style.icon_gap"), gap));
+                }
+                if let WidgetConfig::Workspaces(o) = widget {
+                    if let Some(padding) = o.item_padding {
+                        lengths.push((format!("{group}[{i}].item_padding"), padding));
+                    }
+                    if !(o.underline_width.is_finite() && o.underline_width > 0.0) {
+                        self.push(
+                            ConfigErrorKind::InvalidBarStyle {
+                                field: format!("{group}[{i}].underline_width"),
+                                value: f64::from(o.underline_width),
+                                expected: "finite and > 0",
+                            },
+                            None,
+                        );
+                    }
                 }
             }
         }

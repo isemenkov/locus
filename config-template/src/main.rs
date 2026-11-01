@@ -223,6 +223,26 @@ fn bar() -> BarConfig {
                 show_empty: false,
                 // Active workspace's columns drawn under its number.
                 minimap: false,
+                // Space left and right inside each workspace and scratchpad item (logical px).
+                item_padding: Some(12.0),
+                // Active workspace: occupied-workspace text, a background and a bottom line.
+                workspace: WorkspaceStates {
+                    active: ItemStyle {
+                        foreground: color(FOREGROUND),
+                        background: color(GRAY3),
+                        underline: color(WHITE1),
+                    },
+                    ..Default::default()
+                },
+                // An open scratchpad looks like the active workspace.
+                scratchpad: ScratchpadStates {
+                    open: ItemStyle {
+                        foreground: color(FOREGROUND),
+                        background: color(GRAY3),
+                        underline: color(WHITE1),
+                    },
+                    ..Default::default()
+                },
                 // Colours, font, decoration and icon size over the bar's.
                 style: segment(GRAY1, PowerlineDirection::Right),
                 // Every other option at its default.

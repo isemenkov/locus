@@ -133,7 +133,22 @@ pub struct WorkspacesOptions {
     pub scratchpads: bool,
     /// Also show workspaces with no windows that are not active.
     pub show_empty: bool,
+    /// Logical pixels left and right inside each workspace and scratchpad
+    /// item. `None` takes the bar's `padding`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub item_padding: Option<f32>,
+    /// Logical pixels of an item's bottom line.
+    #[serde(skip_serializing_if = "is_default_underline_width")]
+    pub underline_width: f32,
+    #[serde(skip_serializing_if = "is_default")]
+    pub workspace: WorkspaceStates,
+    #[serde(skip_serializing_if = "is_default")]
+    pub scratchpad: ScratchpadStates,
     pub style: WidgetStyle,
+}
+
+impl WorkspacesOptions {
+    pub const DEFAULT_UNDERLINE_WIDTH: f32 = 2.0;
 }
 
 impl Default for WorkspacesOptions {
@@ -142,9 +157,88 @@ impl Default for WorkspacesOptions {
             minimap: true,
             scratchpads: true,
             show_empty: true,
+            item_padding: None,
+            underline_width: Self::DEFAULT_UNDERLINE_WIDTH,
+            workspace: WorkspaceStates::default(),
+            scratchpad: ScratchpadStates::default(),
             style: WidgetStyle::default(),
         }
     }
+}
+
+#[expect(
+    clippy::trivially_copy_pass_by_ref,
+    reason = "serde's skip_serializing_if passes a reference"
+)]
+fn is_default_underline_width(width: &f32) -> bool {
+    width.to_bits() == WorkspacesOptions::DEFAULT_UNDERLINE_WIDTH.to_bits()
+}
+
+/// How one state draws an item; `None` fields take the state below or
+/// the built-in look.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ItemStyle {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub foreground: Option<Color>,
+    /// Fills the item's full rectangle.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub background: Option<Color>,
+    /// A line along the item's bottom edge, `underline_width` thick.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub underline: Option<Color>,
+}
+
+impl ItemStyle {
+    /// `self`'s set fields over `below`.
+    #[must_use]
+    pub fn over(self, below: Self) -> Self {
+        Self {
+            foreground: self.foreground.or(below.foreground),
+            background: self.background.or(below.background),
+            underline: self.underline.or(below.underline),
+        }
+    }
+}
+
+/// Workspace item looks. A workspace is `occupied` or `empty`; `active`
+/// goes over that, `urgent` over both and `hover` over everything, field
+/// by field. Unset text colours keep the built-in ones: the widget's
+/// foreground, `dim`, `accent` and `urgent`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct WorkspaceStates {
+    #[serde(skip_serializing_if = "is_default")]
+    pub occupied: ItemStyle,
+    #[serde(skip_serializing_if = "is_default")]
+    pub empty: ItemStyle,
+    #[serde(skip_serializing_if = "is_default")]
+    pub active: ItemStyle,
+    #[serde(skip_serializing_if = "is_default")]
+    pub urgent: ItemStyle,
+    /// The item under the pointer.
+    #[serde(skip_serializing_if = "is_default")]
+    pub hover: ItemStyle,
+}
+
+/// Scratchpad item looks, one per status; `pending` takes `open`'s unset
+/// fields and `hover` goes over every status, field by field. Unset text
+/// colours keep the built-in ones: `dim` closed, `accent` pending and
+/// open, `urgent` urgent.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ScratchpadStates {
+    #[serde(skip_serializing_if = "is_default")]
+    pub closed: ItemStyle,
+    #[serde(skip_serializing_if = "is_default")]
+    pub pending: ItemStyle,
+    #[serde(skip_serializing_if = "is_default")]
+    pub open: ItemStyle,
+    #[serde(skip_serializing_if = "is_default")]
+    pub urgent: ItemStyle,
+    /// The item under the pointer.
+    #[serde(skip_serializing_if = "is_default")]
+    pub hover: ItemStyle,
 }
 
 /// The active workspace's layout. Placeholders `{name}` and `{icon}`.

@@ -38,7 +38,7 @@ use wayland_client::protocol::{wl_keyboard, wl_output, wl_pointer, wl_seat, wl_s
 use wayland_client::{Connection, QueueHandle};
 
 use crate::engine::text::Text;
-use crate::engine::{Button, Click, Engine, ScrollAccumulator};
+use crate::engine::{Button, Click, Engine, HoverKey, ScrollAccumulator};
 use crate::model::{SystemUpdate, View};
 use crate::providers::locus_ipc::{IpcProvider, SocketConnector, Update};
 use crate::providers::{clock, script, stats, sysfs};
@@ -76,9 +76,11 @@ struct Surface {
     /// Logical; `0` until the first configure.
     width: u32,
     scale: i32,
-    /// What the committed buffer shows: view, width, scale, generation.
-    drawn: Option<(OutputView, u32, i32, u64)>,
-    pointer_x: f64,
+    /// What the committed buffer shows: view, width, scale, generation,
+    /// hovered part.
+    drawn: Option<(OutputView, u32, i32, u64, Option<HoverKey>)>,
+    /// Logical x while the pointer is over this surface.
+    pointer: Option<f64>,
     scroll: ScrollAccumulator,
 }
 
@@ -550,7 +552,7 @@ impl Bar {
             width: 0,
             scale,
             drawn: None,
-            pointer_x: 0.0,
+            pointer: None,
             scroll: ScrollAccumulator::default(),
         });
         self.update_icon_size();
@@ -563,22 +565,35 @@ impl Bar {
             if surface.width == 0 {
                 continue;
             }
-            let view = OutputView::new(&self.model, &surface.name);
+            let (width, surface_scale) = (surface.width, surface.scale);
+            let output = OutputView::new(&self.model, &surface.name);
+            #[expect(clippy::cast_possible_truncation, reason = "surface coordinates")]
+            let pointer = surface.pointer.map(|x| x as f32);
+            let hover = pointer.and_then(|x| {
+                let view = View {
+                    output: &output,
+                    system: &self.model.system,
+                };
+                #[expect(clippy::cast_precision_loss, reason = "bar widths and small scales")]
+                self.engine
+                    .hover(view, width as f32, surface_scale as f32, x)
+            });
             let key = (
-                view,
-                surface.width,
-                surface.scale,
+                output,
+                width,
+                surface_scale,
                 self.model.system.generation,
+                hover,
             );
-            if surface.drawn.as_ref() == Some(&key) {
+            if self.surfaces[index].drawn.as_ref() == Some(&key) {
                 continue;
             }
-            let scale = u32::try_from(surface.scale).unwrap_or(1);
+            let scale = u32::try_from(surface_scale).unwrap_or(1);
             let view = View {
                 output: &key.0,
                 system: &self.model.system,
             };
-            let Some(pixmap) = self.engine.paint(view, surface.width, scale) else {
+            let Some(pixmap) = self.engine.paint(view, width, scale, pointer) else {
                 continue;
             };
             let (width, height) = (pixmap.width(), pixmap.height());
@@ -806,12 +821,19 @@ impl PointerHandler for Bar {
             if let PointerEventKind::Press { serial, .. } = event.kind {
                 self.press = Some((index, serial));
             }
-            self.surfaces[index].pointer_x = event.position.0;
+            let pointer = match event.kind {
+                PointerEventKind::Leave { .. } => None,
+                _ => Some(event.position.0),
+            };
+            if self.surfaces[index].pointer != pointer {
+                self.surfaces[index].pointer = pointer;
+                self.redraw();
+            }
             let surface = &mut self.surfaces[index];
             #[expect(clippy::cast_precision_loss, reason = "bar widths")]
             let width = surface.width as f32;
             #[expect(clippy::cast_possible_truncation, reason = "surface coordinates")]
-            let x = surface.pointer_x as f32;
+            let x = event.position.0 as f32;
             #[expect(clippy::cast_precision_loss, reason = "small scale")]
             let scale = surface.scale as f32;
             let name = surface.name.clone();

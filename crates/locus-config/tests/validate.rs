@@ -10,7 +10,7 @@ use locus_config::{
     LayoutIconSizes, LayoutOptions, MemoryOptions, ModeConfig, Modifiers, MprisOptions,
     NetSpeedOptions, NetworkOptions, Output, RuleBuilder, Scratchpad, ScratchpadDef,
     TemperatureOptions, TitleOptions, TrayOptions, VolumeOptions, Wallpaper, WallpaperImage,
-    WidgetConfig, WidgetStyle, WorkspaceDef, cmd,
+    WidgetConfig, WidgetStyle, WorkspaceDef, WorkspacesOptions, cmd,
 };
 use locus_core::{Action, ScratchpadName, WindowProps, WorkspaceNumber, WorkspaceRef};
 
@@ -710,6 +710,32 @@ fn icon_gaps_are_lengths() {
         "bar_style",
         "`bar.right[0].style.icon_gap` must be finite",
     );
+}
+
+#[test]
+fn workspace_item_lengths_are_checked() {
+    let workspaces = |padding: Option<f32>, underline: f32| {
+        bar_with(WidgetConfig::Workspaces(WorkspacesOptions {
+            item_padding: padding,
+            underline_width: underline,
+            ..WorkspacesOptions::default()
+        }))
+    };
+    workspaces(Some(0.0), 0.5).validate().unwrap();
+    for (padding, got) in [(-1.0, "-1"), (f32::NAN, "NaN")] {
+        assert_only(
+            workspaces(Some(padding), 2.0),
+            "bar_style",
+            &format!("`bar.right[0].item_padding` must be finite and >= 0, got {got}"),
+        );
+    }
+    for (underline, got) in [(0.0, "0"), (-2.0, "-2"), (f32::NAN, "NaN")] {
+        assert_only(
+            workspaces(None, underline),
+            "bar_style",
+            &format!("`bar.right[0].underline_width` must be finite and > 0, got {got}"),
+        );
+    }
 }
 
 #[test]

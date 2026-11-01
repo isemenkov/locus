@@ -48,6 +48,8 @@ pub struct Cx<'a> {
     pub height: f32,
     /// Buffer scale.
     pub scale: f32,
+    /// The pointer's logical x on this bar while it is over it.
+    pub pointer: Option<f32>,
 }
 
 impl Cx<'_> {
@@ -236,6 +238,12 @@ pub trait Widget {
     /// What `steps` wheel steps at `x` do; positive scrolls down.
     fn scroll(&self, view: View<'_>, cx: &mut Cx<'_>, span: Span, x: f32, steps: i32)
     -> Vec<Click>;
+
+    /// Which of its parts is under `x`, for widgets with a hover look;
+    /// a change of part repaints the bar.
+    fn hover(&self, _view: View<'_>, _cx: &mut Cx<'_>, _span: Span, _x: f32) -> Option<usize> {
+        None
+    }
 
     /// Whether the layout may cut it to fit.
     fn shrinkable(&self) -> bool {
@@ -562,6 +570,10 @@ impl AnyWidget {
         steps: i32,
     ) -> Vec<Click> {
         self.inner().scroll(view, cx, span, x, steps)
+    }
+
+    pub fn hover(&self, view: View<'_>, cx: &mut Cx<'_>, span: Span, x: f32) -> Option<usize> {
+        self.inner().hover(view, cx, span, x)
     }
 
     #[must_use]

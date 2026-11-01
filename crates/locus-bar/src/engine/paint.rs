@@ -91,6 +91,15 @@ pub enum TrayAction {
     Scroll(i32),
 }
 
+/// A hovered widget part: group (left, center, right), widget index in
+/// it, and the widget's own part number.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct HoverKey {
+    pub group: usize,
+    pub widget: usize,
+    pub part: usize,
+}
+
 /// The configured widgets and the fonts; paints any output's view.
 #[derive(Debug)]
 pub struct Engine {
@@ -167,6 +176,7 @@ impl Engine {
                 handoff: &self.handoff,
                 height,
                 scale,
+                pointer: None,
             },
         )
     }
@@ -195,13 +205,15 @@ impl Engine {
         place(width, gaps, &slots[0], &slots[1], &slots[2])
     }
 
-    /// The bar for `view`, `width` logical pixels wide, at integer `scale`.
+    /// The bar for `view`, `width` logical pixels wide, at integer `scale`,
+    /// with the pointer at logical `pointer` when it is over the bar.
     #[must_use]
     pub fn paint<'v>(
         &mut self,
         view: impl Into<View<'v>>,
         width: u32,
         scale: u32,
+        pointer: Option<f32>,
     ) -> Option<Pixmap> {
         let view = view.into();
         #[expect(clippy::cast_precision_loss, reason = "output sizes")]
@@ -211,6 +223,7 @@ impl Engine {
         let bg = self.handoff.bar.style.background;
         pixmap.fill(Color::from_rgba8(bg.r, bg.g, bg.b, bg.a));
         let (groups, mut cx) = self.split(fscale);
+        cx.pointer = pointer;
         for (index, (group, spans)) in groups.iter().zip(spans(&placement)).enumerate() {
             let shown: Vec<_> = group
                 .iter()
@@ -244,6 +257,42 @@ impl Engine {
         }
         self.text.sweep();
         Some(pixmap)
+    }
+
+    /// The widget part under logical `x` that has a hover look; `None`
+    /// off every widget and on widgets without one.
+    pub fn hover<'v>(
+        &mut self,
+        view: impl Into<View<'v>>,
+        width: f32,
+        scale: f32,
+        x: f32,
+    ) -> Option<HoverKey> {
+        let view = view.into();
+        let placement = self.place(view, width, scale);
+        let (groups, mut cx) = self.split(scale);
+        let (group, index, widget, span) = groups
+            .iter()
+            .zip(spans(&placement))
+            .enumerate()
+            .flat_map(|(group, (widgets, spans))| {
+                widgets
+                    .iter()
+                    .zip(spans)
+                    .enumerate()
+                    .map(move |(index, (widget, span))| (group, index, widget, *span))
+            })
+            .find_map(|(group, index, widget, span)| {
+                span.filter(|s| s.contains(x))
+                    .map(|span| (group, index, widget, span))
+            })?;
+        let span = content(span, widget.look(&cx).decoration, cx.height);
+        let part = widget.hover(view, &mut cx, span, x)?;
+        Some(HoverKey {
+            group,
+            widget: index,
+            part,
+        })
     }
 
     /// What a `button` click at `x` (logical) does. When it asks the

@@ -347,6 +347,7 @@ fn with_cx<T>(config: BarConfig, f: impl FnOnce(&mut Cx<'_>) -> T) -> T {
         handoff: &handoff,
         height: 28.0,
         scale: 1.0,
+        pointer: None,
     };
     f(&mut cx)
 }

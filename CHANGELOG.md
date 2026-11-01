@@ -7,6 +7,29 @@ pins one release through its `tag`; `locus-bar` and `locus-wallpaper` must
 come from the same one. Every change has its own version; versions marked
 `(untagged)` have no tag and are reached only through a branch or commit.
 
+## [0.5.16] - 2026-11-01 (untagged)
+
+### Added
+
+- Workspaces widget `item_padding`: space left and right inside each
+  workspace and scratchpad item. Unset, the bar's `padding` applies as
+  before.
+- Workspaces widget per-state looks: `workspace.occupied`, `.empty`,
+  `.active`, `.urgent` and `scratchpad.closed`, `.pending`, `.open`,
+  `.urgent` each take a text colour, a background and a bottom line
+  (`underline_width`, default 2 px). Workspace states layer field by
+  field (`active` over `occupied` or `empty`, `urgent` over both);
+  unset, colours are as before.
+- Hover look for workspace and scratchpad items (`workspace.hover`,
+  `scratchpad.hover`): the bar now tracks the pointer and repaints when
+  the item under it changes.
+
+### Changed
+
+- Template: workspace and scratchpad items have 12 px padding; the
+  active workspace and an open scratchpad draw their text in the
+  foreground colour on a gray background with a light bottom line.
+
 ## [0.5.15] - 2026-11-01 (untagged)
 
 ### Added

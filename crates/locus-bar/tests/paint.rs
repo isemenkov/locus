@@ -7,13 +7,14 @@ use std::sync::{Arc, Mutex};
 
 use common::{bar, disc, engine, handoff, model, name, system, text, tray_item};
 use locus_bar::OutputView;
-use locus_bar::engine::Engine;
+use locus_bar::engine::{Engine, HoverKey};
 use locus_bar::model::{
     BatteryState, BatteryStatus, NetworkKind, NetworkState, PlaybackStatus, SystemState,
     TrayStatus, View, VolumeState,
 };
 use locus_config::{
-    BarConfig, ClickCommands, Color, Decoration, PowerlineDirection, WidgetConfig, WidgetStyle,
+    BarConfig, ClickCommands, Color, Decoration, ItemStyle, PowerlineDirection, WidgetConfig,
+    WidgetStyle, WorkspacesOptions,
 };
 use locus_core::{Command, ScratchpadStatus};
 use tiny_skia::{Pixmap, PixmapPaint, Transform};
@@ -22,7 +23,15 @@ const WIDTH: u32 = 640;
 
 fn png(engine: &mut Engine, view: &OutputView, scale: u32) -> Vec<u8> {
     engine
-        .paint(view, WIDTH, scale)
+        .paint(view, WIDTH, scale, None)
+        .unwrap()
+        .encode_png()
+        .unwrap()
+}
+
+fn png_at(engine: &mut Engine, view: &OutputView, pointer: Option<f32>) -> Vec<u8> {
+    engine
+        .paint(view, WIDTH, 1, pointer)
         .unwrap()
         .encode_png()
         .unwrap()
@@ -303,8 +312,8 @@ fn a_missing_family_falls_back_and_is_reported_once() {
         config.font = vec!["No Such Font".into(), "JetBrains Mono".into()];
         let mut engine = Engine::new(handoff(config), text()).unwrap();
         let view = edp();
-        assert!(engine.paint(&view, WIDTH, 1).is_some());
-        assert!(engine.paint(&view, WIDTH, 2).is_some());
+        assert!(engine.paint(&view, WIDTH, 1, None).is_some());
+        assert!(engine.paint(&view, WIDTH, 2, None).is_some());
     });
     let out = String::from_utf8(log.0.lock().unwrap().clone()).unwrap();
     assert_eq!(out.matches("No Such Font").count(), 1, "{out}");
@@ -326,7 +335,7 @@ fn rows(config: BarConfig, states: &[SystemState], scale: u32) -> Vec<u8> {
                 output: &view,
                 system,
             };
-            engine.paint(view, WIDTH, scale).unwrap()
+            engine.paint(view, WIDTH, scale, None).unwrap()
         })
         .collect();
     let height = bars[0].height();
@@ -593,4 +602,128 @@ fn every_system_widget_and_hidden_ones_leave_no_gap() {
         s.mpris = None;
     });
     insta::assert_binary_snapshot!(".png", rows(config, &[system(), sparse], 1));
+}
+
+fn styled_workspaces() -> WorkspacesOptions {
+    let mut options = WorkspacesOptions {
+        minimap: false,
+        item_padding: Some(12.0),
+        ..WorkspacesOptions::default()
+    };
+    options.workspace.active = ItemStyle {
+        foreground: Some(Color::rgb(0xff, 0xff, 0xff)),
+        background: Some(Color::rgb(0x40, 0x40, 0x60)),
+        underline: Some(Color::rgb(0xe0, 0x60, 0x20)),
+    };
+    options
+}
+
+#[test]
+fn item_padding_sets_the_item_width() {
+    let width = |item_padding| {
+        let mut engine = engine(only(WidgetConfig::Workspaces(WorkspacesOptions {
+            minimap: false,
+            item_padding,
+            ..WorkspacesOptions::default()
+        })));
+        engine.place(&edp(), 640.0, 1.0).left[0].unwrap().width
+    };
+    let view = edp();
+    #[expect(clippy::cast_precision_loss, reason = "a few items")]
+    let items = (view.workspaces.len() + view.scratchpads.len()) as f32;
+    let padding = BarConfig::default().style.padding;
+    assert!((width(None) - width(Some(padding))).abs() < 0.01);
+    let wider = width(Some(padding + 5.0)) - width(None);
+    assert!((wider - 10.0 * items).abs() < 0.01, "{wider}");
+}
+
+#[test]
+fn workspaces_active_background_and_underline() {
+    let mut engine = engine(only(WidgetConfig::Workspaces(styled_workspaces())));
+    insta::assert_binary_snapshot!(".png", png(&mut engine, &edp(), 1));
+}
+
+#[test]
+fn workspaces_styled_open_scratchpad() {
+    let mut view = edp();
+    view.workspaces.truncate(1);
+    view.track = None;
+    let template = view.scratchpads[0].clone();
+    view.scratchpads = [ScratchpadStatus::Closed, ScratchpadStatus::Open]
+        .into_iter()
+        .map(|status| locus_bar::model::PadView {
+            status,
+            ..template.clone()
+        })
+        .collect();
+    let mut options = styled_workspaces();
+    options.scratchpad.open = options.workspace.active;
+    let mut engine = engine(only(WidgetConfig::Workspaces(options)));
+    insta::assert_binary_snapshot!(".png", png(&mut engine, &view, 1));
+}
+
+/// Every hover key along the bar, left to right, without repeats.
+fn hover_keys(engine: &mut Engine, view: &OutputView) -> Vec<(f32, Option<HoverKey>)> {
+    let mut keys: Vec<(f32, Option<HoverKey>)> = Vec::new();
+    for x in 0..WIDTH {
+        #[expect(clippy::cast_precision_loss, reason = "bar widths")]
+        let x = x as f32 + 0.5;
+        let key = engine.hover(view, 640.0, 1.0, x);
+        if keys.last().map(|(_, k)| *k) != Some(key) {
+            keys.push((x, key));
+        }
+    }
+    keys
+}
+
+#[test]
+fn hover_finds_the_workspace_item_under_the_pointer() {
+    let mut engine = engine(bar());
+    let view = edp();
+    let keys = hover_keys(&mut engine, &view);
+    let items = view.workspaces.len() + view.scratchpads.len();
+    let found: Vec<HoverKey> = keys.iter().filter_map(|(_, key)| *key).collect();
+    assert_eq!(
+        found,
+        (0..items)
+            .map(|part| HoverKey {
+                group: 0,
+                widget: 0,
+                part,
+            })
+            .collect::<Vec<_>>()
+    );
+    assert_eq!(keys.first().map(|(_, key)| *key), Some(None));
+    assert_eq!(keys.last().map(|(_, key)| *key), Some(None));
+    assert_eq!(engine.hover(&view, 640.0, 1.0, 639.5), None);
+    let layout = engine.place(&view, 640.0, 1.0).left[1].unwrap();
+    assert_eq!(engine.hover(&view, 640.0, 1.0, layout.x + 1.0), None);
+}
+
+#[test]
+fn workspaces_hover_over_an_inactive_item() {
+    let mut options = styled_workspaces();
+    options.workspace.hover = ItemStyle {
+        background: Some(Color::rgb(0x30, 0x60, 0x30)),
+        ..ItemStyle::default()
+    };
+    let mut engine = engine(only(WidgetConfig::Workspaces(options)));
+    let view = edp();
+    let (x, _) = hover_keys(&mut engine, &view)
+        .into_iter()
+        .find(|(_, key)| key.is_some_and(|key| key.part == 2))
+        .unwrap();
+    let hovered = png_at(&mut engine, &view, Some(x));
+    assert_ne!(hovered, png_at(&mut engine, &view, None));
+    insta::assert_binary_snapshot!(".png", hovered);
+}
+
+#[test]
+fn without_a_hover_look_the_pointer_changes_nothing() {
+    let mut engine = engine(only(WidgetConfig::Workspaces(styled_workspaces())));
+    let view = edp();
+    let plain = png_at(&mut engine, &view, None);
+    for x in [1.0, 30.0, 80.0, 200.0, 600.0] {
+        assert_eq!(png_at(&mut engine, &view, Some(x)), plain, "{x}");
+    }
 }

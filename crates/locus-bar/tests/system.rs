@@ -234,6 +234,7 @@ fn label(widget: &dyn Label, config: BarConfig, system: &SystemState) -> Option<
         handoff: &handoff,
         height: 28.0,
         scale: 1.0,
+        pointer: None,
     };
     let output = OutputView::default();
     let view = View {
@@ -647,6 +648,7 @@ fn icon_size(widget: &dyn Label, system: &SystemState) -> Option<f32> {
         handoff: &handoff,
         height: 28.0,
         scale: 1.0,
+        pointer: None,
     };
     let output = OutputView::default();
     let view = View {

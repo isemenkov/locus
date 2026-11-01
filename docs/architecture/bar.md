@@ -66,11 +66,11 @@ locus-bar/src/
   MPRIS, script lines by instance, bar texts) is the same on every output; providers change it only
   through `SystemState::apply(SystemUpdate) -> bool`, which bumps
   `generation` on a real change. A surface records `(OutputView, width,
-  scale, generation)` of its committed buffer and redraws when any
-  differs: an idle session commits only on clock ticks.
+  scale, generation, hovered part)` of its committed buffer and redraws
+  when any differs: an idle session commits only on clock ticks.
 - **Widget = pure view.** `trait Widget { measure; paint; hit(view, x,
-  button) -> Vec<Click>; scroll(view, x, steps) -> Vec<Click>; shrinkable;
-  style }` over `View { output, system }`, enum-dispatched (`AnyWidget`).
+  button) -> Vec<Click>; scroll(view, x, steps) -> Vec<Click>; hover(view,
+  x) -> Option<part>; shrinkable; style }` over `View { output, system }`, enum-dispatched (`AnyWidget`).
   The one-line system widgets implement `Label` (text and colour, click
   commands, built-in click and wheel) and get `Widget` from it. `Click =
   Wm(Action) | Volume(ToggleMute | Adjust {delta, max}) | Microphone(same)
@@ -289,3 +289,24 @@ locus-bar/src/
   proportional to the column widths; the viewport is highlighted and the
   focused column marked. It comes from the snapshot's `track`, so the
   first state already has it.
+- **Workspace items.** Each workspace and scratchpad item is its text
+  plus `item_padding` (else the bar's `padding`) on both sides; the
+  widget's outer edges keep `padding`. `workspace` (`occupied`, `empty`,
+  `active`, `urgent`, `hover`) and `scratchpad` (`closed`, `pending`,
+  `open`, `urgent`, `hover`) set an `ItemStyle { foreground, background,
+  underline }` per state. Workspace states layer field by field: base
+  `occupied` or `empty`, `active` over it, `urgent` over both; text
+  colour falls back to the built-in widget foreground, `dim`, `accent`,
+  `urgent`. Scratchpad states are one per status; `pending` takes
+  `open`'s unset fields. `hover` goes over the item under the pointer.
+  Paint per item: background (full item rectangle, not anti-aliased so
+  neighbours meet without a seam), underline (`underline_width`, on the
+  bottom edge, over the minimap's lowest pixel when both are on), text,
+  minimap.
+- **Hover.** The transport keeps the pointer's logical x per surface
+  (set on enter and motion, cleared on leave) and asks
+  `Engine::hover` for the `HoverKey { group, widget, part }` under it;
+  the key is part of the redraw key, so motion repaints only when the
+  hovered part changes. `Engine::paint` passes the pointer to widgets as
+  `Cx::pointer`. Only the workspaces widget has a hover look; the
+  default `Widget::hover` is `None`.

@@ -2,9 +2,10 @@
 
 use locus_config::{
     BarConfig, BarHandoff, BarPosition, BarStyle, BatteryOptions, Binding, ClickCommands,
-    ClockOptions, Color, Config, CpuOptions, Decoration, Key, KeyboardLayoutOptions, Modifiers,
-    TitleOptions, VolumeOptions, Wallpaper, WallpaperHandoff, WallpaperMode, WidgetConfig,
-    WidgetStyle, WorkspaceDef, WorkspacesOptions, cmd,
+    ClockOptions, Color, Config, CpuOptions, Decoration, ItemStyle, Key, KeyboardLayoutOptions,
+    Modifiers, ScratchpadStates, TitleOptions, VolumeOptions, Wallpaper, WallpaperHandoff,
+    WallpaperMode, WidgetConfig, WidgetStyle, WorkspaceDef, WorkspaceStates, WorkspacesOptions,
+    cmd,
 };
 use locus_core::{Action, LayoutKind, WorkspaceNumber};
 use proptest::prelude::*;
@@ -312,6 +313,67 @@ fn state_icon_sizes_are_left_out_unless_set() {
             vec![("icon_size_disconnected".to_owned(), 14.0)],
         ]
     );
+}
+
+#[test]
+fn workspace_item_styles_are_left_out_unless_set() {
+    let json = serde_json::to_string(&WorkspacesOptions::default()).unwrap();
+    for key in [
+        "item_padding",
+        "underline_width",
+        "\"workspace\"",
+        "\"scratchpad\"",
+    ] {
+        assert!(!json.contains(key), "{json}");
+    }
+    let style = |n: u8| ItemStyle {
+        foreground: Some(Color::rgb(n, 0, 0)),
+        background: Some(Color::rgb(0, n, 0)),
+        underline: Some(Color::rgb(0, 0, n)),
+    };
+    let options = WorkspacesOptions {
+        item_padding: Some(12.0),
+        underline_width: 3.0,
+        workspace: WorkspaceStates {
+            occupied: style(1),
+            empty: style(2),
+            active: style(3),
+            urgent: style(4),
+            hover: style(5),
+        },
+        scratchpad: ScratchpadStates {
+            closed: style(6),
+            pending: style(7),
+            open: style(8),
+            urgent: style(9),
+            hover: style(10),
+        },
+        ..WorkspacesOptions::default()
+    };
+    let json = serde_json::to_string(&WidgetConfig::Workspaces(options.clone())).unwrap();
+    assert_eq!(
+        serde_json::from_str::<WidgetConfig>(&json).unwrap(),
+        WidgetConfig::Workspaces(options)
+    );
+    let partial: WorkspacesOptions =
+        serde_json::from_str(r##"{"workspace": {"active": {"background": "#102030"}}}"##).unwrap();
+    assert_eq!(
+        partial.workspace.active,
+        ItemStyle {
+            background: Some(Color::rgb(0x10, 0x20, 0x30)),
+            ..ItemStyle::default()
+        }
+    );
+    assert_eq!(
+        partial.underline_width,
+        WorkspacesOptions::DEFAULT_UNDERLINE_WIDTH
+    );
+    let json = serde_json::to_string(&partial).unwrap();
+    assert!(
+        json.contains(r##""workspace":{"active":{"background":"#102030"}}"##),
+        "{json}"
+    );
+    assert!(!json.contains("scratchpad\""), "{json}");
 }
 
 #[test]
