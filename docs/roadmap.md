@@ -205,6 +205,8 @@ is added with status `planned` and updated when the change lands.
 | 034 | `make stress` / `cargo xtask stress`: Locus, its bar, wallpaper, flooding clients and `stress-ng` in one CPU- and memory-limited container, headless (unattended report: frame times, IPC round trips, liveness, restarts, OOM kills, throttling) or nested by hand | [034-stress-run](plans/changes/034-stress-run.md) | planned |
 | 035 | `input.cursor.hide_after_ms`: the cursor hides after that long without pointer input (pointer focus cleared, as sway's `hide_cursor`) and returns on the next pointer input; off by default | [035-hide-idle-cursor](plans/changes/035-hide-idle-cursor.md) | done |
 | 036 | Wheel bindings (`.bind_wheel(SUPER, Wheel::Down, ..)`, one action per detent) and `input.focus_follows_mouse` (sway's `yes`); template binds `SUPER+wheel` to focus next/prev and turns it on | [036-wheel-bindings-focus-follows-mouse](plans/changes/036-wheel-bindings-focus-follows-mouse.md) | done |
+| 037 | Input methods behind `input.input_method` (off by default): text-input v3, input-method v2 and virtual keyboard v1; candidate popups kept on the output; no input method or virtual keyboard input while locked | [037-input-method](plans/changes/037-input-method.md) | planned |
+| 038 | `fifo-v1` and `commit-timing-v1` for Vulkan FIFO presentation: barriers and commit timers released with the frame callbacks, hidden surfaces cleared on their last output's refresh so occluded clients do not stall | [038-fifo-commit-timing](plans/changes/038-fifo-commit-timing.md) | planned |
 
 ## Dependency notes
 Steps 1-7 are pure crates: build and test without GPU, seat or Wayland
