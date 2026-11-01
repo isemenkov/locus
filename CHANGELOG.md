@@ -7,6 +7,15 @@ pins one release through its `tag`; `locus-bar` and `locus-wallpaper` must
 come from the same one. Every change has its own version; versions marked
 `(untagged)` have no tag and are reached only through a branch or commit.
 
+## [0.5.23] - 2026-11-01 (untagged)
+
+### Fixed
+
+- The bar's workspaces widget draws the active workspace's minimap
+  (Scroll layout) without the bottom line under it; its `active` and
+  `hover` `underline` no longer show there, the strip sits `bottom`
+  above the bar's edge. Other items keep their line.
+
 ## [0.5.22] - 2026-11-01 (untagged)
 
 ### Added

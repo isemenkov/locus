@@ -45,6 +45,16 @@ impl Colors {
     }
 }
 
+/// An item's painted look: `hover` over its state when hovered, and no
+/// underline under a minimap.
+fn item_colors(colors: Colors, hover: ItemStyle, hovered: bool, minimap: bool) -> Colors {
+    let colors = if hovered { colors.under(hover) } else { colors };
+    Colors {
+        underline: colors.underline.filter(|_| !minimap),
+        ..colors
+    }
+}
+
 /// The built-in text colours the states fall back to.
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Palette {
@@ -255,11 +265,8 @@ impl Widget for Workspaces {
         let hovered = cx.pointer.and_then(|x| Self::index_at(&items, span, x));
         for (index, item) in items.into_iter().enumerate() {
             let left = span.x + item.x;
-            let colors = if hovered == Some(index) {
-                item.colors.under(item.hover)
-            } else {
-                item.colors
-            };
+            let has_minimap = item.track.is_some();
+            let colors = item_colors(item.colors, item.hover, hovered == Some(index), has_minimap);
             if let Some(background) = colors.background {
                 fill_block(pixmap, (left, 0.0, item.width, height), background, scale);
             }
@@ -273,7 +280,8 @@ impl Widget for Workspaces {
             }
             let text_width = cx.measure(&look, &item.text);
             let text_x = left + (item.width - text_width).max(0.0) / 2.0;
-            let line = if item.colors.underline.is_some() || item.hover.underline.is_some() {
+            let lined = item.colors.underline.is_some() || item.hover.underline.is_some();
+            let line = if lined && !has_minimap {
                 underline_width
             } else {
                 0.0
@@ -629,5 +637,28 @@ mod tests {
         );
         assert_eq!(base.under(ItemStyle::default()), base);
         assert_eq!(base.under(style(5)), colors(style(5)));
+    }
+
+    #[test]
+    fn minimap_items_draw_no_underline() {
+        let active = ItemStyle {
+            underline: Some(c(9)),
+            ..ItemStyle::default()
+        };
+        let hover = ItemStyle {
+            background: Some(c(7)),
+            underline: Some(c(8)),
+            ..ItemStyle::default()
+        };
+        let base = colors(style(1)).under(active);
+        assert_eq!(item_colors(base, hover, false, true).underline, None);
+        let hovered = item_colors(base, hover, true, true);
+        assert_eq!(hovered.underline, None);
+        assert_eq!(hovered.background, Some(c(7)));
+        assert_eq!(item_colors(base, hover, false, false), base);
+        assert_eq!(
+            item_colors(plain(PALETTE.accent), hover, true, false).underline,
+            Some(c(8))
+        );
     }
 }

@@ -292,9 +292,10 @@ locus-bar/src/
   focused column marked. It comes from the snapshot's `track`, so the
   first state already has it. The strip is 3 px high, 2 px above the
   bar's bottom edge, with a 1 px viewport outline on whole pixels
-  around it; when the active item has a bottom line (its state's or
-  its `hover` look's `underline`) the strip moves up by
-  `underline_width`, leaving one clear row above the line.
+  around it. The item that carries the strip draws no bottom line
+  (neither its state's nor its `hover` look's `underline`), so the
+  strip keeps that `bottom` gap; Stack, Grid, empty workspaces and
+  `minimap: false` keep their line.
 - **Workspace items.** Each workspace and scratchpad item is its text
   plus `item_padding` (else the widget's `style.padding`, else the
   bar's) on both sides; the widget's outer edges keep its padding. `workspace` (`occupied`, `empty`,
@@ -307,7 +308,7 @@ locus-bar/src/
   `open`'s unset fields. `hover` goes over the item under the pointer.
   Paint per item: background (full item rectangle, not anti-aliased so
   neighbours meet without a seam), underline (`underline_width`, on the
-  bottom edge, below the minimap), text, minimap. `minimap_style`
+  bottom edge; skipped on the item with a minimap), text, minimap. `minimap_style`
   sets the strip's `background` (fill behind it, none by default),
   `column` (unfocused, default `dim`), `focused` (default accent),
   `viewport` outline (default widget foreground), `height` (3) and

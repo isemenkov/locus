@@ -721,15 +721,6 @@ fn workspaces_active_background_and_underline() {
     insta::assert_binary_snapshot!(".png", png(&mut engine, &edp(), 1));
 }
 
-#[test]
-fn workspaces_minimap_above_the_underline() {
-    let mut engine = engine(only(WidgetConfig::Workspaces(WorkspacesOptions {
-        minimap: true,
-        ..styled_workspaces()
-    })));
-    insta::assert_binary_snapshot!(".png", png(&mut engine, &edp(), 1));
-}
-
 fn minimap_rows(options: WorkspacesOptions) -> Pixmap {
     let mut engine = engine(only(WidgetConfig::Workspaces(options)));
     engine.paint(&edp(), WIDTH, 1, None).unwrap()
@@ -741,6 +732,18 @@ fn count(pixmap: &Pixmap, color: Color) -> usize {
         .iter()
         .filter(|p| (p.red(), p.green(), p.blue(), p.alpha()) == (color.r, color.g, color.b, 255))
         .count()
+}
+
+#[test]
+fn workspaces_minimap_without_the_underline() {
+    let options = WorkspacesOptions {
+        minimap: true,
+        ..styled_workspaces()
+    };
+    let underline = options.workspace.active.underline.unwrap();
+    assert_eq!(count(&minimap_rows(options.clone()), underline), 0);
+    let mut engine = engine(only(WidgetConfig::Workspaces(options)));
+    insta::assert_binary_snapshot!(".png", png(&mut engine, &edp(), 1));
 }
 
 #[test]
@@ -797,8 +800,7 @@ fn workspaces_minimap_label_gap_lifts_the_active_label() {
     let pixmap = minimap_rows(lifted);
     let height = f32::from(u16::try_from(pixmap.height()).unwrap());
     let style = MinimapStyle::default();
-    let strip_top =
-        height - WorkspacesOptions::DEFAULT_UNDERLINE_WIDTH - style.bottom - style.height;
+    let strip_top = height - style.bottom - style.height;
     let raised = lowest(&pixmap);
     assert!(raised < centred, "{raised} < {centred}");
     let raised = f32::from(u16::try_from(raised).unwrap());
@@ -835,9 +837,9 @@ fn workspaces_minimap_geometry() {
         (pixmap.height() as usize, rows)
     };
     let (height, thin) = rows(1.0, 0.0);
-    assert_eq!(thin, vec![height - 3]);
+    assert_eq!(thin, vec![height - 1]);
     let (_, thick) = rows(4.0, 1.0);
-    assert_eq!(thick, (height - 7..height - 3).collect::<Vec<_>>());
+    assert_eq!(thick, (height - 5..height - 1).collect::<Vec<_>>());
 }
 
 #[test]
