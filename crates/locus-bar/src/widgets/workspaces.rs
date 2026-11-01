@@ -278,7 +278,12 @@ impl Widget for Workspaces {
             let Some(track) = &item.track else {
                 continue;
             };
-            let y = height - MINIMAP_BOTTOM - MINIMAP_HEIGHT;
+            let line = if item.colors.underline.is_some() || item.hover.underline.is_some() {
+                underline_width
+            } else {
+                0.0
+            };
+            let y = height - line - MINIMAP_BOTTOM - MINIMAP_HEIGHT;
             let (segments, viewport) = minimap(track, item.width);
             for ((x, w), column) in segments.iter().zip(&track.columns) {
                 let color = if track.focused == Some(column.window) {
@@ -295,7 +300,7 @@ impl Widget for Workspaces {
             }
             stroke_rect(
                 pixmap,
-                (left + viewport.0, y - 1.0, viewport.1, MINIMAP_HEIGHT + 2.0),
+                (left + viewport.0, y - 0.5, viewport.1, MINIMAP_HEIGHT + 1.0),
                 look.foreground,
                 scale,
             );

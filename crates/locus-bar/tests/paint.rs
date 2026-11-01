@@ -644,6 +644,15 @@ fn workspaces_active_background_and_underline() {
 }
 
 #[test]
+fn workspaces_minimap_above_the_underline() {
+    let mut engine = engine(only(WidgetConfig::Workspaces(WorkspacesOptions {
+        minimap: true,
+        ..styled_workspaces()
+    })));
+    insta::assert_binary_snapshot!(".png", png(&mut engine, &edp(), 1));
+}
+
+#[test]
 fn workspaces_styled_open_scratchpad() {
     let mut view = edp();
     view.workspaces.truncate(1);

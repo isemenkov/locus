@@ -288,7 +288,11 @@ locus-bar/src/
   second line split into one segment per column. Segment widths are
   proportional to the column widths; the viewport is highlighted and the
   focused column marked. It comes from the snapshot's `track`, so the
-  first state already has it.
+  first state already has it. The strip is 3 px high, 2 px above the
+  bar's bottom edge, with a 1 px viewport outline on whole pixels
+  around it; when the active item has a bottom line (its state's or
+  its `hover` look's `underline`) the strip moves up by
+  `underline_width`, leaving one clear row above the line.
 - **Workspace items.** Each workspace and scratchpad item is its text
   plus `item_padding` (else the bar's `padding`) on both sides; the
   widget's outer edges keep `padding`. `workspace` (`occupied`, `empty`,
@@ -301,8 +305,7 @@ locus-bar/src/
   `open`'s unset fields. `hover` goes over the item under the pointer.
   Paint per item: background (full item rectangle, not anti-aliased so
   neighbours meet without a seam), underline (`underline_width`, on the
-  bottom edge, over the minimap's lowest pixel when both are on), text,
-  minimap.
+  bottom edge, below the minimap), text, minimap.
 - **Hover.** The transport keeps the pointer's logical x per surface
   (set on enter and motion, cleared on leave) and asks
   `Engine::hover` for the `HoverKey { group, widget, part }` under it;

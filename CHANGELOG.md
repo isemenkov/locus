@@ -7,6 +7,15 @@ pins one release through its `tag`; `locus-bar` and `locus-wallpaper` must
 come from the same one. Every change has its own version; versions marked
 `(untagged)` have no tag and are reached only through a branch or commit.
 
+## [0.5.17] - 2026-11-01 (untagged)
+
+### Fixed
+
+- Workspaces widget: with the minimap on and a bottom line on the
+  active workspace, the minimap sits above the line instead of running
+  into it. The minimap's viewport outline is drawn on whole pixels, so
+  it no longer blurs over two rows.
+
 ## [0.5.16] - 2026-11-01 (untagged)
 
 ### Added
