@@ -12,7 +12,7 @@ const NO_SINGLE_INSTANCE: &str = "--gtk-single-instance=false";
 #[must_use]
 pub fn default_config() -> Config {
     let terminal = || cmd([TERMINAL, NO_SINGLE_INSTANCE]);
-    let mut b = Config::builder()
+    let b = Config::builder()
         .workspaces(9)
         .layout(LayoutKind::Scroll)
         .gaps(8.0, 8.0)
@@ -48,6 +48,7 @@ pub fn default_config() -> Config {
         .bind(SUPER, Key::g, Action::SetLayout(LayoutKind::Grid))
         .bind(SUPER, Key::j, Action::FocusWorkspace(WorkspaceRef::Next))
         .bind(SUPER, Key::k, Action::FocusWorkspace(WorkspaceRef::Prev))
+        .bind(SUPER, Key::Tab, Action::FocusWorkspace(WorkspaceRef::Last))
         .bind(
             SUPER | SHIFT,
             Key::j,
@@ -82,6 +83,19 @@ pub fn default_config() -> Config {
                 follow: true,
             },
         );
+    number_keys(b)
+        .scratchpad(
+            Scratchpad::new(
+                "term",
+                cmd([TERMINAL, NO_SINGLE_INSTANCE, "--class=locus.scratch-term"]),
+            )
+            .app_id("locus.scratch-term")
+            .key(SUPER, Key::grave),
+        )
+        .build()
+}
+
+fn number_keys(mut b: ConfigBuilder) -> ConfigBuilder {
     for n in 1..=9 {
         let Some(number) = WorkspaceNumber::new(n) else {
             continue;
@@ -102,13 +116,5 @@ pub fn default_config() -> Config {
                 },
             );
     }
-    b.scratchpad(
-        Scratchpad::new(
-            "term",
-            cmd([TERMINAL, NO_SINGLE_INSTANCE, "--class=locus.scratch-term"]),
-        )
-        .app_id("locus.scratch-term")
-        .key(SUPER, Key::grave),
-    )
-    .build()
+    b
 }

@@ -25,7 +25,7 @@ impl State {
                 }
                 self.hide_pads_on(pool);
                 self.focused = pool;
-                self.pools[pool].active = workspace;
+                self.pools[pool].set_active(workspace);
                 if let Some(root) = self.chain_root(id) {
                     self.pools[pool].workspaces[workspace].focus = Some(root);
                 }

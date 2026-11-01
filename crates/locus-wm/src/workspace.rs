@@ -6,7 +6,7 @@ use crate::model::Location;
 impl State {
     pub(crate) fn focus_workspace(&mut self, target: WorkspaceRef) {
         if let Some(index) = self.resolve_workspace(target) {
-            self.pools[self.focused].active = index;
+            self.pools[self.focused].set_active(index);
         }
     }
 
@@ -17,7 +17,7 @@ impl State {
             return;
         };
         if self.transfer_column((pool, source), (pool, target)) && follow {
-            self.pools[pool].active = target;
+            self.pools[pool].set_active(target);
         }
     }
 
@@ -46,7 +46,8 @@ impl State {
         self.pools[self.focused].active_mut().layout = layout;
     }
 
-    /// `Next`/`Prev` stop at the ends; numbers past the pool are `None`.
+    /// `Next`/`Prev` stop at the ends; numbers past the pool and `Last`
+    /// without history are `None`.
     fn resolve_workspace(&self, target: WorkspaceRef) -> Option<usize> {
         let pool = &self.pools[self.focused];
         let count = pool.workspaces.len();
@@ -54,6 +55,7 @@ impl State {
             WorkspaceRef::Number(n) => Some(usize::from(n.get().get()) - 1).filter(|&i| i < count),
             WorkspaceRef::Next => Some(pool.active + 1).filter(|&i| i < count),
             WorkspaceRef::Prev => pool.active.checked_sub(1),
+            WorkspaceRef::Last => pool.previous.filter(|&i| i < count),
         }
     }
 }

@@ -201,6 +201,7 @@ is added with status `planned` and updated when the change lands.
 | 030 | Workspaces widget: the Scroll-layout minimap sits above the active item's bottom line instead of overlapping it; viewport outline on whole pixels | [030-minimap-above-underline](plans/changes/030-minimap-above-underline.md) | done |
 | 031 | Bar widgets: `style.padding` per widget instead of the bar's; template workspaces widget at 0 | [031-widget-padding](plans/changes/031-widget-padding.md) | done |
 | 032 | Workspaces widget: `minimap_style` with minimap background and column colours, strip size and a gap between the active label and the minimap | [032-minimap-look](plans/changes/032-minimap-look.md) | done |
+| 033 | `WorkspaceRef::Last`: switch to the previously active workspace (`SUPER+Tab`); layout cycling moves to `SUPER+e` in the template | [033-workspace-back-and-forth](plans/changes/033-workspace-back-and-forth.md) | done |
 
 ## Dependency notes
 Steps 1-7 are pure crates: build and test without GPU, seat or Wayland

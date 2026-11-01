@@ -156,3 +156,22 @@ fn snapshot_track_matches_the_last_track_change() {
     assert_eq!(snapshot.workspaces[0].track.as_ref(), Some(&track));
     assert!(snapshot.workspaces[1..].iter().all(|w| w.track.is_none()));
 }
+
+#[test]
+fn focusing_a_window_elsewhere_records_last() {
+    let mut s = Scenario::desktop();
+    s.act(Action::FocusWorkspace(WorkspaceRef::Number(num(2))));
+    let b = s.map("b");
+    s.act(Action::FocusWorkspace(WorkspaceRef::Number(num(1))));
+    s.act(Action::FocusWorkspace(WorkspaceRef::Number(num(3))));
+    focus(&mut s, b);
+    assert_eq!(s.focused_window(), Some(b));
+    s.act(Action::FocusWorkspace(WorkspaceRef::Last));
+    assert_eq!(
+        s.focused_workspace(),
+        Some(WorkspaceId {
+            output: output_id(1),
+            number: num(3),
+        })
+    );
+}

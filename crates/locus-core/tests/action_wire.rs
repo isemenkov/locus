@@ -210,3 +210,10 @@ fn state_change_wire_format() {
     insta::assert_json_snapshot!(changes);
     changes.iter().for_each(assert_round_trip);
 }
+
+#[test]
+fn workspace_last_is_a_plain_string() {
+    let json = serde_json::to_string(&WorkspaceRef::Last).unwrap();
+    assert_eq!(json, r#""last""#);
+    assert_round_trip(&WorkspaceRef::Last);
+}

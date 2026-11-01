@@ -127,7 +127,7 @@ pub struct IpcError { pub code: ErrorCode, pub message: String }   // "{code}: {
   `mode` (words joined by spaces), `bar-text mode` clears it,
   `bar-texts` prints `NAME TEXT` per line. `action` has one kebab-case subcommand per `Action`
   (`focus-next`, `focus-window 3`, `move-column left`, `resize-column -10%`,
-  `set-column-width 800px`, `focus-workspace 3|next|prev`,
+  `set-column-width 800px`, `focus-workspace 3|next|prev|last`,
   `send-to-workspace 2 --follow`, `focus-output DP-1|left`,
   `toggle-scratchpad term`, `spawn -- foot -e htop`, …) converted by an
   exhaustive `match`, plus `action json '<Action>'`; a test spells every

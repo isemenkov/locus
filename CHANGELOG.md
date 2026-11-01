@@ -7,6 +7,16 @@ pins one release through its `tag`; `locus-bar` and `locus-wallpaper` must
 come from the same one. Every change has its own version; versions marked
 `(untagged)` have no tag and are reached only through a branch or commit.
 
+## [0.5.20] - 2026-11-01 (untagged)
+
+### Added
+
+- `WorkspaceRef::Last` (`locusctl action focus-workspace last`): the
+  workspace that was active on the focused output before the current
+  one, so one key switches back and forth; `SendToWorkspace` takes it
+  too. The built-in defaults bind it to `SUPER+Tab`; the template moves
+  layout cycling from `SUPER+Tab` to `SUPER+e`.
+
 ## [0.5.19] - 2026-11-01 (untagged)
 
 ### Added

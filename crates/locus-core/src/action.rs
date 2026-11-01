@@ -65,6 +65,8 @@ pub enum WorkspaceRef {
     Number(WorkspaceNumber),
     Next,
     Prev,
+    /// The workspace active on the focused output before the current one.
+    Last,
 }
 
 /// Output target relative to the focused one, or absolute.

@@ -102,6 +102,7 @@ fn workspace(target: WorkspaceRef) -> String {
         WorkspaceRef::Number(n) => n.to_string(),
         WorkspaceRef::Next => "next".into(),
         WorkspaceRef::Prev => "prev".into(),
+        WorkspaceRef::Last => "last".into(),
     }
 }
 
@@ -138,6 +139,7 @@ fn every_action() -> Vec<Action> {
         Action::FocusWorkspace(n(3)),
         Action::FocusWorkspace(WorkspaceRef::Next),
         Action::FocusWorkspace(WorkspaceRef::Prev),
+        Action::FocusWorkspace(WorkspaceRef::Last),
         Action::SendToWorkspace {
             target: n(2),
             follow: true,
@@ -145,6 +147,10 @@ fn every_action() -> Vec<Action> {
         Action::SendToWorkspace {
             target: WorkspaceRef::Next,
             follow: false,
+        },
+        Action::SendToWorkspace {
+            target: WorkspaceRef::Last,
+            follow: true,
         },
         Action::FocusOutput(OutputRef::Name(OutputName::new("DP-1").unwrap())),
         Action::FocusOutput(OutputRef::Next),
@@ -242,4 +248,14 @@ fn global_flags_go_anywhere() {
         cli.command,
         Cmd::Subscribe { topics } if topics == [locus_ipc::Topic::Track, locus_ipc::Topic::Focus]
     ));
+}
+
+#[test]
+fn workspace_last_parses_and_is_listed_in_errors() {
+    assert_eq!(
+        action(&["focus-workspace", "last"]),
+        Action::FocusWorkspace(WorkspaceRef::Last)
+    );
+    let err = parse(&["action", "focus-workspace", "first"]).unwrap_err();
+    assert!(err.to_string().contains("next, prev, last"), "{err}");
 }

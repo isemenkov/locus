@@ -79,6 +79,7 @@ pub(crate) struct Pool {
     pub(crate) output: Option<OutputSlot>,
     pub(crate) workspaces: Vec<Workspace>,
     pub(crate) active: usize,
+    pub(crate) previous: Option<usize>,
 }
 
 impl Pool {
@@ -89,6 +90,14 @@ impl Pool {
                 .map(|_| Workspace::new(config.default_layout))
                 .collect(),
             active: 0,
+            previous: None,
+        }
+    }
+
+    pub(crate) fn set_active(&mut self, index: usize) {
+        if index != self.active {
+            self.previous = Some(self.active);
+            self.active = index;
         }
     }
 

@@ -34,12 +34,12 @@ pub(crate) enum ActionCmd {
     SetLayout { layout: Layout },
     /// Switch the focused workspace to the next layout
     CycleLayout,
-    /// Show a workspace: its number, `next` or `prev`
+    /// Show a workspace: its number, `next`, `prev` or `last`
     FocusWorkspace {
         #[arg(value_parser = parse_workspace)]
         target: WorkspaceRef,
     },
-    /// Move the focused window to a workspace: its number, `next` or `prev`
+    /// Move the focused window to a workspace: its number, `next`, `prev` or `last`
     SendToWorkspace {
         #[arg(value_parser = parse_workspace)]
         target: WorkspaceRef,
@@ -188,12 +188,15 @@ fn parse_workspace(s: &str) -> Result<WorkspaceRef, String> {
     match s {
         "next" => Ok(WorkspaceRef::Next),
         "prev" => Ok(WorkspaceRef::Prev),
+        "last" => Ok(WorkspaceRef::Last),
         _ => s
             .parse::<u8>()
             .ok()
             .and_then(WorkspaceNumber::new)
             .map(WorkspaceRef::Number)
-            .ok_or_else(|| format!("{s:?} is not next, prev or a workspace number from 1 to 255")),
+            .ok_or_else(|| {
+                format!("{s:?} is not next, prev, last or a workspace number from 1 to 255")
+            }),
     }
 }
 

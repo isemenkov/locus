@@ -153,6 +153,13 @@ impl State {
   `OutputAdded` adopts it. `FocusOutput`/`SendToOutput` resolve
   `Name`, `Next`/`Prev` (sorted by area origin, no wrap) and `Dir`
   (nearest centre strictly that way, then across, then by id).
+- **Workspace targets.** `FocusWorkspace`/`SendToWorkspace` resolve
+  `WorkspaceRef` on the focused pool: `Number`, `Next`/`Prev` (index ± 1,
+  no wrap) and `Last`, the pool's previously active workspace. Every
+  change of a pool's `active` (`FocusWorkspace`, `SendToWorkspace` with
+  `follow`, `FocusWindow` on another workspace) records the old index as
+  `previous`; refocusing the active one keeps it. No target, no-op.
+  `previous` is in no snapshot; replay rebuilds it from the events.
 
 - **Every input becomes an `Action`.** Keybindings, IPC commands, bar clicks
   and pointer gestures all resolve to the same `Action` enum and go through

@@ -226,3 +226,45 @@ fn workspace_session() {
     s.act(Action::FocusWorkspace(WorkspaceRef::Next));
     insta::assert_snapshot!(format!("{}\n{}", s.log(), s.render()));
 }
+
+#[test]
+fn last_toggles_between_two_workspaces() {
+    let mut s = Scenario::desktop();
+    s.act(go(3));
+    s.act(Action::FocusWorkspace(WorkspaceRef::Last));
+    assert_eq!(s.focused_workspace(), Some(s.ws(1)));
+    s.act(Action::FocusWorkspace(WorkspaceRef::Last));
+    assert_eq!(s.focused_workspace(), Some(s.ws(3)));
+}
+
+#[test]
+fn last_without_history_does_nothing() {
+    let mut s = Scenario::desktop();
+    s.map("a");
+    let before = s.snapshot();
+    s.act(Action::FocusWorkspace(WorkspaceRef::Last));
+    assert_eq!(s.snapshot(), before);
+}
+
+#[test]
+fn refocusing_the_active_workspace_keeps_last() {
+    let mut s = Scenario::desktop();
+    s.act(go(2));
+    s.act(go(2));
+    s.act(Action::FocusWorkspace(WorkspaceRef::Last));
+    assert_eq!(s.focused_workspace(), Some(s.ws(1)));
+}
+
+#[test]
+fn send_to_last_with_follow_and_back() {
+    let mut s = Scenario::desktop();
+    s.act(go(4));
+    s.act(go(1));
+    let a = s.map("a");
+    s.act(send(WorkspaceRef::Last, true));
+    assert_eq!(s.focused_workspace(), Some(s.ws(4)));
+    assert_eq!(s.focused_window(), Some(a));
+    s.act(Action::FocusWorkspace(WorkspaceRef::Last));
+    assert_eq!(s.focused_workspace(), Some(s.ws(1)));
+    assert_eq!(s.snapshot().workspaces[0].columns.len(), 0);
+}

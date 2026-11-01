@@ -81,6 +81,7 @@ fn workspace_ref() -> impl Strategy<Value = WorkspaceRef> {
         number().prop_map(WorkspaceRef::Number),
         Just(WorkspaceRef::Next),
         Just(WorkspaceRef::Prev),
+        Just(WorkspaceRef::Last),
     ]
 }
 

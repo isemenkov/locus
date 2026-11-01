@@ -93,7 +93,8 @@ fn config() -> Config {
             .app_id("com.locus.scratch-term")
             .key(SUPER, Key::grave),
         )
-        .bind(SUPER, Key::Tab, Action::CycleLayout)
+        .bind(SUPER, Key::e, Action::CycleLayout)
+        .bind(SUPER, Key::Tab, Action::FocusWorkspace(WorkspaceRef::Last))
         .bind(SUPER, Key::q, Action::Close)
         .bind(SUPER | CTRL, Key::q, Action::Quit)
         .bind(

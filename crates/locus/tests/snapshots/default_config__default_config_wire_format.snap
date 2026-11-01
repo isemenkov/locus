@@ -198,6 +198,14 @@ expression: config
       }
     },
     {
+      "mods": "SUPER",
+      "key": 65289,
+      "action": {
+        "type": "focus_workspace",
+        "args": "last"
+      }
+    },
+    {
       "mods": "SUPER | SHIFT",
       "key": 106,
       "action": {
