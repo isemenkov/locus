@@ -523,8 +523,8 @@ impl LocusState {
 
     /// The flip queued on `crtc` is on screen: the frame's clients get
     /// their presentation feedback (with the flip's time, or now when the
-    /// driver reports none) and frame callbacks, and a frame asked for
-    /// meanwhile renders now.
+    /// driver reports none), frame callbacks and cleared FIFO barriers,
+    /// and a frame asked for meanwhile renders now.
     pub(super) fn udev_vblank(
         &mut self,
         node: DrmNode,
@@ -547,15 +547,16 @@ impl LocusState {
         if let Err(err) = surface.output.frame_submitted() {
             warn!(output = surface.name, %err, "frame submission");
         }
-        if let Some(presented) = surface.held.vblank() {
+        let cleared = surface.held.vblank().map(|presented| {
             let (time, flags) = flip_time(metadata.as_ref());
             let sequence = metadata.map_or(0, |m| u64::from(m.sequence));
-            presented.present(time, sequence, flags, elapsed);
-        }
+            presented.present(time, sequence, flags, elapsed)
+        });
         let id = surface.id;
         if surface.pacing.vblank() {
             self.frame_ready(id);
         }
+        self.blockers_cleared(cleared.unwrap_or_default());
     }
 }
 

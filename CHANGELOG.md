@@ -7,6 +7,18 @@ pins one release through its `tag`; `locus-bar` and `locus-wallpaper` must
 come from the same one. Every change has its own version; versions marked
 `(untagged)` have no tag and are reached only through a branch or commit.
 
+## [0.5.28] - 2026-11-02 (untagged)
+
+### Added
+
+- `wp_fifo_v1` and `wp_commit_timing_v1`, so Vulkan clients on Mesa
+  (games, `wgpu` apps, `vkcube`) present in FIFO mode through the
+  protocols instead of waiting on frame callbacks. A window on a hidden
+  workspace, in a closed scratchpad or on an output that is off keeps
+  presenting at its last output's refresh (once a second if it was never
+  shown) instead of stalling until it is shown again. A commit with a
+  target time applies no earlier than that time.
+
 ## [0.5.27] - 2026-11-02 (untagged)
 
 ### Added

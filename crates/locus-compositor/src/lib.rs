@@ -810,6 +810,15 @@ mod test_support {
                 .unwrap_or_default()
         }
 
+        /// `CLOCK_MONOTONIC` now, the clock of presentation feedback and
+        /// commit timer targets.
+        #[must_use]
+        pub fn monotonic() -> Duration {
+            smithay::utils::Clock::<smithay::utils::Monotonic>::new()
+                .now()
+                .into()
+        }
+
         /// Frames rendered so far by the headless backend.
         #[must_use]
         pub fn renders(&self) -> u64 {

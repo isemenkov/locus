@@ -6,6 +6,7 @@ mod compositor;
 mod cursor_shape;
 mod decoration;
 mod dmabuf;
+pub(crate) mod fifo;
 mod fractional_scale;
 mod idle;
 mod input_method;

@@ -20,12 +20,14 @@ use smithay::input::{Seat, SeatState};
 use smithay::output::{Mode, Output, PhysicalProperties, Subpixel};
 use smithay::reexports::calloop::{LoopHandle, RegistrationToken};
 use smithay::reexports::wayland_protocols::wp::presentation_time::server::wp_presentation_feedback::Kind;
-use smithay::reexports::wayland_server::DisplayHandle;
+use smithay::reexports::wayland_server::{Client, DisplayHandle};
 use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
 use smithay::reexports::wayland_server::backend::GlobalId;
 use smithay::reexports::wayland_protocols_misc::server_decoration::server::org_kde_kwin_server_decoration_manager::Mode as KdeDefaultMode;
 use smithay::utils::{ClockSource, Monotonic, Transform};
 use smithay::wayland::presentation::PresentationState;
+use smithay::wayland::commit_timing::CommitTimingManagerState;
+use smithay::wayland::fifo::FifoManagerState;
 use smithay::wayland::idle_inhibit::IdleInhibitManagerState;
 use smithay::wayland::idle_notify::IdleNotifierState;
 use smithay::wayland::pointer_constraints::PointerConstraintsState;
@@ -90,6 +92,10 @@ pub(crate) struct OutputEntry {
     pub(crate) powered: bool,
     pub(crate) planner: Planner,
     pub(crate) stats: FrameStats,
+    /// Frames drawn so far; tells a surface's latest frame from older ones.
+    pub(crate) frames: u64,
+    /// Every surface the last frame drew, for their FIFO barriers.
+    pub(crate) fifo_drawn: Vec<WlSurface>,
 }
 
 /// An `xdg_popup.grab` in force and what its popups hang off.
@@ -127,6 +133,8 @@ struct Globals {
     _idle_inhibit: IdleInhibitManagerState,
     _pointer_constraints: PointerConstraintsState,
     _relative_pointer: RelativePointerManagerState,
+    _fifo: FifoManagerState,
+    _commit_timing: CommitTimingManagerState,
     _input_method: Option<InputMethodGlobals>,
 }
 
@@ -152,6 +160,8 @@ impl Globals {
             _idle_inhibit: IdleInhibitManagerState::new::<LocusState>(display),
             _pointer_constraints: PointerConstraintsState::new::<LocusState>(display),
             _relative_pointer: RelativePointerManagerState::new::<LocusState>(display),
+            _fifo: FifoManagerState::new::<LocusState>(display),
+            _commit_timing: CommitTimingManagerState::new::<LocusState>(display),
             _input_method: input_method.then(|| InputMethodGlobals {
                 _text_input: TextInputManagerState::new::<LocusState>(display),
                 _input_method: InputMethodManagerState::new::<LocusState, _>(display, |_| true),
@@ -543,6 +553,9 @@ impl LocusState {
         info!(output = entry.output.name(), on, "output power");
         entry.powered = on;
         entry.dirty = false;
+        if !on && let Some(index) = self.outputs.iter().position(|entry| entry.id == id) {
+            self.release_output_barriers(index);
+        }
         self.backend.set_power(id, on);
         self.output_power.changed(id, on);
         if on {
@@ -660,6 +673,8 @@ impl LocusState {
             powered: true,
             planner: Planner::new(),
             stats: FrameStats::default(),
+            frames: 0,
+            fifo_drawn: Vec::new(),
         });
         self.handle(Event::OutputAdded {
             id,
@@ -701,6 +716,7 @@ impl LocusState {
             return;
         };
         self.close_layers(index);
+        self.release_output_barriers(index);
         let entry = self.outputs.remove(index);
         self.output_power.removed(id);
         self.fail_captures(Some(id));
@@ -735,12 +751,14 @@ impl LocusState {
     /// Renders every output marked dirty since its last frame, all at one
     /// instant. Windows drawn get `wl_surface.enter` and a frame callback
     /// only when the frame rendered; an output still animating schedules
-    /// its next frame. Finished animations are dropped afterwards.
+    /// its next frame. Finished animations are dropped afterwards, and
+    /// commits held by the barriers the frames cleared apply.
     pub(crate) fn render_dirty(&mut self) {
         if !self.frames_pending() {
             return;
         }
         let now = self.clock.now();
+        let mut cleared = Vec::new();
         for index in 0..self.outputs.len() {
             if !self.outputs[index].dirty {
                 continue;
@@ -815,17 +833,7 @@ impl LocusState {
                 frame.shell.values().cloned().collect(),
                 surfaces,
             );
-            let elapsed = self.started.elapsed();
-            if !damaged {
-                presented.discard(elapsed);
-            } else if let Some(presented) = self.backend.hold(id, presented) {
-                presented.present(
-                    smithay::utils::Clock::<Monotonic>::new().now(),
-                    0,
-                    Kind::empty(),
-                    elapsed,
-                );
-            }
+            cleared.extend(self.present(index, presented, damaged));
             if frame.plan.animating || frame.cursor.as_ref().is_some_and(CursorDraw::animated) {
                 self.schedule_frame(id);
             }
@@ -835,6 +843,30 @@ impl LocusState {
             self.pointer_stale = true;
         }
         self.update_inhibit();
+        self.blockers_cleared(cleared);
+    }
+
+    /// Hands a rendered frame to its clients: discarded at once without
+    /// damage, else presented now or at the backend's vblank. Returns the
+    /// clients whose held commits may apply.
+    fn present(&mut self, index: usize, mut presented: Presented, damaged: bool) -> Vec<Client> {
+        let dropped = self.outputs[index].drew(presented.drawn());
+        presented.take_barriers(dropped);
+        let elapsed = self.started.elapsed();
+        if !damaged {
+            return presented.discard(elapsed);
+        }
+        let id = self.outputs[index].id;
+        self.backend
+            .hold(id, presented)
+            .map_or_else(Vec::new, |presented| {
+                presented.present(
+                    smithay::utils::Clock::<Monotonic>::new().now(),
+                    0,
+                    Kind::empty(),
+                    elapsed,
+                )
+            })
     }
 
     /// Children that exited are waited for so they do not linger as

@@ -1,6 +1,7 @@
-//! What a rendered frame owes its clients: `wp_presentation` feedback and
-//! frame callbacks. Collected from the surfaces a frame drew; a frame with
-//! no damage discards the feedback and sends the callbacks at once.
+//! What a rendered frame owes its clients: `wp_presentation` feedback,
+//! frame callbacks, FIFO barriers and due commit timers. Collected from the
+//! surfaces a frame drew; a frame with no damage discards the feedback and
+//! sends the callbacks and clears the barriers at once.
 //! Backends without a vblank (headless, winit) present right after
 //! rendering with no hardware flags; udev holds the frame until its vblank
 //! and presents with the flip's timestamp.
@@ -13,9 +14,14 @@ use smithay::desktop::utils::{
 use smithay::desktop::{LayerSurface, PopupManager, Window};
 use smithay::output::Output;
 use smithay::reexports::wayland_protocols::wp::presentation_time::server::wp_presentation_feedback::Kind;
+use smithay::reexports::wayland_server::Client;
 use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
-use smithay::utils::{Monotonic, Time};
+use smithay::utils::{Clock, Monotonic, Time};
+use smithay::wayland::compositor::{TraversalAction, with_surface_tree_downward};
 use smithay::wayland::presentation::Refresh;
+use smithay::wayland::seat::WaylandFocus;
+
+use crate::handlers::fifo::Barriers;
 
 /// A frame's surfaces, their taken presentation feedback, and the output.
 pub(crate) struct Presented {
@@ -26,6 +32,9 @@ pub(crate) struct Presented {
     /// a lock surface.
     surfaces: Vec<WlSurface>,
     feedback: OutputPresentationFeedback,
+    /// Every surface the frame drew, subsurfaces and popups included.
+    drawn: Vec<WlSurface>,
+    barriers: Barriers,
 }
 
 impl std::fmt::Debug for Presented {
@@ -67,44 +76,81 @@ impl Presented {
                 );
             }
         }
+        let mut roots: Vec<WlSurface> = windows
+            .iter()
+            .filter_map(|window| window.wl_surface().map(std::borrow::Cow::into_owned))
+            .collect();
+        roots.extend(layers.iter().map(|layer| layer.wl_surface().clone()));
+        roots.extend(surfaces.iter().cloned());
         Self {
             output: output.clone(),
             windows,
             layers,
             surfaces,
             feedback,
+            drawn: trees(&roots),
+            barriers: Barriers::default(),
         }
     }
 
+    /// Every surface the frame drew.
+    pub(crate) fn drawn(&self) -> &[WlSurface] {
+        &self.drawn
+    }
+
+    /// Takes the FIFO barriers of the surfaces drawn and of `dropped`, the
+    /// ones the output's last frame drew and this one does not.
+    pub(crate) fn take_barriers(&mut self, dropped: Vec<WlSurface>) {
+        let mut surfaces = self.drawn.clone();
+        surfaces.extend(dropped);
+        self.barriers = Barriers::take(surfaces);
+    }
+
     /// The frame is on screen since `time`: feedback presented, frame
-    /// callbacks sent with `elapsed` (the compositor's clock).
+    /// callbacks sent with `elapsed` (the compositor's clock), barriers
+    /// signalled. Returns the clients whose held commits may apply.
+    ///
+    /// Commit timers clear up to the next presentation: one refresh after
+    /// `time` on a vblank, `time` itself on backends without one, whose
+    /// next frame can follow at once.
+    #[must_use]
     pub(crate) fn present(
         mut self,
         time: Time<Monotonic>,
         sequence: u64,
         flags: Kind,
         elapsed: Duration,
-    ) {
-        let refresh = refresh(&self.output);
+    ) -> Vec<Client> {
+        let interval = refresh_interval(&self.output);
+        let refresh = interval.map_or(Refresh::Unknown, Refresh::fixed);
         self.feedback.presented(time, refresh, sequence, flags);
         self.send_frames(elapsed);
+        let deadline = match interval {
+            Some(interval) if flags.contains(Kind::Vsync) => time + interval,
+            _ => time,
+        };
+        self.barriers.release(deadline)
     }
 
-    /// Nothing changed on screen: feedback discarded, callbacks sent.
-    pub(crate) fn discard(mut self, elapsed: Duration) {
+    /// Nothing changed on screen: feedback discarded, callbacks sent,
+    /// barriers signalled.
+    #[must_use]
+    pub(crate) fn discard(mut self, elapsed: Duration) -> Vec<Client> {
         self.feedback.discarded();
         self.send_frames(elapsed);
+        self.barriers.release(Clock::<Monotonic>::new().now())
     }
 
     /// The frame never reaches the screen (the session went away): the
-    /// feedback is discarded and the callbacks stay with their surfaces
-    /// for the next frame.
+    /// feedback is discarded and the callbacks and barriers stay with
+    /// their surfaces for the next frame.
     #[cfg_attr(
         not(feature = "udev"),
         allow(dead_code, reason = "only udev holds frames")
     )]
     pub(crate) fn drop_frame(mut self) {
         self.feedback.discarded();
+        self.barriers.restore();
     }
 
     fn send_frames(&self, elapsed: Duration) {
@@ -122,13 +168,32 @@ impl Presented {
     }
 }
 
-/// The output's refresh interval from its mode; unknown (`0`) without one.
-fn refresh(output: &Output) -> Refresh {
+/// The output's refresh interval from its mode; `None` without one.
+pub(crate) fn refresh_interval(output: &Output) -> Option<Duration> {
     output
         .current_mode()
         .and_then(|mode| u64::try_from(mode.refresh).ok())
         .filter(|&mhz| mhz > 0)
-        .map_or(Refresh::Unknown, |mhz| {
-            Refresh::fixed(Duration::from_nanos(1_000_000_000_000 / mhz))
-        })
+        .map(|mhz| Duration::from_nanos(1_000_000_000_000 / mhz))
+}
+
+/// Every surface in the trees of `roots` and of their popups.
+fn trees(roots: &[WlSurface]) -> Vec<WlSurface> {
+    let mut surfaces = Vec::new();
+    let mut walk = |root: &WlSurface| {
+        with_surface_tree_downward(
+            root,
+            (),
+            |_, _, ()| TraversalAction::DoChildren(()),
+            |surface, _, ()| surfaces.push(surface.clone()),
+            |_, _, ()| true,
+        );
+    };
+    for root in roots {
+        walk(root);
+        for (popup, _) in PopupManager::popups_for_surface(root) {
+            walk(popup.wl_surface());
+        }
+    }
+    surfaces
 }

@@ -157,10 +157,21 @@ version, roadmap row, status.
 
 | Planned | Implemented | Why |
 | --- | --- | --- |
+| Barriers signalled from the surface's current state at present | Taken at render with the presentation feedback, signalled at present or discard, given back on a dropped frame | On udev a commit applied between render and vblank would otherwise clear at a flip that does not show it (the open risk) |
+| Hidden surfaces cleared on every refresh of their last output | A commit setting a barrier on a surface the output's latest frame did not draw arms a timer of that output's refresh interval (1 s without an output or a mode refresh); surfaces the previous frame drew and this one does not clear with this frame; power off and output removal clear their last frame's barriers | Locus renders on demand: an idle output has no refresh to hook. The timer gives the same pace without drawing |
+| Commit timers released with the frame callbacks only | Also a pre-commit hook that arms a timer at the target; at present they clear up to `time + refresh` on vblank (udev), `time` on headless and winit | A timed commit is held, so its own commit never schedules a frame; on backends without vblank the next frame can follow at once |
+| Phase A test that the held commit stays held | Holds asserted in the hidden, never-shown and commit-timing tests | Headless renders and presents in the same turn, so on a shown surface the barrier clears within the dispatch that set it |
+| Test client in `tests/common/mod.rs` | All in `tests/fifo.rs`, plus `Compositor::monotonic()` in the test API | Nothing shared with other suites; tests need `CLOCK_MONOTONIC` for commit targets |
+| `frame.rs` or the event loop for the fallback tick | calloop timers per commit in `handlers/fifo.rs` | No loop-wide tick needed |
+| Version `0.5.23`/`0.5.24` | `0.5.28` | 036 and 037 landed first |
 
 ## Status
 
-planned.
+done in 0.5.28 (untagged); `make ci` green (`cargo deny` ok, 8 new
+tests in `tests/fifo.rs`).
+Not done: the manual `vkcube` and Glyph checks in `make nested` and on
+the maintainer's udev session, and the pre-change baseline of a hidden
+`vkcube` on current Mesa.
 
 | Deferred | Why | Where it would go |
 | --- | --- | --- |

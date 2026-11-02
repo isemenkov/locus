@@ -11,8 +11,8 @@ locus-compositor/src/
                     output power
   focus.rs          KeyboardTarget, pure resolve (lock > exclusive layer > popup grab >
                     on-demand layer > wm focus): the one place the seat's keyboard is set
-  present.rs        a frame's presentation feedback and frame callbacks: presented,
-                    discarded, or held until vblank
+  present.rs        a frame's presentation feedback, frame callbacks, FIFO barriers and
+                    commit timers: presented, discarded, or held until vblank
   capture.rs        Capture/CaptureTarget for screencopy, writing rows into client shm
   windows.rs        WindowId ↔ Smithay Window/ToplevelSurface map, props extraction
   backend/
@@ -38,7 +38,9 @@ locus-compositor/src/
                     (+ relative_pointer), screencopy (zwlr_screencopy_manager_v1 v3) and output_power
                     (zwlr_output_power_management_v1), the last two on wayland-protocols-wlr's
                     server bindings, input_method (zwp_text_input_v3, zwp_input_method_v2,
-                    zwp_virtual_keyboard_v1, behind input.input_method)
+                    zwp_virtual_keyboard_v1, behind input.input_method), fifo (wp_fifo_v1,
+                    wp_commit_timing_v1: barriers cleared with frames, timers for
+                    hidden surfaces and commit targets)
   input.rs          key events → binding lookup → wm::Action; interception, binding repeat
   bindings.rs       compiled keymap: (mods, keysym) and (mods, wheel) → Action, built once from ValidConfig
   effects.rs        wm::Effect executor: configure, focus, animate, spawn, close, redraw, exit
@@ -374,7 +376,23 @@ locus-compositor/src/
   HW_COMPLETION`; without a usable timestamp, now and no `HW_CLOCK`) and
   dropped, callbacks kept for the next frame, on pause or power off; a
   frame without damage discards its feedback and sends its callbacks
-  right away. udev sends every drawn surface per-output dmabuf feedback
+  right away. `wp_fifo_v1` and `wp_commit_timing_v1` are always on, in
+  Smithay's managed mode (blockers on the commit). A frame takes the
+  FIFO barriers of the surfaces it draws (subsurfaces and popups
+  included) with their feedback and signals them where it presents or
+  discards that feedback; a dropped frame gives them back. It also takes
+  the barriers of surfaces its output's previous frame drew and this one
+  does not, and an output powered off or removed signals those of its
+  last frame. A commit that sets a barrier on a surface its output's
+  latest frame drew schedules a frame there; on any other surface
+  (hidden workspace, closed scratchpad, output off, never shown) it arms
+  a timer of the refresh of the output that last drew it, or 1 s without
+  one, that signals the barrier unless the surface is shown by then. So
+  a FIFO client keeps its pace while hidden and gets no frame callbacks.
+  Commit timers clear at a presentation up to the next one (vblank time
+  plus one refresh on udev, the frame's time on headless and winit) and,
+  for an idle output or a hidden surface, at the target itself: a
+  pre-commit hook arms a timer when a commit carries a target. udev sends every drawn surface per-output dmabuf feedback
   after each frame: a scan-out tranche (renderer ∩ primary and overlay
   plane formats) when its element went to or failed for a plane, the
   render feedback otherwise. Each frame is `locus-render`'s plan of the
