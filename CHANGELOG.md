@@ -7,6 +7,20 @@ pins one release through its `tag`; `locus-bar` and `locus-wallpaper` must
 come from the same one. Every change has its own version; versions marked
 `(untagged)` have no tag and are reached only through a branch or commit.
 
+## [0.5.27] - 2026-11-02 (untagged)
+
+### Added
+
+- Input methods such as fcitx5, behind `input.input_method` (off by
+  default): `zwp_text_input_v3`, `zwp_input_method_v2` and
+  `zwp_virtual_keyboard_v1`, so GTK, Qt and `winit` apps get compose and
+  CJK input. Candidate popups sit under the text cursor and stay on the
+  output (moved left at the right edge, flipped above it at the bottom).
+  Bindings still fire while the input method holds the keyboard. While
+  the session is locked no input method hears keys and no virtual
+  keyboard types. A second input method on the seat is told it is
+  unavailable and the first keeps working.
+
 ## [0.5.26] - 2026-11-01 (untagged)
 
 ### Added

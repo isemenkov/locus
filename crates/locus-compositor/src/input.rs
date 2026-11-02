@@ -34,6 +34,7 @@ impl LocusState {
     /// runs; every other key goes to the lock surface.
     pub(crate) fn key(&mut self, keycode: Keycode, key_state: KeyState, time: u32) {
         self.input_activity();
+        self.seal_input_method();
         let keyboard = self.keyboard.clone();
         let serial = SERIAL_COUNTER.next_serial();
         if key_state == KeyState::Pressed {

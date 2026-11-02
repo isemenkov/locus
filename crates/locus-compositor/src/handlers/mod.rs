@@ -8,6 +8,7 @@ mod decoration;
 mod dmabuf;
 mod fractional_scale;
 mod idle;
+mod input_method;
 pub(crate) mod layer_shell;
 mod output;
 pub(crate) mod output_power;

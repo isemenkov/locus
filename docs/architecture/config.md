@@ -81,13 +81,15 @@ fn config_is_valid() {
   natural_scroll, disable_while_typing, accel_speed, accel_profile,
   middle_emulation, click_method }, mouse: MouseConfig { natural_scroll,
   accel_speed, accel_profile }, cursor: CursorConfig { hide_after_ms },
-  focus_follows_mouse }`, touchpad and mouse applied best-effort by libinput capability (a
+  focus_follows_mouse, input_method }`, touchpad and mouse applied best-effort by libinput capability (a
   device that taps is a touchpad). Defaults: tap and natural scroll on
   touchpads, neither on mice. `cursor.hide_after_ms` hides the cursor
   after that long without pointer input (sway's `hide_cursor`); `0`, the
   default, never hides it. `focus_follows_mouse` (sway's `yes`, default
   `false`, the template turns it on) focuses the window the pointer
-  moves onto.
+  moves onto. `input_method` (default `false`) offers text-input v3,
+  input-method v2 and virtual keyboard v1 for input methods such as
+  fcitx5; off because the input method sees every text field.
 - **Wallpaper.** `wallpaper: WallpaperConfig { default:
   Option<WallpaperImage>, workspaces: BTreeMap<WorkspaceNumber,
   WallpaperImage> }`, `WallpaperImage { path, mode: WallpaperMode (fill,

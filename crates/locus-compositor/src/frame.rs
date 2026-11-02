@@ -7,7 +7,7 @@ use locus_render::{Layer, LayerItem, Live, Plan, ShellLevel, ShellSurfaceId};
 use smithay::backend::renderer::utils::{
     CommitCounter, RendererSurfaceStateUserData, with_renderer_surface_state,
 };
-use smithay::desktop::{LayerSurface, PopupManager, layer_map_for_output};
+use smithay::desktop::{LayerSurface, PopupKind, PopupManager, layer_map_for_output};
 use smithay::input::pointer::{CursorImageStatus, CursorImageSurfaceData};
 use smithay::reexports::wayland_server::Resource;
 use smithay::reexports::wayland_server::backend::ObjectId;
@@ -183,7 +183,12 @@ pub(crate) fn build(state: &mut LocusState, index: usize, now: Instant) -> Optio
             ))
         })
         .collect();
-    let window_popups = window_popups(&plan, &surfaces, state.outputs[index].rect);
+    let window_popups = window_popups(
+        &plan,
+        &surfaces,
+        state.outputs[index].rect,
+        state.outputs[index].area,
+    );
     let cursor = cursor(state, index);
     let dnd_icon = dnd_icon(state, index);
     Some(Frame {
@@ -200,11 +205,22 @@ pub(crate) fn build(state: &mut LocusState, index: usize, now: Instant) -> Optio
 
 /// The mapped popups of each window `plan` draws with its surface, placed
 /// from the window geometry origin as the positioner and the hit test do.
+/// Input method popups stay inside `area`, the output minus exclusive
+/// zones, as xdg popups of windows do.
 fn window_popups(
     plan: &Plan,
     surfaces: &HashMap<WindowId, Surface>,
     output: locus_core::Rect<locus_core::Logical>,
+    area: locus_core::Rect<locus_core::Logical>,
 ) -> Vec<WindowPopup> {
+    let bounds = utils::Rectangle::<f64, utils::Logical>::new(
+        (
+            area.origin.x - output.origin.x,
+            area.origin.y - output.origin.y,
+        )
+            .into(),
+        (area.size.width, area.size.height).into(),
+    );
     let mut popups = Vec::new();
     for layer in &plan.layers {
         let Layer::Surface {
@@ -224,14 +240,62 @@ fn window_popups(
             if !mapped(popup.wl_surface()) {
                 continue;
             }
+            let base = origin - popup.geometry().loc.to_f64();
+            let offset = place_input_popup(&popup, base, bounds).unwrap_or(offset);
             popups.push(WindowPopup {
                 window,
                 surface: popup.wl_surface().clone(),
-                at: origin + (offset - popup.geometry().loc).to_f64(),
+                at: base + offset.to_f64(),
             });
         }
     }
     popups
+}
+
+/// An input method popup's offset from its parent surface, set on the
+/// popup so the hit test finds it where it is drawn; `None` for other
+/// popups. `base` is the parent surface's top-left and `bounds` the rect it
+/// stays in, both output-local.
+fn place_input_popup(
+    popup: &PopupKind,
+    base: utils::Point<f64, utils::Logical>,
+    bounds: utils::Rectangle<f64, utils::Logical>,
+) -> Option<utils::Point<i32, utils::Logical>> {
+    let PopupKind::InputMethod(popup) = popup else {
+        return None;
+    };
+    let size = with_renderer_surface_state(popup.wl_surface(), |s| s.surface_size())
+        .flatten()
+        .unwrap_or_default();
+    let offset = input_popup_offset(popup.text_input_rectangle(), size, base, bounds);
+    popup.set_location(offset);
+    Some(offset)
+}
+
+/// Below the text cursor `cursor` (parent-surface-local), moved left where
+/// a popup of `size` would cross the right of `bounds` and flipped above
+/// the cursor where it would cross the bottom; never past the top or left.
+/// `base` is the parent surface's top-left in the space of `bounds`.
+pub(crate) fn input_popup_offset(
+    cursor: utils::Rectangle<i32, utils::Logical>,
+    size: utils::Size<i32, utils::Logical>,
+    base: utils::Point<f64, utils::Logical>,
+    bounds: utils::Rectangle<f64, utils::Logical>,
+) -> utils::Point<i32, utils::Logical> {
+    let (w, h) = (f64::from(size.w), f64::from(size.h));
+    let left = bounds.loc.x - base.x;
+    let top = bounds.loc.y - base.y;
+    let right = left + bounds.size.w;
+    let bottom = top + bounds.size.h;
+    let mut x = f64::from(cursor.loc.x);
+    if x + w > right {
+        x = right - w;
+    }
+    let mut y = f64::from(cursor.loc.y + cursor.size.h);
+    if y + h > bottom {
+        y = f64::from(cursor.loc.y) - h;
+    }
+    (convert::round(x.max(left)), convert::round(y.max(top))).into()
 }
 
 fn mapped(surface: &WlSurface) -> bool {
@@ -330,6 +394,9 @@ fn layer_items(
     Vec<ShellPopup>,
 ) {
     let map = layer_map_for_output(&entry.output);
+    let bounds = utils::Rectangle::<f64, utils::Logical>::from_size(
+        (entry.rect.size.width, entry.rect.size.height).into(),
+    );
     let mut items = Vec::new();
     let mut shell = HashMap::new();
     let mut popups = Vec::new();
@@ -352,13 +419,70 @@ fn layer_items(
             if !mapped(popup.wl_surface()) {
                 continue;
             }
+            let base = (geometry.loc - popup.geometry().loc).to_f64();
+            let offset = place_input_popup(&popup, base, bounds).unwrap_or(offset);
             popups.push(ShellPopup {
                 level,
                 surface: popup.wl_surface().clone(),
-                at: (geometry.loc + offset - popup.geometry().loc).to_f64(),
+                at: base + offset.to_f64(),
             });
         }
     }
     popups.sort_by_key(|popup| popup.level);
     (items, shell, popups)
+}
+
+#[cfg(test)]
+mod tests {
+    use smithay::utils::{Point, Rectangle, Size};
+
+    use super::input_popup_offset;
+
+    fn offset(cursor: (i32, i32, i32, i32), size: (i32, i32), base: (f64, f64)) -> (i32, i32) {
+        let bounds = Rectangle::new((0.0, 30.0).into(), (1920.0, 1050.0).into());
+        let at = input_popup_offset(
+            Rectangle::new((cursor.0, cursor.1).into(), (cursor.2, cursor.3).into()),
+            Size::from(size),
+            Point::from(base),
+            bounds,
+        );
+        (at.x, at.y)
+    }
+
+    #[test]
+    fn below_the_cursor_when_it_fits() {
+        assert_eq!(offset((40, 50, 2, 16), (200, 100), (10.0, 40.0)), (40, 66));
+    }
+
+    #[test]
+    fn exactly_at_the_edges_stays() {
+        assert_eq!(
+            offset((1710, 914, 2, 16), (200, 100), (10.0, 50.0)),
+            (1710, 930)
+        );
+    }
+
+    #[test]
+    fn moved_left_at_the_right_edge() {
+        assert_eq!(
+            offset((1800, 50, 2, 16), (200, 100), (10.0, 40.0)),
+            (1710, 66)
+        );
+    }
+
+    #[test]
+    fn flipped_above_at_the_bottom() {
+        assert_eq!(
+            offset((40, 1000, 2, 16), (200, 100), (10.0, 40.0)),
+            (40, 900)
+        );
+    }
+
+    #[test]
+    fn never_past_the_top_or_left() {
+        assert_eq!(
+            offset((-50, 20, 2, 1040), (2000, 100), (10.0, 40.0)),
+            (-10, -10)
+        );
+    }
 }

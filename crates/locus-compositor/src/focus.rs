@@ -124,6 +124,7 @@ impl LocusState {
             keyboard.set_focus(self, surface, SERIAL_COUNTER.next_serial());
             self.update_constraint();
         }
+        self.seal_input_method();
     }
 
     /// Dismisses what is left of a popup grab and releases the keyboard

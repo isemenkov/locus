@@ -201,6 +201,10 @@ fn config() -> Config {
             hide_after_ms: 5000,
         },
         focus_follows_mouse: true,
+        // Input methods such as fcitx5 (`fcitx5 -d` in autostart). Off by
+        // default: the input method sees every text field. Needs a Locus
+        // newer than the tag above.
+        // input_method: true,
         ..InputConfig::default()
     })
     // Image of every workspace, absolute or `~/` path.

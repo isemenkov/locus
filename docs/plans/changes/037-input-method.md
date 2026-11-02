@@ -178,10 +178,32 @@ roadmap row, status.
 
 | Planned | Implemented | Why |
 | --- | --- | --- |
+| Version `0.5.23` | `0.5.27` | Changes that landed first took 0.5.22–0.5.26, as the open risk foresaw |
+| `delegate_input_method_manager!` as smithay ships it | Manager and `zwp_input_method_v2` dispatch wrapped; `LocusState::input_method_client`; a second input method gets an inert object (requests ignored, objects it creates inert) that hears `unavailable` | smithay 0.7.0 `add_instance` sends `unavailable` to the input method already bound and ignores the new one, and destroying the ignored one unregisters the first: a second input method would break the working one. Maintainer chose the fix in Locus |
+| `delegate_virtual_keyboard_manager!` | Own `Dispatch` for `zwp_virtual_keyboard_v1` that drops `key` and `modifiers` while locked, then forwards to smithay | smithay has no hook to drop them |
+| Lock: release the grab on entering a locked phase | Released on every focus refresh and before every key while locked; text-input focus also cleared while locked | An input method can `grab_keyboard` again while locked; a lock client with a text field would otherwise activate the input method, which could type into it |
+| Popup clamp on reposition | Placed in `frame.rs` at every frame (`input_popup_offset`), offset set on the popup for the hit test | smithay puts the popup on top of the cursor rectangle, not under it; placing at draw time also follows window moves and popup size changes |
+| Popups stay inside the parent's output | A window's popups inside the usable area (output minus exclusive zones), a layer surface's inside the whole output | Same bounds as xdg popups (change 040) |
+| `tests/common/mod.rs` gains the test clients | Dispatchers in `tests/input_method.rs` | Only that binary uses them |
+| Tests list | Extra: a new input method binds once the old one is gone; a grab taken while locked does not hold; unit tests of `input_popup_offset` | Cover the wrapper and the lock path |
 
 ## Status
 
-planned.
+done in 0.5.27 (untagged); `make ci` green (1099 tests, `cargo deny`
+ok). Template: commented
+`input_method: true`; maintainer config sets it and autostarts
+`fcitx5 -d` (not built). Open: the manual fcitx5 check in
+`make nested` (fcitx5 is not installed on the host) and on a scaled
+output.
+
+Open risks checked: a virtual keyboard's keymap goes only to clients
+(`send_keymap`), the seat's xkb state and the layout IPC event stay the
+real keyboard's; a destroyed input method unsets its grab (tested);
+every focus path goes through `refresh_focus` → `KeyboardHandle::set_focus`.
+Found: smithay's grab `destroyed` unsets whatever keyboard grab is
+installed, so an input method releasing its grab while a menu holds an
+xdg popup grab drops the menu's keyboard grab; keys still reach the menu
+(it keeps the keyboard focus), only grab bookkeeping is lost.
 
 | Deferred | Why | Where it would go |
 | --- | --- | --- |
@@ -189,3 +211,4 @@ planned.
 | text-input v1/v2 | Current toolkits use v3 | Own change if an app needs it |
 | IME for XWayland clients | `xwayland-satellite` has no XIM bridge | Upstream |
 | Per-client access to the input method and virtual keyboard globals | Same trust model as data control today | A change restricting all sensitive globals together |
+| Input method grab release dropping an xdg popup's keyboard grab | Keys still reach the menu; needs a wrapper for the grab's `destroyed` or an upstream fix | Upstream smithay, or own change if a menu misbehaves |

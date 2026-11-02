@@ -12,6 +12,12 @@ pub struct InputConfig {
     /// `focus_follows_mouse yes`. A window that moves under a still
     /// cursor is not focused.
     pub focus_follows_mouse: bool,
+    /// Input methods such as fcitx5: offers `zwp_text_input_manager_v3`,
+    /// `zwp_input_method_manager_v2` and `zwp_virtual_keyboard_manager_v1`
+    /// to every client. The input method reads what is typed into every
+    /// text field and a virtual keyboard types into the focused window, so
+    /// it is off unless asked for.
+    pub input_method: bool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]

@@ -699,7 +699,8 @@ expression: config
     "cursor": {
       "hide_after_ms": 0
     },
-    "focus_follows_mouse": false
+    "focus_follows_mouse": false,
+    "input_method": false
   },
   "xwayland": {
     "enabled": true

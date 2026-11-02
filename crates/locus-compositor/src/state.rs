@@ -47,6 +47,9 @@ use smithay::wayland::selection::wlr_data_control::DataControlState as WlrDataCo
 use smithay::wayland::shell::wlr_layer::WlrLayerShellState;
 use smithay::wayland::shell::xdg::XdgShellState;
 use smithay::wayland::shm::ShmState;
+use smithay::wayland::input_method::InputMethodManagerState;
+use smithay::wayland::text_input::TextInputManagerState;
+use smithay::wayland::virtual_keyboard::VirtualKeyboardManagerState;
 use tracing::{debug_span, error, info, info_span, trace, warn};
 
 use crate::backend::AnyBackend;
@@ -124,10 +127,18 @@ struct Globals {
     _idle_inhibit: IdleInhibitManagerState,
     _pointer_constraints: PointerConstraintsState,
     _relative_pointer: RelativePointerManagerState,
+    _input_method: Option<InputMethodGlobals>,
+}
+
+/// `input.input_method`'s globals.
+struct InputMethodGlobals {
+    _text_input: TextInputManagerState,
+    _input_method: InputMethodManagerState,
+    _virtual_keyboard: VirtualKeyboardManagerState,
 }
 
 impl Globals {
-    fn new(display: &DisplayHandle) -> Self {
+    fn new(display: &DisplayHandle, input_method: bool) -> Self {
         Self {
             _output_manager: OutputManagerState::new_with_xdg_output::<LocusState>(display),
             _cursor_shape: CursorShapeManagerState::new::<LocusState>(display),
@@ -141,6 +152,14 @@ impl Globals {
             _idle_inhibit: IdleInhibitManagerState::new::<LocusState>(display),
             _pointer_constraints: PointerConstraintsState::new::<LocusState>(display),
             _relative_pointer: RelativePointerManagerState::new::<LocusState>(display),
+            _input_method: input_method.then(|| InputMethodGlobals {
+                _text_input: TextInputManagerState::new::<LocusState>(display),
+                _input_method: InputMethodManagerState::new::<LocusState, _>(display, |_| true),
+                _virtual_keyboard: VirtualKeyboardManagerState::new::<LocusState, _>(
+                    display,
+                    |_| true,
+                ),
+            }),
         }
     }
 }
@@ -194,6 +213,8 @@ pub(crate) struct LocusState {
     pub(crate) popup_grab: Option<ActiveGrab>,
     /// The `on_demand` layer surface last clicked, until a window is.
     pub(crate) layer_focus: Option<LayerSurface>,
+    /// The client whose input method is bound; any other is refused.
+    pub(crate) input_method_client: Option<smithay::reexports::wayland_server::backend::ClientId>,
     /// The latest key or button press: popup grabs and activation tokens
     /// must name it.
     pub(crate) press: Option<Press>,
@@ -269,7 +290,7 @@ impl LocusState {
         let wlr_data_control_state =
             WlrDataControlState::new::<Self, _>(&display, Some(&primary_selection_state), |_| true);
         let layer_shell_state = WlrLayerShellState::new::<Self>(&display);
-        let globals = Globals::new(&display);
+        let globals = Globals::new(&display, shell.input.input_method);
         let mut seat_state = SeatState::new();
         let mut seat = seat_state.new_wl_seat(&display, "seat0");
         let xkb = XkbConfig {
@@ -347,6 +368,7 @@ impl LocusState {
             popups: PopupManager::default(),
             popup_grab: None,
             layer_focus: None,
+            input_method_client: None,
             press: None,
             activation_state,
             kde_decoration_state,

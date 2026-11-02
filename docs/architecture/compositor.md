@@ -37,7 +37,8 @@ locus-compositor/src/
                     idle (ext_idle_notify_v1, zwp_idle_inhibit_manager_v1), pointer_constraints
                     (+ relative_pointer), screencopy (zwlr_screencopy_manager_v1 v3) and output_power
                     (zwlr_output_power_management_v1), the last two on wayland-protocols-wlr's
-                    server bindings
+                    server bindings, input_method (zwp_text_input_v3, zwp_input_method_v2,
+                    zwp_virtual_keyboard_v1, behind input.input_method)
   input.rs          key events → binding lookup → wm::Action; interception, binding repeat
   bindings.rs       compiled keymap: (mods, keysym) and (mods, wheel) → Action, built once from ValidConfig
   effects.rs        wm::Effect executor: configure, focus, animate, spawn, close, redraw, exit
@@ -180,6 +181,30 @@ locus-compositor/src/
   locked on the background (warned once: run the locker again); a new
   locker takes over at once. Outputs plugged while locked draw the
   background. `unlock` restores focus and redraws.
+- **Input methods** (`input.input_method`, off by default).
+  `zwp_text_input_manager_v3`, `zwp_input_method_manager_v2` and
+  `zwp_virtual_keyboard_manager_v1` exist only when it is on, open to
+  every client like data control: the input method reads every text
+  field and a virtual keyboard types into the focused surface. Smithay
+  moves text-input focus with the keyboard focus (windows, layer
+  surfaces, popups) and sends keys to an input method that grabbed the
+  keyboard; bindings are matched before the grab, so they still fire and
+  their keys reach nobody. The manager is wrapped because smithay 0.7.0
+  sends `unavailable` to the input method already bound: a second one
+  gets an inert object that hears `unavailable`, the first keeps
+  working. Candidate popups are `PopupKind::InputMethod` in the
+  `PopupManager`, drawn with their parent's popups; the frame puts each
+  under the text cursor rectangle and keeps it inside the parent's
+  bounds (a window's usable area, a layer surface's output): moved left
+  at the right edge, flipped above the cursor at the bottom, and sets
+  that offset on the popup so the hit test agrees. While locked the
+  keyboard grab is dropped before every key and on every focus refresh,
+  text-input focus is cleared (so the input method is never activated
+  on the lock surface) and virtual keyboard keys and modifiers are
+  dropped; after unlock an input method grabs again on its next
+  `activate`. A virtual keyboard's keymap goes only to clients: the
+  seat's xkb state, and with it the layout IPC event, stays the real
+  keyboard's.
 - **Idle and power.** Every key, motion, button and scroll is activity
   for `ext_idle_notify_v1` (timeouts are the idle daemon's, on Smithay's
   calloop timers). An idle inhibitor counts only while its surface's
