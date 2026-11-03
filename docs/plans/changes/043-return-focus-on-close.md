@@ -116,12 +116,13 @@ names two distinct columns of its workspace and `opened` is the focus.
 | --- | --- | --- |
 | Origin used when the opened tile is closed | Also when it is sent to another workspace while focused | `transfer_column` removes through `Workspace::remove`, which refocuses the source "as on close"; returning to the origin there is the same rule |
 | Origin pruned in `settle` | Also pruned inside `Workspace::remove`, and carried over when a removed output's workspace hands its focus to the primary's empty one | Keeps the invariant true at every step, not only after settle |
+| Test bindings named `a`–`d` | Named `first`, `origin`, `third`, `opened` | Clippy `many_single_char_names` |
 | Seed logs may need regenerating | Not needed; all replays pass unchanged | No seed log closes a just-opened window from the middle of a track |
 | Telegram viewer check with `locusctl debug state` | Not done here | Needs a real session; the rule covers the tile case, a dialog already returns focus to its owner |
 
 ## Status
 
-implemented, `make ci` pending (disk under 10 GiB); version `0.5.29` (untagged).
+done. `make ci` green; version `0.5.29` (untagged).
 
 | Deferred | Why | Where it would go |
 | --- | --- | --- |

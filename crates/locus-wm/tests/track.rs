@@ -221,14 +221,14 @@ fn unmapping_only_column_clears_focus() {
     assert_eq!(s.snapshot().focused_window, None);
 }
 
-/// a, b, c with b focused, then d mapped at the end and focused.
+/// Three columns with the middle one focused, then a fourth mapped at the end.
 fn opened_from_middle() -> (Scenario, [locus_core::WindowId; 4]) {
-    let (mut s, [a, b, c]) = three();
+    let (mut s, [first, origin, third]) = three();
     s.act(Action::FocusPrev);
-    let d = s.map("d");
-    assert_eq!(s.columns(1), [a, b, c, d]);
-    assert_eq!(s.focused_window(), Some(d));
-    (s, [a, b, c, d])
+    let opened = s.map("d");
+    assert_eq!(s.columns(1), [first, origin, third, opened]);
+    assert_eq!(s.focused_window(), Some(opened));
+    (s, [first, origin, third, opened])
 }
 
 fn send_to_second() -> Action {
@@ -240,54 +240,54 @@ fn send_to_second() -> Action {
 
 #[test]
 fn closing_a_just_opened_window_returns_focus_to_its_origin() {
-    let (mut s, [a, b, c, d]) = opened_from_middle();
-    let effects = s.unmap(d);
-    assert_eq!(s.columns(1), [a, b, c]);
-    assert!(effects.contains(&Effect::SetKeyboardFocus(Some(b))));
+    let (mut s, [first, origin, third, opened]) = opened_from_middle();
+    let effects = s.unmap(opened);
+    assert_eq!(s.columns(1), [first, origin, third]);
+    assert!(effects.contains(&Effect::SetKeyboardFocus(Some(origin))));
     assert_eq!(s.snapshot().workspaces[0].scroll.0, 1920.0);
 }
 
 #[test]
 fn focus_moved_after_opening_forgets_the_origin() {
-    let (mut s, [_, _, c, d]) = opened_from_middle();
+    let (mut s, [_, _, third, opened]) = opened_from_middle();
     s.act(Action::FocusPrev);
     s.act(Action::FocusNext);
-    assert_eq!(s.focused_window(), Some(d));
-    s.unmap(d);
-    assert_eq!(s.focused_window(), Some(c));
+    assert_eq!(s.focused_window(), Some(opened));
+    s.unmap(opened);
+    assert_eq!(s.focused_window(), Some(third));
 }
 
 #[test]
 fn closed_origin_falls_back_to_the_neighbour() {
-    let (mut s, [a, b, c, d]) = opened_from_middle();
-    s.unmap(b);
-    assert_eq!(s.focused_window(), Some(d));
-    s.unmap(d);
-    assert_eq!(s.columns(1), [a, c]);
-    assert_eq!(s.focused_window(), Some(c));
+    let (mut s, [first, origin, third, opened]) = opened_from_middle();
+    s.unmap(origin);
+    assert_eq!(s.focused_window(), Some(opened));
+    s.unmap(opened);
+    assert_eq!(s.columns(1), [first, third]);
+    assert_eq!(s.focused_window(), Some(third));
 }
 
 #[test]
 fn origin_sent_away_falls_back_to_the_neighbour() {
-    let (mut s, [a, b, c, d]) = opened_from_middle();
+    let (mut s, [first, origin, third, opened]) = opened_from_middle();
     s.act(Action::FocusPrev);
     s.act(Action::FocusPrev);
     s.act(send_to_second());
     s.act(Action::FocusNext);
-    assert_eq!(s.focused_window(), Some(d));
-    s.unmap(d);
-    assert_eq!(s.columns(1), [a, c]);
-    assert_eq!(s.columns(2), [b]);
-    assert_eq!(s.focused_window(), Some(c));
+    assert_eq!(s.focused_window(), Some(opened));
+    s.unmap(opened);
+    assert_eq!(s.columns(1), [first, third]);
+    assert_eq!(s.columns(2), [origin]);
+    assert_eq!(s.focused_window(), Some(third));
 }
 
 #[test]
 fn sending_a_just_opened_window_away_returns_focus_to_its_origin() {
-    let (mut s, [a, b, c, d]) = opened_from_middle();
+    let (mut s, [first, origin, third, opened]) = opened_from_middle();
     s.act(send_to_second());
-    assert_eq!(s.columns(1), [a, b, c]);
-    assert_eq!(s.columns(2), [d]);
-    assert_eq!(s.focused_window(), Some(b));
+    assert_eq!(s.columns(1), [first, origin, third]);
+    assert_eq!(s.columns(2), [opened]);
+    assert_eq!(s.focused_window(), Some(origin));
 }
 
 #[test]
@@ -298,15 +298,15 @@ fn window_that_did_not_take_focus_leaves_it_on_close() {
     };
     let mut s = Scenario::new(&config, RuleSet::empty());
     s.output(1920.0, 1080.0);
-    let a = s.map("a");
-    let b = s.map("b");
-    let c = s.map("c");
+    let first = s.map("a");
+    let origin = s.map("b");
+    let third = s.map("c");
     s.act(Action::FocusNext);
-    let d = s.map("d");
-    assert_eq!(s.focused_window(), Some(b));
-    s.unmap(d);
-    assert_eq!(s.columns(1), [a, b, c]);
-    assert_eq!(s.focused_window(), Some(b));
+    let opened = s.map("d");
+    assert_eq!(s.focused_window(), Some(origin));
+    s.unmap(opened);
+    assert_eq!(s.columns(1), [first, origin, third]);
+    assert_eq!(s.focused_window(), Some(origin));
 }
 
 #[test]
