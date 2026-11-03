@@ -86,11 +86,15 @@ pub(crate) fn handoff(bar: BarConfig) -> BarHandoff {
                 name: pad("term"),
                 command: Command::new(["foot"]).unwrap(),
                 output: None,
+                icon: None,
+                label: None,
             },
             ScratchpadDef {
                 name: pad("music"),
                 command: Command::new(["foot"]).unwrap(),
                 output: Some(name("DP-1")),
+                icon: None,
+                label: None,
             },
         ],
     }

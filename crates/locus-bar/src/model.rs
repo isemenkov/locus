@@ -441,6 +441,8 @@ pub struct WorkspaceView {
 pub struct PadView {
     pub name: ScratchpadName,
     pub status: ScratchpadStatus,
+    pub icon: Option<String>,
+    pub label: Option<String>,
 }
 
 impl OutputView {
@@ -486,21 +488,22 @@ impl OutputView {
         let scratchpads = snapshot
             .scratchpads
             .iter()
-            .filter(|pad| {
-                let pinned = model
+            .filter_map(|pad| {
+                let def = model
                     .handoff
                     .scratchpads
                     .iter()
-                    .find(|def| def.name == pad.name)
-                    .and_then(|def| def.output.as_ref());
-                match pinned {
+                    .find(|def| def.name == pad.name);
+                let shown = match def.and_then(|def| def.output.as_ref()) {
                     Some(name) => name == output && pad.output == Some(out.id),
                     None => true,
-                }
-            })
-            .map(|pad| PadView {
-                name: pad.name.clone(),
-                status: pad.status,
+                };
+                shown.then(|| PadView {
+                    name: pad.name.clone(),
+                    status: pad.status,
+                    icon: def.and_then(|d| d.icon.clone()),
+                    label: def.and_then(|d| d.label.clone()),
+                })
             })
             .collect();
         Self {

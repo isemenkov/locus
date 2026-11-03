@@ -28,7 +28,9 @@ expression: config
           "--gtk-single-instance=false",
           "--class=locus.scratch-term"
         ],
-        "output": null
+        "output": null,
+        "icon": null,
+        "label": null
       }
     ],
     "scratchpad_timeout_ms": 10000

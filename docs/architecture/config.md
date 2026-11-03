@@ -62,6 +62,9 @@ fn config_is_valid() {
   integers. `Rule` in the prelude is `locus_config::RuleBuilder`; its name
   defaults to the matcher (`app_id=firefox`). `Scratchpad::app_id(..)`
   adds a rule `scratchpad:<name>` claiming that app id.
+  `Scratchpad::icon(..)` and `label(..)` (`ScratchpadDef.icon` /
+  `.label`, `None` by default) are what the bar shows for the pad
+  instead of its name's first letter; the icon wins.
 - **Wheel bindings.** `wheel_bindings: Vec<WheelBinding { mods, wheel:
   Wheel (up, down, left, right), action }>`, builder
   `.bind_wheel(SUPER, Wheel::Down, Action::FocusNext)`, a list beside the

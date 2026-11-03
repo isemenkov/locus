@@ -64,6 +64,8 @@ pub(crate) fn pad_def(name: &str, output: Option<&str>) -> ScratchpadDef {
         name: pad_name(name),
         command: Command::new([format!("{name}-cmd")]).unwrap(),
         output: output.map(|o| OutputName::new(o).unwrap()),
+        icon: None,
+        label: None,
     }
 }
 

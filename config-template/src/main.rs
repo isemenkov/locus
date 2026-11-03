@@ -81,7 +81,8 @@ fn config() -> Config {
             Key::Return,
             Action::Spawn(cmd([TERMINAL, "--gtk-single-instance=false"])),
         )
-        // Toggled terminal: name, command, app id claiming its window, toggle key.
+        // Toggled terminal: name, command, app id claiming its window, toggle key,
+        // bar icon (nf-md console).
         .scratchpad(
             Scratchpad::new(
                 "term",
@@ -94,7 +95,8 @@ fn config() -> Config {
                 ]),
             )
             .app_id("com.locus.scratch-term")
-            .key(SUPER, Key::grave),
+            .key(SUPER, Key::grave)
+            .icon("\u{f018d}"),
         )
         // Flameshot's capture overlay: drawn above an open scratchpad and
         // takes the keyboard while it has the focus.

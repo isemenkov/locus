@@ -7,6 +7,14 @@ pins one release through its `tag`; `locus-bar` and `locus-wallpaper` must
 come from the same one. Every change has its own version; versions marked
 `(untagged)` have no tag and are reached only through a branch or commit.
 
+## [0.5.32] - 2026-11-03 (untagged)
+
+### Added
+
+- `Scratchpad::icon` and `Scratchpad::label`: the bar shows them instead
+  of the scratchpad name's first letter, the icon in the icon font. The
+  config template's scratchpad terminal has an icon.
+
 ## [0.5.31] - 2026-11-03 (untagged)
 
 ### Added

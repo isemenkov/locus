@@ -55,6 +55,8 @@ fn pad_def(name: &str) -> ScratchpadDef {
         name: pad_name(name),
         command: cmd(["foot"]),
         output: None,
+        icon: None,
+        label: None,
     }
 }
 

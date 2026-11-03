@@ -328,6 +328,8 @@ fn open_scratchpad() {
                 name: name.clone(),
                 command: locus_core::Command::new(["foot"]).unwrap(),
                 output: None,
+                icon: None,
+                label: None,
             }],
             ..WmConfig::default()
         },
@@ -438,6 +440,8 @@ fn a_lifted_fullscreen_window_is_drawn_over_the_scratchpad_below_overlay() {
                 name: name.clone(),
                 command: locus_core::Command::new(["foot"]).unwrap(),
                 output: None,
+                icon: None,
+                label: None,
             }],
             ..WmConfig::default()
         },
@@ -692,6 +696,8 @@ fn hidden_scratchpad_slides_out_as_a_ghost_then_disappears() {
                 name: name.clone(),
                 command: locus_core::Command::new(["foot"]).unwrap(),
                 output: None,
+                icon: None,
+                label: None,
             }],
             animation: AnimationConfig {
                 curve: locus_wm::anim::Easing::Linear,

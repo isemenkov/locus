@@ -130,7 +130,7 @@ locus-bar/src/
   map by short name, else `{short}`) and switches layouts on a left click
   and the wheel.
 - **Icon size.** Widgets draw a `text::Line`: text and icon pieces in
-  order. `{icon}` values and workspace icons are icon pieces whatever
+  order. `{icon}` values and workspace and scratchpad icons are icon pieces whatever
   their characters; other text is cut into icons (Private Use Area and
   emoji characters, `text::pieces`) and the rest. `Cx::measure` and
   `Cx::draw` shape each piece as its own run, icons at `icon_size` (the
@@ -296,7 +296,10 @@ locus-bar/src/
   (neither its state's nor its `hover` look's `underline`), so the
   strip keeps that `bottom` gap; Stack, Grid, empty workspaces and
   `minimap: false` keep their line.
-- **Workspace items.** Each workspace and scratchpad item is its text
+- **Workspace items.** A workspace item's text is its icon, else its
+  label, else its number; a scratchpad item's is its icon, else its
+  label, else its name's first letter uppercased (`Scratchpad::icon` /
+  `label`, read from the handoff's `scratchpads`). Each item is its text
   plus `item_padding` (else the widget's `style.padding`, else the
   bar's) on both sides; the widget's outer edges keep its padding. `workspace` (`occupied`, `empty`,
   `active`, `urgent`, `hover`) and `scratchpad` (`closed`, `pending`,

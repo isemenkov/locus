@@ -8,7 +8,7 @@ use super::{Cx, Look, Widget};
 use crate::engine::layout::Span;
 use crate::engine::text::Line;
 use crate::engine::{Button, Click};
-use crate::model::{OutputView, View, WorkspaceView};
+use crate::model::{OutputView, PadView, View, WorkspaceView};
 
 /// Logical pixels: the narrowest the active workspace gets while it
 /// shows a minimap.
@@ -90,6 +90,23 @@ fn workspace_colors(states: &WorkspaceStates, palette: Palette, ws: &WorkspaceVi
         foreground,
         background: layered.background,
         underline: layered.underline,
+    }
+}
+
+/// The pad's icon, else its label, else its name's first letter
+/// uppercased.
+fn pad_text(pad: &PadView) -> Line {
+    match (&pad.icon, &pad.label) {
+        (Some(icon), _) => Line::icon(icon),
+        (None, Some(label)) => Line::from(label.as_str()),
+        (None, None) => pad
+            .name
+            .as_str()
+            .chars()
+            .next()
+            .map(|c| c.to_uppercase().collect::<String>())
+            .map(Line::from)
+            .unwrap_or_default(),
     }
 }
 
@@ -177,14 +194,7 @@ impl Workspaces {
         if options.scratchpads && !view.scratchpads.is_empty() {
             x += cx.handoff.bar.style.spacing;
             for pad in &view.scratchpads {
-                let text = pad
-                    .name
-                    .as_str()
-                    .chars()
-                    .next()
-                    .map(|c| c.to_uppercase().collect::<String>())
-                    .map(Line::from)
-                    .unwrap_or_default();
+                let text = pad_text(pad);
                 let width = cx.measure(&look, &text) + 2.0 * item_padding;
                 items.push(Item {
                     target: Target::Pad(pad.name.clone()),
@@ -578,6 +588,21 @@ mod tests {
         states.occupied.foreground = Some(c(6));
         let active = workspace_colors(&states, PALETTE, &ws(true, false, false));
         assert_eq!(active.foreground, PALETTE.accent);
+    }
+
+    #[test]
+    fn pad_text_prefers_icon_then_label_then_initial() {
+        let mut pad = PadView {
+            name: ScratchpadName::new("term").unwrap(),
+            status: ScratchpadStatus::Closed,
+            icon: Some("x".into()),
+            label: Some("y".into()),
+        };
+        assert_eq!(pad_text(&pad), Line::icon("x"));
+        pad.icon = None;
+        assert_eq!(pad_text(&pad), Line::from("y"));
+        pad.label = None;
+        assert_eq!(pad_text(&pad), Line::from("T"));
     }
 
     #[test]

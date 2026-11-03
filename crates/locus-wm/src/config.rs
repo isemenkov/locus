@@ -45,6 +45,12 @@ pub struct ScratchpadDef {
     /// focused output.
     #[serde(default)]
     pub output: Option<OutputName>,
+    /// Shown by the bar instead of the name's first letter; wins over
+    /// `label`.
+    #[serde(default)]
+    pub icon: Option<String>,
+    #[serde(default)]
+    pub label: Option<String>,
 }
 
 impl Default for WmConfig {
@@ -96,6 +102,8 @@ mod tests {
                 name: ScratchpadName::new("term").unwrap(),
                 command: Command::new(["foot"]).unwrap(),
                 output: None,
+                icon: None,
+                label: None,
             }]
         );
         let json = serde_json::to_string(&config).unwrap();

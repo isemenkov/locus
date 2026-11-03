@@ -58,6 +58,8 @@ fn pinned_scratchpads_show_only_where_open() {
         [PadView {
             name: pad("term"),
             status: ScratchpadStatus::Closed,
+            icon: None,
+            label: None,
         }]
     );
     assert_eq!(
@@ -66,13 +68,29 @@ fn pinned_scratchpads_show_only_where_open() {
             PadView {
                 name: pad("term"),
                 status: ScratchpadStatus::Closed,
+                icon: None,
+                label: None,
             },
             PadView {
                 name: pad("music"),
                 status: ScratchpadStatus::Open,
+                icon: None,
+                label: None,
             },
         ]
     );
+}
+
+#[test]
+fn pads_carry_their_icon_and_label() {
+    let mut model = model();
+    model.handoff.scratchpads[0].icon = Some("i".into());
+    model.handoff.scratchpads[1].label = Some("m".into());
+    let pads = OutputView::new(&model, &name("DP-1")).scratchpads;
+    assert_eq!(pads[0].icon.as_deref(), Some("i"));
+    assert_eq!(pads[0].label, None);
+    assert_eq!(pads[1].icon, None);
+    assert_eq!(pads[1].label.as_deref(), Some("m"));
 }
 
 #[test]

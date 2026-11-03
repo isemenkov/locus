@@ -255,6 +255,8 @@ impl ConfigBuilder {
             name: name.clone(),
             command: pad.command,
             output: pad.output,
+            icon: pad.icon,
+            label: pad.label,
         });
         self.config.origins.scratchpads.push(at);
         if let Some((mods, key, key_at)) = pad.key {
@@ -452,6 +454,8 @@ pub struct Scratchpad {
     key: Option<(Modifiers, Key, Loc)>,
     output: Option<OutputName>,
     app_id: Option<String>,
+    icon: Option<String>,
+    label: Option<String>,
     pending: Pending,
 }
 
@@ -470,6 +474,8 @@ impl Scratchpad {
             key: None,
             output: None,
             app_id: None,
+            icon: None,
+            label: None,
             pending,
         }
     }
@@ -497,6 +503,19 @@ impl Scratchpad {
     /// `scratchpad` to this pad's name.
     pub fn app_id(mut self, app_id: impl Into<String>) -> Self {
         self.app_id = Some(app_id.into());
+        self
+    }
+
+    /// Shown by the bar instead of the name's first letter, in the icon
+    /// font; wins over [`Scratchpad::label`].
+    pub fn icon(mut self, icon: impl Into<String>) -> Self {
+        self.icon = Some(icon.into());
+        self
+    }
+
+    /// Shown by the bar instead of the name's first letter.
+    pub fn label(mut self, label: impl Into<String>) -> Self {
+        self.label = Some(label.into());
         self
     }
 }

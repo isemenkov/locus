@@ -48,6 +48,8 @@ fn architecture_sample_builds_plain_data() {
         name: term(),
         command: cmd(["foot", "--app-id", "scratch-term"]),
         output: None,
+        icon: None,
+        label: None,
     });
     expected.workspaces.push(WorkspaceDef {
         number: WorkspaceNumber::new(1).unwrap(),
@@ -84,6 +86,8 @@ fn scratchpad_sugar() {
             Scratchpad::new("term", cmd(["foot"]))
                 .app_id("pad-term")
                 .output("DP-1")
+                .icon("x")
+                .label("y")
                 .key(SUPER, Key::grave),
         )
         .scratchpad(Scratchpad::new("music", cmd(["ncspot"])).app_id("pad-music"))
@@ -92,6 +96,10 @@ fn scratchpad_sugar() {
         config.wm.scratchpads[0].output,
         Some(OutputName::new("DP-1").unwrap())
     );
+    assert_eq!(config.wm.scratchpads[0].icon.as_deref(), Some("x"));
+    assert_eq!(config.wm.scratchpads[0].label.as_deref(), Some("y"));
+    assert_eq!(config.wm.scratchpads[1].icon, None);
+    assert_eq!(config.wm.scratchpads[1].label, None);
     assert_eq!(
         config.bindings.len(),
         1,
