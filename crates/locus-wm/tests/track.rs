@@ -2,9 +2,12 @@
 
 mod common;
 
-use common::{NONE, Scenario, configure, configures, fixed, prop, window};
-use locus_core::{Action, ColumnWidth, LayoutKind, StateChange, TrackDirection, WidthDelta};
-use locus_wm::Effect;
+use common::{NONE, Scenario, configure, configures, fixed, num, prop, rule, rules, window};
+use locus_core::{
+    Action, ColumnWidth, LayoutKind, StateChange, TrackDirection, WidthDelta, WorkspaceRef,
+};
+use locus_rules::{RuleEffects, RuleSet};
+use locus_wm::{Effect, WmConfig};
 
 fn three() -> (Scenario, [locus_core::WindowId; 3]) {
     let mut s = Scenario::desktop();
@@ -216,6 +219,116 @@ fn unmapping_only_column_clears_focus() {
         }))
     );
     assert_eq!(s.snapshot().focused_window, None);
+}
+
+/// a, b, c with b focused, then d mapped at the end and focused.
+fn opened_from_middle() -> (Scenario, [locus_core::WindowId; 4]) {
+    let (mut s, [a, b, c]) = three();
+    s.act(Action::FocusPrev);
+    let d = s.map("d");
+    assert_eq!(s.columns(1), [a, b, c, d]);
+    assert_eq!(s.focused_window(), Some(d));
+    (s, [a, b, c, d])
+}
+
+fn send_to_second() -> Action {
+    Action::SendToWorkspace {
+        target: WorkspaceRef::Number(num(2)),
+        follow: false,
+    }
+}
+
+#[test]
+fn closing_a_just_opened_window_returns_focus_to_its_origin() {
+    let (mut s, [a, b, c, d]) = opened_from_middle();
+    let effects = s.unmap(d);
+    assert_eq!(s.columns(1), [a, b, c]);
+    assert!(effects.contains(&Effect::SetKeyboardFocus(Some(b))));
+    assert_eq!(s.snapshot().workspaces[0].scroll.0, 1920.0);
+}
+
+#[test]
+fn focus_moved_after_opening_forgets_the_origin() {
+    let (mut s, [_, _, c, d]) = opened_from_middle();
+    s.act(Action::FocusPrev);
+    s.act(Action::FocusNext);
+    assert_eq!(s.focused_window(), Some(d));
+    s.unmap(d);
+    assert_eq!(s.focused_window(), Some(c));
+}
+
+#[test]
+fn closed_origin_falls_back_to_the_neighbour() {
+    let (mut s, [a, b, c, d]) = opened_from_middle();
+    s.unmap(b);
+    assert_eq!(s.focused_window(), Some(d));
+    s.unmap(d);
+    assert_eq!(s.columns(1), [a, c]);
+    assert_eq!(s.focused_window(), Some(c));
+}
+
+#[test]
+fn origin_sent_away_falls_back_to_the_neighbour() {
+    let (mut s, [a, b, c, d]) = opened_from_middle();
+    s.act(Action::FocusPrev);
+    s.act(Action::FocusPrev);
+    s.act(send_to_second());
+    s.act(Action::FocusNext);
+    assert_eq!(s.focused_window(), Some(d));
+    s.unmap(d);
+    assert_eq!(s.columns(1), [a, c]);
+    assert_eq!(s.columns(2), [b]);
+    assert_eq!(s.focused_window(), Some(c));
+}
+
+#[test]
+fn sending_a_just_opened_window_away_returns_focus_to_its_origin() {
+    let (mut s, [a, b, c, d]) = opened_from_middle();
+    s.act(send_to_second());
+    assert_eq!(s.columns(1), [a, b, c]);
+    assert_eq!(s.columns(2), [d]);
+    assert_eq!(s.focused_window(), Some(b));
+}
+
+#[test]
+fn window_that_did_not_take_focus_leaves_it_on_close() {
+    let config = WmConfig {
+        focus_new: false,
+        ..WmConfig::default()
+    };
+    let mut s = Scenario::new(&config, RuleSet::empty());
+    s.output(1920.0, 1080.0);
+    let a = s.map("a");
+    let b = s.map("b");
+    let c = s.map("c");
+    s.act(Action::FocusNext);
+    let d = s.map("d");
+    assert_eq!(s.focused_window(), Some(b));
+    s.unmap(d);
+    assert_eq!(s.columns(1), [a, b, c]);
+    assert_eq!(s.focused_window(), Some(b));
+}
+
+#[test]
+fn window_opened_on_an_inactive_workspace_takes_no_focus_to_return() {
+    let mut s = Scenario::new(
+        &WmConfig::default(),
+        rules(vec![rule(
+            "mail",
+            "mail",
+            RuleEffects::default().with_workspace(num(2)).focus(true),
+        )]),
+    );
+    s.output(1920.0, 1080.0);
+    let x = s.map("x");
+    let y = s.map("y");
+    s.act(send_to_second());
+    let m = s.map("mail");
+    assert_eq!(s.columns(2), [y, m]);
+    assert_eq!(s.focus_of(2), Some(y));
+    s.unmap(m);
+    assert_eq!(s.focus_of(2), Some(y));
+    assert_eq!(s.focused_window(), Some(x));
 }
 
 #[test]

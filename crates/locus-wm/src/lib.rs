@@ -20,8 +20,10 @@
 //!   resolved once when a window maps; later property changes never move it.
 //! - **Close is a request.** [`Action::Close`](locus_core::Action::Close)
 //!   only asks the client; the model changes on
-//!   [`Event::WindowUnmapped`], when the right neighbour (else the left one)
-//!   takes focus and the track slides.
+//!   [`Event::WindowUnmapped`]. If the window still holds the focus it
+//!   took from another column when it mapped, that column gets the focus
+//!   back; else the right neighbour (else the left one) takes it. The
+//!   track slides to the new focus.
 //! - **One pool per output.** Every connected output has its own
 //!   workspaces; the oldest is the primary. Removing an output appends each
 //!   workspace's columns to the same-index workspace of the primary; the

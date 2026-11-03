@@ -122,8 +122,14 @@ impl State {
   `visible: false` at the size their tile has there, so a workspace switch
   is a visibility flip.
 - **Close is a request.** `Action::Close` emits `RequestClose`; the column
-  leaves the track on `WindowUnmapped`, when the right neighbour (else the
-  left) takes focus and the track slides.
+  leaves the track on `WindowUnmapped`. A tile that took the focus from
+  another column at map remembers it (`Workspace.origin`) as long as it
+  keeps that focus; if it leaves the track (close, or sent to another
+  workspace) while holding it and the origin is still a column there,
+  the origin takes the focus back. Otherwise the right neighbour (else the
+  left) takes it. The track slides to the new focus. The origin is
+  dropped in `settle` once the focus moved on or the origin left; it is
+  not in snapshots, replay rebuilds it from the events.
 - **Placement at map only.** Rules resolve once on `WindowMapped`, in this
   order: a `scratchpad` naming a defined pad without a window claims it; a
   dialog joins the overlays; anything else appends to the end of the

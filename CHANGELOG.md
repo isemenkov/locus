@@ -7,6 +7,15 @@ pins one release through its `tag`; `locus-bar` and `locus-wallpaper` must
 come from the same one. Every change has its own version; versions marked
 `(untagged)` have no tag and are reached only through a branch or commit.
 
+## [0.5.29] - 2026-11-03 (untagged)
+
+### Fixed
+
+- Closing a window right after it opened returns the focus to the window
+  that was focused before it, not to its neighbour at the end of the
+  track (an image viewer opened from a chat app returns to the chat).
+  Sending it to another workspace does the same.
+
 ## [0.5.28] - 2026-11-02
 
 IPC protocol version 1; event log format version 1.

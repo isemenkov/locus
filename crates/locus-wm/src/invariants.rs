@@ -123,6 +123,16 @@ fn check_tracks(state: &State, placed: &mut HashSet<locus_core::WindowId>) -> Re
                 }
                 _ => {}
             }
+            if let Some((opened, origin)) = workspace.origin
+                && (opened == origin
+                    || workspace.focus != Some(opened)
+                    || workspace.position(origin).is_none())
+            {
+                return Err(format!(
+                    "pool {p} workspace {i} remembers origin {origin} for {opened}, \
+                     which is not a column returning focus to another"
+                ));
+            }
             if let Some(area) = pool.area() {
                 let settled = workspace.arrange(&state.config.style, area).scroll;
                 if settled != workspace.scroll {
@@ -308,6 +318,18 @@ mod tests {
     fn focus_off_the_workspace_is_found() {
         let err = broken(|s| s.pools[0].workspaces[0].focus = Some(window(99)));
         assert!(err.contains("which is not on it"), "{err}");
+    }
+
+    #[test]
+    fn a_stale_origin_is_found() {
+        for origin in [
+            (window(1), window(2)),
+            (window(2), window(2)),
+            (window(2), window(99)),
+        ] {
+            let err = broken(|s| s.pools[0].workspaces[0].origin = Some(origin));
+            assert!(err.contains("remembers origin"), "{err}");
+        }
     }
 
     #[test]

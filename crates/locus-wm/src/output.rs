@@ -43,6 +43,7 @@ impl State {
             target.columns.extend(workspace.columns);
             if target.focus.is_none() {
                 target.focus = workspace.focus;
+                target.origin = workspace.origin;
             }
         }
         let renumber = |pool: usize| {

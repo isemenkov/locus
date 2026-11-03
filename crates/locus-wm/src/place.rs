@@ -86,7 +86,9 @@ impl State {
     /// active one. The window takes the workspace's focus if the track was
     /// empty, or if it should be focused (rule `focus`, else `focus_new`)
     /// and the workspace is active: a window opening elsewhere never
-    /// switches workspaces or outputs, or steals a remembered focus.
+    /// switches workspaces or outputs, or steals a remembered focus. A
+    /// window that takes the focus from another column remembers it, so
+    /// closing it returns the focus there.
     pub(crate) fn map_window(&mut self, id: WindowId, props: WindowProps) {
         let duplicate = self.windows.contains_key(&id);
         debug_assert!(!duplicate, "window {id} mapped twice");
@@ -141,6 +143,7 @@ impl State {
                 width: effects.width.unwrap_or(self.config.default_width),
             });
             if focus || ws.focus.is_none() {
+                ws.origin = ws.focus.map(|origin| (id, origin));
                 ws.focus = Some(id);
             }
             if let Some(layout) = effects.layout {

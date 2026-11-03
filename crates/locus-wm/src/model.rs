@@ -23,6 +23,9 @@ pub(crate) struct Workspace {
     pub(crate) columns: Vec<Column>,
     pub(crate) focus: Option<WindowId>,
     pub(crate) scroll: ScrollOffset,
+    /// `(opened, origin)`: `opened` took the focus from `origin` when it
+    /// mapped and has held it since.
+    pub(crate) origin: Option<(WindowId, WindowId)>,
 }
 
 impl Workspace {
@@ -32,6 +35,7 @@ impl Workspace {
             columns: Vec::new(),
             focus: None,
             scroll: ScrollOffset::default(),
+            origin: None,
         }
     }
 
@@ -56,19 +60,36 @@ impl Workspace {
         self.position(self.focus?)
     }
 
-    /// Removes `id`'s column. If it had focus, the column that takes its
-    /// index gets it, else the one to its left.
+    /// Removes `id`'s column. If it had focus, the column it took the focus
+    /// from at map gets it back while that is still here; else the column
+    /// that takes its index, else the one to its left.
     pub(crate) fn remove(&mut self, id: WindowId) -> Option<Column> {
         let i = self.position(id)?;
         let column = self.columns.remove(i);
         if self.focus == Some(id) {
-            self.focus = self
-                .columns
-                .get(i)
-                .or_else(|| i.checked_sub(1).and_then(|j| self.columns.get(j)))
-                .map(|c| c.window);
+            let origin = self
+                .origin
+                .filter(|&(opened, _)| opened == id)
+                .map(|(_, origin)| origin)
+                .filter(|&origin| self.position(origin).is_some());
+            self.focus = origin.or_else(|| {
+                self.columns
+                    .get(i)
+                    .or_else(|| i.checked_sub(1).and_then(|j| self.columns.get(j)))
+                    .map(|c| c.window)
+            });
         }
+        self.forget_stale_origin();
         Some(column)
+    }
+
+    /// Drops the origin once its window lost the focus or the origin left.
+    pub(crate) fn forget_stale_origin(&mut self) {
+        if let Some((opened, origin)) = self.origin
+            && (self.focus != Some(opened) || self.position(origin).is_none())
+        {
+            self.origin = None;
+        }
     }
 }
 

@@ -48,7 +48,7 @@ impl State {
     /// Arranges every workspace of every connected output, stores the
     /// clamped scroll and records each window's configured size (the
     /// content inside the border) and visibility; the keyboard focus stops
-    /// being urgent. While no output
+    /// being urgent and stale focus origins are dropped. While no output
     /// is connected, configured state stays as it was. Pending windows are
     /// predicted last, against the settled model.
     pub(crate) fn settle(&mut self) {
@@ -59,6 +59,9 @@ impl State {
     fn settle_mapped(&mut self) {
         if let Some(focus) = self.keyboard_focus() {
             self.urgent.remove(&focus);
+        }
+        for workspace in self.pools.iter_mut().flat_map(|pool| &mut pool.workspaces) {
+            workspace.forget_stale_origin();
         }
         let Some(fallback) = self.pools[self.focused].area() else {
             return;
