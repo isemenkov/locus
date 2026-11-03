@@ -1,5 +1,6 @@
 ---
 source: crates/locus/tests/default_config.rs
+assertion_line: 76
 expression: config
 ---
 {
@@ -47,7 +48,8 @@ expression: config
         "width": null,
         "scratchpad": "term",
         "as_dialog": null,
-        "focus": null
+        "focus": null,
+        "above_scratchpad": null
       },
       "examples": [
         {

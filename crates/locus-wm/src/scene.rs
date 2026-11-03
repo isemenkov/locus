@@ -14,7 +14,9 @@ pub struct Scene {
     pub scale: Scale,
     /// Bottom to top: the active workspace's drawn tiles in track order, or
     /// only its fullscreen window, then its dialogs, the open scratchpad
-    /// and the scratchpad's dialogs. Dialogs are in map order.
+    /// and the scratchpad's dialogs. Dialogs are in map order. A track
+    /// focus with rule `above_scratchpad` and the dialogs it owns move
+    /// above the scratchpad's dialogs while a scratchpad is open.
     pub items: Vec<SceneItem>,
     /// The keyboard focus if this is the focused output.
     pub focus: Option<WindowId>,
@@ -87,16 +89,20 @@ impl State {
             frame,
             content: border_content(frame, width),
         };
-        let dialogs_on = |pad: bool| {
+        let lifted = self.lifted(pool, frame);
+        let dialogs_on = |pad: bool, of_lifted: bool| {
             self.dialogs.iter().filter_map(move |&id| {
                 let &(p, rect) = frame.drawn.get(&id)?;
                 let home = self.home_of(id)?;
-                (p == pool && matches!(home, Home::Pad(_)) == pad)
+                let owned = lifted.is_some_and(|w| self.owned_by(id, w));
+                (p == pool && matches!(home, Home::Pad(_)) == pad && owned == of_lifted)
                     .then(|| item(id, SceneKind::Dialog, rect))
             })
         };
-        let mut items: Vec<SceneItem> = match self.pools[pool].active().fullscreen {
-            Some(window) => vec![SceneItem {
+        let fullscreen = self.pools[pool]
+            .active()
+            .fullscreen
+            .map(|window| SceneItem {
                 window,
                 kind: SceneKind::Fullscreen,
                 frame: slot.bounds,
@@ -104,21 +110,31 @@ impl State {
                     self.windows.get(&window).and_then(|e| e.reported),
                     slot.bounds,
                 ),
-            }],
+            });
+        let mut items: Vec<SceneItem> = match fullscreen {
+            Some(fullscreen) => vec![fullscreen],
             None => frame.tiles[pool]
                 .iter()
                 .filter(|tile| tile.visible)
                 .map(|tile| item(tile.window, SceneKind::Tile, tile.rect))
                 .collect(),
         };
-        items.extend(dialogs_on(false));
+        let lifted_item = lifted.and_then(|w| {
+            let i = items.iter().position(|item| item.window == w)?;
+            Some(items.remove(i))
+        });
+        items.extend(dialogs_on(false, false));
         if let Some(window) = self
             .shown_pad(pool)
             .and_then(|i| self.pads[i].state.window())
         {
             items.push(item(window, SceneKind::Scratchpad, slot.area));
         }
-        items.extend(dialogs_on(true));
+        items.extend(dialogs_on(true, false));
+        if let Some(lifted_item) = lifted_item {
+            items.push(lifted_item);
+            items.extend(dialogs_on(false, true));
+        }
         let urgent = items
             .iter()
             .map(|item| item.window)
@@ -207,8 +223,8 @@ impl State {
     }
 
     /// The window that takes keyboard input when `pool`'s output is
-    /// focused: the open scratchpad's newest dialog, else the open
-    /// scratchpad, else the newest dialog owned by the active workspace,
+    /// focused: the track focus lifted above the open scratchpad, else the
+    /// open scratchpad's newest dialog, else the open scratchpad, else the newest dialog owned by the active workspace,
     /// else the track focus; each redirected to its own newest dialog.
     /// Only drawn dialogs count. A parked pool falls back to its track
     /// focus.
@@ -224,6 +240,9 @@ impl State {
             }
             window
         };
+        if let Some(lifted) = self.lifted(pool, frame) {
+            return Some(redirect(lifted));
+        }
         if let Some(i) = self.shown_pad(pool) {
             let top = newest(&|d, _| self.home_of(d) == Some(Home::Pad(i)))
                 .or(self.pads[i].state.window())?;
@@ -237,6 +256,29 @@ impl State {
         newest(&|_, owner| owner == owned)
             .or(p.active().focus)
             .map(redirect)
+    }
+
+    /// `pool`'s track focus while it is drawn above the open scratchpad:
+    /// a drawn tile mapped with rule `above_scratchpad`.
+    fn lifted(&self, pool: usize, frame: &Frame) -> Option<WindowId> {
+        self.shown_pad(pool)?;
+        let focus = self.pools[pool].active().focus?;
+        let entry = self.windows.get(&focus)?;
+        (entry.above_scratchpad && frame.drawn.get(&focus).is_some_and(|&(p, _)| p == pool))
+            .then_some(focus)
+    }
+
+    /// Whether `dialog`'s owner chain passes through `window`.
+    fn owned_by(&self, dialog: WindowId, window: WindowId) -> bool {
+        let mut current = dialog;
+        for _ in 0..=self.dialogs.len() {
+            match self.owner(current) {
+                Some(Owner::Window(w)) if w == window => return true,
+                Some(Owner::Window(w)) => current = w,
+                _ => return false,
+            }
+        }
+        false
     }
 
     pub(crate) fn shown_pad(&self, pool: usize) -> Option<usize> {

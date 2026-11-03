@@ -32,6 +32,7 @@ pub struct RuleEffects {
     pub scratchpad: Option<ScratchpadName>,
     pub as_dialog: Option<bool>,
     pub focus: Option<bool>,
+    pub above_scratchpad: Option<bool>,
 }
 
 pub struct RuleExample { pub props: WindowProps, pub should_match: bool }
@@ -81,5 +82,11 @@ impl RuleSet {
   as they are read, without allocating. A set over the size limit falls back to evaluating those rules
   always. Budget: under 5 µs at 1000 rules, half app ids and half title
   regexes (step 16: 0.4 µs).
+- **`above_scratchpad`** is kept at map for tiles only (`WindowEntry`):
+  while such a tile is its active workspace's track focus and a
+  scratchpad is open on its output, it is drawn above the scratchpad and
+  takes the keyboard (see [wm.md](wm.md)). Dialogs and scratchpad
+  windows ignore it. Meant for Flameshot's capture overlay; fullscreen
+  windows without it stay under the scratchpad.
 - The `regex` crate (linear time, no backtracking) is the only regex
   engine. Look-around is intentionally unavailable.

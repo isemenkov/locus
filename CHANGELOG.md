@@ -7,6 +7,16 @@ pins one release through its `tag`; `locus-bar` and `locus-wallpaper` must
 come from the same one. Every change has its own version; versions marked
 `(untagged)` have no tag and are reached only through a branch or commit.
 
+## [0.5.31] - 2026-11-03 (untagged)
+
+### Added
+
+- Rule effect `above_scratchpad`: a matching window that has the focus is
+  drawn above an open scratchpad and takes the keyboard from it (for
+  Flameshot's capture overlay). Other windows, fullscreen ones included,
+  stay under the scratchpad. The config template has a Flameshot rule
+  using it.
+
 ## [0.5.30] - 2026-11-03 (untagged)
 
 ### Added

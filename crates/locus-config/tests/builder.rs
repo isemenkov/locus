@@ -139,6 +139,7 @@ fn rule_sugar() {
         .rule(
             RuleBuilder::any([Matcher::app_id("a"), Matcher::app_id("b")])
                 .focus(true)
+                .above_scratchpad(true)
                 .example_match("a"),
         )
         .build();
@@ -158,6 +159,10 @@ fn rule_sugar() {
             .with_layout(LayoutKind::Stack)
             .with_width(ColumnWidth::Proportion(Proportion::new(0.5).unwrap()))
             .with_output(OutputName::new("DP-2").unwrap())
+    );
+    assert_eq!(
+        config.rules[3].then,
+        RuleEffects::default().focus(true).above_scratchpad(true)
     );
     assert_eq!(config.rules[0].examples.len(), 2);
     config.validate().unwrap();

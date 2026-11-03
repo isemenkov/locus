@@ -95,7 +95,8 @@ impl State {
     /// switches workspaces or outputs, or steals a remembered focus. A
     /// window that takes the focus from another column remembers it, so
     /// closing it returns the focus there. A tile that asked for
-    /// fullscreen before it drew enters it when it takes the focus.
+    /// fullscreen before it drew enters it when it takes the focus. Rule
+    /// `above_scratchpad` is kept for tiles only.
     pub(crate) fn map_window(&mut self, id: WindowId, props: WindowProps, fullscreen: bool) {
         let duplicate = self.windows.contains_key(&id);
         debug_assert!(!duplicate, "window {id} mapped twice");
@@ -161,6 +162,8 @@ impl State {
             }
             Location::Track { pool, workspace }
         };
+        let above_scratchpad =
+            matches!(location, Location::Track { .. }) && effects.above_scratchpad.unwrap_or(false);
         self.windows.insert(
             id,
             WindowEntry {
@@ -168,6 +171,7 @@ impl State {
                 location,
                 configured: None,
                 reported: None,
+                above_scratchpad,
             },
         );
     }

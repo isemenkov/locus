@@ -424,6 +424,53 @@ fn a_fullscreen_window_and_its_dialogs_go_between_top_and_overlay() {
 }
 
 #[test]
+fn a_lifted_fullscreen_window_is_drawn_over_the_scratchpad_below_overlay() {
+    let name = ScratchpadName::new("term").unwrap();
+    let shot = Rule::new(
+        RuleName::new("shot").unwrap(),
+        Matcher::app_id(Pattern::exact("shot")),
+        RuleEffects::default().above_scratchpad(true),
+    )
+    .example(RuleExample::matches(WindowProps::toplevel("shot")));
+    let mut desk = Desk::new(
+        &WmConfig {
+            scratchpads: vec![ScratchpadDef {
+                name: name.clone(),
+                command: locus_core::Command::new(["foot"]).unwrap(),
+                output: None,
+            }],
+            ..WmConfig::default()
+        },
+        RuleSet::compile(vec![term_rule(&name), shot]).unwrap(),
+    );
+    desk.act(Action::ToggleScratchpad(name));
+    let term = desk.map("term");
+    let shot = desk.map("shot");
+    desk.send(Event::WindowFullscreen { id: shot, on: true });
+    desk.advance(Duration::from_secs(1));
+    let shell = [
+        LayerItem {
+            surface: ShellSurfaceId(1),
+            rect: rect(0.0, 0.0, 1600.0, 28.0),
+            level: ShellLevel::Overlay,
+        },
+        LayerItem {
+            surface: ShellSurfaceId(2),
+            rect: rect(0.0, 0.0, 1600.0, 28.0),
+            level: ShellLevel::Top,
+        },
+    ];
+    let plan = desk.plan_shell(&mut Planner::new(), &appearance(), &shell);
+    let at = |pred: &dyn Fn(&Layer) -> bool| plan.layers.iter().position(pred).unwrap();
+    let shell_at = |n| at(&|l| matches!(l, Layer::Shell { surface, .. } if surface.0 == n));
+    let pad = at(&|l| matches!(l, Layer::Surface { window, .. } if *window == term));
+    let surface = at(&|l| matches!(l, Layer::Surface { window, .. } if *window == shot));
+    assert!(pad < shell_at(2) && shell_at(2) < surface);
+    assert_eq!(surface + 1, shell_at(1));
+    assert_eq!(plan.windows, [term, shot]);
+}
+
+#[test]
 fn a_smaller_fullscreen_buffer_is_centred_on_black() {
     let mut desk = Desk::bordered();
     let a = desk.map("a");

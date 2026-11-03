@@ -91,7 +91,9 @@ impl State {
 - **Scene.** `State::scene(output)` is everything the compositor draws on
   one output: `items` bottom to top (the active workspace's visible tiles
   in track order, or only its fullscreen window, then workspace dialogs,
-  the open scratchpad, its dialogs), each a `SceneItem { window, kind:
+  the open scratchpad, its dialogs; a track focus mapped with rule
+  `above_scratchpad` and the dialogs it owns move after those while a
+  scratchpad is open), each a `SceneItem { window, kind:
   Tile | Fullscreen | Dialog | Scratchpad, frame, content }`; the area,
   scale, the keyboard focus if the output is focused, and the urgent
   windows among the items.
@@ -103,7 +105,8 @@ impl State {
   = the output's `bounds` (bar zones included) and no border, `content`
   = its committed size centred in the frame (the frame until it
   commits); its other tiles are configured `visible: false`, its dialogs
-  and an open scratchpad stay above. It is configured at `bounds` with
+  and an open scratchpad stay above, unless the window was mapped with
+  rule `above_scratchpad`: then the open scratchpad stays under it. It is configured at `bounds` with
   `fullscreen: true` (`visible` while its workspace is active, so a
   workspace switch keeps it). It ends on `on: false`, unmap, or losing
   the track focus (`FocusNext`, a new focused window, `SendToWorkspace` /
@@ -118,7 +121,8 @@ impl State {
   frame grows around it, so configure rounds never shrink it. Width `0`
   makes frame and content equal.
 - **Focus stack.** Keyboard focus is derived, never stored: on the focused
-  output, the open scratchpad's newest drawn dialog, else the open
+  output, a track focus with rule `above_scratchpad` while a scratchpad
+  is open, else the open scratchpad's newest drawn dialog, else the open
   scratchpad, else the newest dialog owned by the active workspace, else
   the track focus; each redirected to its own newest drawn dialog. Only
   `Close` targets the keyboard focus; track and workspace actions act on

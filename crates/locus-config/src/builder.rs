@@ -633,6 +633,13 @@ impl RuleBuilder {
         self
     }
 
+    /// While the window is the focused tile of its workspace it is drawn
+    /// above an open scratchpad and takes the keyboard from it.
+    pub fn above_scratchpad(mut self, above: bool) -> Self {
+        self.then.above_scratchpad = Some(above);
+        self
+    }
+
     /// A window the rule must match.
     pub fn example_match(mut self, example: impl Into<Example>) -> Self {
         self.examples.push(RuleExample::matches(example.into().0));

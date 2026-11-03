@@ -36,6 +36,11 @@ fn pads(defs: Vec<ScratchpadDef>) -> Scenario {
                 "ghost",
                 RuleEffects::default().with_scratchpad(pad_name("ghost")),
             ),
+            rule(
+                "shot",
+                "shot",
+                RuleEffects::default().above_scratchpad(true),
+            ),
         ]),
     )
 }
@@ -188,6 +193,110 @@ fn undefined_names_are_ignored() {
         [ghost],
         "a rule naming no pad places normally"
     );
+}
+
+fn kinds(s: &Scenario) -> Vec<(WindowId, SceneKind)> {
+    s.state
+        .scene(output_id(1))
+        .unwrap()
+        .items
+        .iter()
+        .map(|item| (item.window, item.kind))
+        .collect()
+}
+
+#[test]
+fn a_focused_above_scratchpad_tile_is_drawn_over_the_open_pad() {
+    let mut s = desktop();
+    let a = s.map("a");
+    let term = open(&mut s, "term");
+    let shot = s.map("shot");
+    assert_eq!(
+        kinds(&s),
+        [(term, SceneKind::Scratchpad), (shot, SceneKind::Tile)]
+    );
+    assert_eq!(s.focused_window(), Some(shot));
+    assert_eq!(status(&s, "term"), ScratchpadStatus::Open);
+
+    s.act(Action::FocusPrev);
+    assert_eq!(s.snapshot().workspaces[0].focus, Some(a));
+    assert_eq!(
+        kinds(&s).last(),
+        Some(&(term, SceneKind::Scratchpad)),
+        "a lifted tile that lost the track focus goes back under the pad"
+    );
+    assert_eq!(s.focused_window(), Some(term));
+}
+
+#[test]
+fn an_above_scratchpad_fullscreen_window_covers_the_pad_until_it_closes() {
+    let mut s = desktop();
+    let a = s.map("a");
+    let term = open(&mut s, "term");
+    let shot = s.pend("shot");
+    s.fullscreen(shot, true);
+    s.map_pending(shot);
+    assert_eq!(
+        kinds(&s),
+        [(term, SceneKind::Scratchpad), (shot, SceneKind::Fullscreen)]
+    );
+    assert_eq!(s.focused_window(), Some(shot));
+
+    s.unmap(shot);
+    assert_eq!(
+        kinds(&s),
+        [(a, SceneKind::Tile), (term, SceneKind::Scratchpad)]
+    );
+    assert_eq!(s.focused_window(), Some(term));
+}
+
+#[test]
+fn a_fullscreen_window_without_the_rule_stays_under_the_pad() {
+    let mut s = desktop();
+    let term = open(&mut s, "term");
+    let video = s.pend("video");
+    s.fullscreen(video, true);
+    s.map_pending(video);
+    assert_eq!(
+        kinds(&s),
+        [
+            (video, SceneKind::Fullscreen),
+            (term, SceneKind::Scratchpad),
+        ]
+    );
+    assert_eq!(s.focused_window(), Some(term));
+}
+
+#[test]
+fn an_above_scratchpad_tile_keeps_its_dialogs_above_it() {
+    let mut s = desktop();
+    let term = open(&mut s, "term");
+    let pad_dialog = s.map_dialog("ask", Some(term));
+    let shot = s.map("shot");
+    let save = s.map_dialog("save", Some(shot));
+    assert_eq!(
+        kinds(&s),
+        [
+            (term, SceneKind::Scratchpad),
+            (pad_dialog, SceneKind::Dialog),
+            (shot, SceneKind::Tile),
+            (save, SceneKind::Dialog),
+        ]
+    );
+    assert_eq!(s.focused_window(), Some(save));
+}
+
+#[test]
+fn an_above_scratchpad_tile_without_the_track_focus_stays_under_the_pad() {
+    let mut s = desktop();
+    s.map("shot");
+    let term = open(&mut s, "term");
+    let b = s.map("b");
+    assert_eq!(
+        kinds(&s),
+        [(b, SceneKind::Tile), (term, SceneKind::Scratchpad)]
+    );
+    assert_eq!(s.focused_window(), Some(term));
 }
 
 #[test]

@@ -96,6 +96,19 @@ fn config() -> Config {
             .app_id("com.locus.scratch-term")
             .key(SUPER, Key::grave),
         )
+        // Flameshot's capture overlay: drawn above an open scratchpad and
+        // takes the keyboard while it has the focus.
+        .rule(
+            Rule::any([
+                Matcher::app_id("org.flameshot.Flameshot"),
+                Matcher::app_id("flameshot"),
+            ])
+            .name("flameshot")
+            .above_scratchpad(true)
+            .example_match("org.flameshot.Flameshot")
+            .example_match("flameshot")
+            .example_reject("com.locus.scratch-term"),
+        )
         .bind(SUPER, Key::e, Action::CycleLayout)
         .bind(SUPER, Key::Tab, Action::FocusWorkspace(WorkspaceRef::Last))
         .bind(SUPER, Key::q, Action::Close)

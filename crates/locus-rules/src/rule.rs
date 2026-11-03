@@ -102,6 +102,9 @@ pub struct RuleEffects {
     pub scratchpad: Option<ScratchpadName>,
     pub as_dialog: Option<bool>,
     pub focus: Option<bool>,
+    /// While the window is the focused tile of its workspace it is drawn
+    /// above an open scratchpad and takes the keyboard from it.
+    pub above_scratchpad: Option<bool>,
 }
 
 impl RuleEffects {
@@ -148,6 +151,12 @@ impl RuleEffects {
     }
 
     #[must_use]
+    pub fn above_scratchpad(mut self, above: bool) -> Self {
+        self.above_scratchpad = Some(above);
+        self
+    }
+
+    #[must_use]
     pub fn is_empty(&self) -> bool {
         *self == Self::default()
     }
@@ -167,6 +176,7 @@ impl RuleEffects {
         set(&mut self.scratchpad, later.scratchpad.as_ref());
         set(&mut self.as_dialog, later.as_dialog.as_ref());
         set(&mut self.focus, later.focus.as_ref());
+        set(&mut self.above_scratchpad, later.above_scratchpad.as_ref());
     }
 }
 
@@ -225,20 +235,29 @@ mod tests {
         let mut acc = RuleEffects::default()
             .with_workspace(ws(1))
             .with_width(ColumnWidth::FULL);
-        acc.merge(&RuleEffects::default().with_workspace(ws(3)).focus(false));
+        acc.merge(
+            &RuleEffects::default()
+                .with_workspace(ws(3))
+                .focus(false)
+                .above_scratchpad(true),
+        );
         assert_eq!(
             acc,
             RuleEffects::default()
                 .with_workspace(ws(3))
                 .with_width(ColumnWidth::FULL)
                 .focus(false)
+                .above_scratchpad(true)
         );
+        acc.merge(&RuleEffects::default().above_scratchpad(false));
+        assert_eq!(acc.above_scratchpad, Some(false));
     }
 
     #[test]
     fn empty_effects() {
         assert!(RuleEffects::default().is_empty());
         assert!(!RuleEffects::default().as_dialog(false).is_empty());
+        assert!(!RuleEffects::default().above_scratchpad(true).is_empty());
     }
 
     #[test]

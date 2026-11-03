@@ -213,6 +213,7 @@ is added with status `planned` and updated when the change lands.
 | 042 | Client debug tools: `locusctl debug state` lists every toplevel with its map status and pid, ignored window requests log at debug level, `locusctl debug log [FILTER]` changes the log filter at runtime | [042-client-debug-tools](plans/changes/042-client-debug-tools.md) | implemented, real-session measurement pending |
 | 043 | Closing a window right after it opened returns the focus to the window it took the focus from, not to its neighbour at the end of the track | [043-return-focus-on-close](plans/changes/043-return-focus-on-close.md) | done |
 | 044 | Windows that ask for fullscreen (Flameshot's capture overlay, video players) cover their whole output, above the bar, until they leave it, close or lose focus | [044-client-fullscreen](plans/changes/044-client-fullscreen.md) | implemented, live check pending |
+| 045 | Rule effect `above_scratchpad`: a matching focused window (Flameshot) is drawn above an open scratchpad and takes the keyboard | [045-above-scratchpad-rule](plans/changes/045-above-scratchpad-rule.md) | implemented, live check pending |
 
 ## Dependency notes
 Steps 1-7 are pure crates: build and test without GPU, seat or Wayland
