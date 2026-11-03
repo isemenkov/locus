@@ -98,17 +98,15 @@ impl XdgShellHandler for LocusState {
         self.refresh_focus();
     }
 
-    /// Locus has no fullscreen state: the window keeps its tile and gets
-    /// no configure before its initial commit, which announces it.
+    /// The window goes fullscreen on the output it is on, whatever output
+    /// it names. Before its initial commit the request is kept until the
+    /// commit announces it.
     fn fullscreen_request(&mut self, surface: ToplevelSurface, _output: Option<WlOutput>) {
-        self.ignored_request(&surface, "set_fullscreen");
-        if surface.is_initial_configure_sent() {
-            surface.send_pending_configure();
-        }
+        self.fullscreen_requested(&surface, true);
     }
 
     fn unfullscreen_request(&mut self, surface: ToplevelSurface) {
-        self.ignored_request(&surface, "unset_fullscreen");
+        self.fullscreen_requested(&surface, false);
     }
 
     /// Locus has no maximized state; as `fullscreen_request`.
@@ -239,6 +237,24 @@ impl LocusState {
         );
     }
 
+    /// Passes a fullscreen request to `wm`, or keeps it for the announce of
+    /// a toplevel without an id. A request `wm` does not act on still gets
+    /// a configure, as the protocol asks.
+    fn fullscreen_requested(&mut self, toplevel: &ToplevelSurface, on: bool) {
+        let Some(entry) = self.windows.get_mut(toplevel.wl_surface()) else {
+            return;
+        };
+        let Some(id) = entry.id else {
+            entry.fullscreen = on;
+            return;
+        };
+        let was = is_fullscreen(toplevel);
+        self.handle(Event::WindowFullscreen { id, on });
+        if toplevel.is_initial_configure_sent() && is_fullscreen(toplevel) == was {
+            toplevel.send_configure();
+        }
+    }
+
     /// A request Locus does not act on, logged at debug level.
     fn ignored_request(&self, toplevel: &ToplevelSurface, request: &'static str) {
         debug!(
@@ -253,8 +269,9 @@ impl LocusState {
         );
     }
 
-    /// Announces a toplevel as pending and sends its initial configure
-    /// unless something already sent it.
+    /// Announces a toplevel as pending, with a fullscreen request it made
+    /// before, and sends its initial configure unless something already
+    /// sent it.
     fn announce(
         &mut self,
         surface: &WlSurface,
@@ -264,9 +281,15 @@ impl LocusState {
         if props.app_id.is_none() {
             debug!("toplevel mapped without app_id; rules see none");
         }
+        let fullscreen = self.windows.get(surface).is_some_and(|e| e.fullscreen);
         let id = match self.windows.map(surface, props.clone()) {
             Ok(id) => {
-                self.handle(Event::WindowPending { id, props });
+                let pending = Event::WindowPending { id, props };
+                if fullscreen {
+                    self.handle_all([pending, Event::WindowFullscreen { id, on: true }]);
+                } else {
+                    self.handle(pending);
+                }
                 Some(id)
             }
             Err(err) => {
@@ -356,4 +379,8 @@ impl LocusState {
         let geometry = map.layer_geometry(layer)?;
         Some((entry.rect, convert::point(entry.rect.origin) + geometry.loc))
     }
+}
+
+fn is_fullscreen(toplevel: &ToplevelSurface) -> bool {
+    toplevel.with_pending_state(|state| state.states.contains(xdg_toplevel::State::Fullscreen))
 }

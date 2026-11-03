@@ -47,6 +47,7 @@ impl Desk {
             id: OUTPUT,
             name: OutputName::new("DP-1").unwrap(),
             area: rect(0.0, 0.0, 1600.0, 1000.0),
+            bounds: None,
             scale: Scale::new(1.0),
         });
         desk
@@ -376,6 +377,94 @@ fn shell_layers_stack_around_the_scene() {
             .any(|layer| matches!(layer, Layer::Scrim { .. }))
     );
     assert_eq!(plan.windows.len(), 2);
+}
+
+#[test]
+fn a_fullscreen_window_and_its_dialogs_go_between_top_and_overlay() {
+    let mut desk = Desk::bordered();
+    desk.map("a");
+    let b = desk.map("b");
+    desk.send(Event::WindowFullscreen { id: b, on: true });
+    let d = desk.dialog(b, 300.0, 200.0);
+    let item = |n, level| LayerItem {
+        surface: ShellSurfaceId(n),
+        rect: rect(0.0, 0.0, 1600.0, 28.0),
+        level,
+    };
+    let shell = [
+        item(1, ShellLevel::Overlay),
+        item(2, ShellLevel::Top),
+        item(3, ShellLevel::Bottom),
+    ];
+    let plan = desk.plan_shell(&mut Planner::new(), &appearance(), &shell);
+    let at = |pred: &dyn Fn(&Layer) -> bool| plan.layers.iter().position(pred).unwrap();
+    let shell_at = |n| at(&|l| matches!(l, Layer::Shell { surface, .. } if surface.0 == n));
+    let black = at(&|l| matches!(l, Layer::Solid { window, .. } if *window == b));
+    let surface = at(&|l| matches!(l, Layer::Surface { window, .. } if *window == b));
+    let dialog = at(&|l| matches!(l, Layer::Surface { window, .. } if *window == d));
+    assert!(shell_at(3) < shell_at(2));
+    assert!(shell_at(2) < black && black < surface && surface < dialog);
+    assert!(dialog < shell_at(1));
+    assert_eq!(plan.windows, [b, d]);
+    assert!(
+        !plan
+            .layers
+            .iter()
+            .any(|l| matches!(l, Layer::Border { window, .. } if *window == b)),
+        "no border"
+    );
+    assert_eq!(
+        plan.layers[black],
+        Layer::Solid {
+            window: b,
+            rect: rect(0.0, 0.0, 1600.0, 1000.0),
+            color: Color::rgb(0, 0, 0),
+        }
+    );
+}
+
+#[test]
+fn a_smaller_fullscreen_buffer_is_centred_on_black() {
+    let mut desk = Desk::bordered();
+    let a = desk.map("a");
+    desk.send(Event::WindowFullscreen { id: a, on: true });
+    desk.send(Event::WindowSizeChanged {
+        id: a,
+        size: Size::new(800.0, 600.0),
+    });
+    let plan = desk.plan(&mut Planner::new());
+    assert_eq!(
+        plan.layers,
+        [
+            Layer::Solid {
+                window: a,
+                rect: rect(0.0, 0.0, 1600.0, 1000.0),
+                color: Color::rgb(0, 0, 0),
+            },
+            Layer::Surface {
+                window: a,
+                content: rect(400.0, 200.0, 800.0, 600.0),
+                clip_radius: 0.0,
+            },
+        ]
+    );
+}
+
+#[test]
+fn a_fullscreen_window_without_a_buffer_is_black() {
+    let mut desk = Desk::bordered();
+    let a = desk.map("a");
+    desk.unbuffered.push(a);
+    desk.send(Event::WindowFullscreen { id: a, on: true });
+    let plan = desk.plan(&mut Planner::new());
+    assert_eq!(
+        plan.layers,
+        [Layer::Solid {
+            window: a,
+            rect: rect(0.0, 0.0, 1600.0, 1000.0),
+            color: Color::rgb(0, 0, 0),
+        }]
+    );
 }
 
 #[test]

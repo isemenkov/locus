@@ -1,5 +1,5 @@
 use locus_core::hash::FastMap;
-use locus_core::{Logical, OutputId, Rect, Scale, Size, WindowId};
+use locus_core::{Logical, OutputId, Point, Rect, Scale, Size, WindowId};
 use locus_layout::{Tile, border_content, border_frame, place_overlay};
 
 use crate::State;
@@ -12,9 +12,9 @@ pub struct Scene {
     pub output: OutputId,
     pub area: Rect<Logical>,
     pub scale: Scale,
-    /// Bottom to top: the active workspace's drawn tiles in track order,
-    /// then its dialogs, the open scratchpad and the scratchpad's dialogs.
-    /// Dialogs are in map order.
+    /// Bottom to top: the active workspace's drawn tiles in track order, or
+    /// only its fullscreen window, then its dialogs, the open scratchpad
+    /// and the scratchpad's dialogs. Dialogs are in map order.
     pub items: Vec<SceneItem>,
     /// The keyboard focus if this is the focused output.
     pub focus: Option<WindowId>,
@@ -23,8 +23,10 @@ pub struct Scene {
 }
 
 /// One drawn window. `frame` includes the border, `content` is what the
-/// client draws into: `frame` inset by the border width on every side,
-/// for every kind.
+/// client draws into: `frame` inset by the border width on every side.
+/// A fullscreen window has no border: its `frame` is the whole output and
+/// its `content` the size it committed, centred in the frame and cut to
+/// it (the whole frame until it commits).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct SceneItem {
     pub window: WindowId,
@@ -36,6 +38,9 @@ pub struct SceneItem {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum SceneKind {
     Tile,
+    /// Drawn above `top` layer-shell surfaces (the bar) and below
+    /// `overlay` ones; what is above it in the scene is drawn above it too.
+    Fullscreen,
     Dialog,
     Scratchpad,
 }
@@ -90,11 +95,22 @@ impl State {
                     .then(|| item(id, SceneKind::Dialog, rect))
             })
         };
-        let mut items: Vec<SceneItem> = frame.tiles[pool]
-            .iter()
-            .filter(|tile| tile.visible)
-            .map(|tile| item(tile.window, SceneKind::Tile, tile.rect))
-            .collect();
+        let mut items: Vec<SceneItem> = match self.pools[pool].active().fullscreen {
+            Some(window) => vec![SceneItem {
+                window,
+                kind: SceneKind::Fullscreen,
+                frame: slot.bounds,
+                content: centred(
+                    self.windows.get(&window).and_then(|e| e.reported),
+                    slot.bounds,
+                ),
+            }],
+            None => frame.tiles[pool]
+                .iter()
+                .filter(|tile| tile.visible)
+                .map(|tile| item(tile.window, SceneKind::Tile, tile.rect))
+                .collect(),
+        };
         items.extend(dialogs_on(false));
         if let Some(window) = self
             .shown_pad(pool)
@@ -118,8 +134,9 @@ impl State {
         })
     }
 
-    /// Lays out the active workspace of every pool, the open scratchpads and
-    /// the dialogs whose owner is drawn. Owners map before their dialogs, so
+    /// Lays out the active workspace of every pool (only its fullscreen
+    /// window, over the whole output, when it has one), the open
+    /// scratchpads and the dialogs whose owner is drawn. Owners map before their dialogs, so
     /// one pass in map order sees every owner first. A dialog's content is
     /// placed inside the area less the border, so its frame fits the area.
     pub(crate) fn frame(&self) -> Frame {
@@ -130,8 +147,15 @@ impl State {
                 continue;
             };
             let tiles = pool.active().arrange(&self.config.style, area).tiles;
-            for tile in tiles.iter().filter(|tile| tile.visible) {
-                frame.drawn.insert(tile.window, (i, tile.rect));
+            match (pool.active().fullscreen, pool.bounds()) {
+                (Some(window), Some(bounds)) => {
+                    frame.drawn.insert(window, (i, bounds));
+                }
+                _ => {
+                    for tile in tiles.iter().filter(|tile| tile.visible) {
+                        frame.drawn.insert(tile.window, (i, tile.rect));
+                    }
+                }
             }
             frame.tiles.push(tiles);
         }
@@ -250,4 +274,25 @@ impl State {
         }
         None
     }
+}
+
+/// `size` centred in `bounds` and cut to it; all of `bounds` for `None`.
+fn centred(size: Option<Size<Logical>>, bounds: Rect<Logical>) -> Rect<Logical> {
+    let Some(size) = size else {
+        return bounds;
+    };
+    let axis = |want: f64, room: f64| {
+        let len = if want.is_nan() {
+            room
+        } else {
+            want.clamp(0.0, room)
+        };
+        (len, (room - len) / 2.0)
+    };
+    let (width, dx) = axis(size.width, bounds.size.width);
+    let (height, dy) = axis(size.height, bounds.size.height);
+    Rect::new(
+        Point::new(bounds.origin.x + dx, bounds.origin.y + dy),
+        Size::new(width, height),
+    )
 }

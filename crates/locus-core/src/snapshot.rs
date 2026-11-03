@@ -51,6 +51,10 @@ pub struct WorkspaceSnapshot {
     /// the Scroll layout; equal to its last `TrackChanged`.
     #[serde(default)]
     pub track: Option<TrackSnapshot>,
+    /// The window covering the whole output while the workspace is shown;
+    /// always `focus`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fullscreen: Option<WindowId>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

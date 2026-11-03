@@ -7,15 +7,20 @@ replaces one module.
   &[LayerItem], &Appearance, &Live) -> Plan` (one `Planner` per output)
   returns the bottom-to-top `Layer`s: `Shell` items of the `background`
   and `bottom` layer-shell levels, the scene's layers, then `top` and
-  `overlay` (`LayerItem { surface: ShellSurfaceId, rect, level }`, from
+  `overlay`, except that a `Fullscreen` item and every scene item after
+  it (its dialogs, an open scratchpad) go between `top` and `overlay`, so
+  a fullscreen window covers the bar and notifications stay above
+  (`LayerItem { surface: ShellSurfaceId, rect, level }`, from
   the compositor's `LayerMap`). `ShellLevel::Lock` never reaches the
   planner: a locked output's frame is built by the compositor as one
   `Shell` item of that level (its lock surface) over the background. The scene's layers are `Surface { window, content, clip_radius }`
   (or `Solid` in the border colour for a window without a buffer, a
   fallback the compositor never hits since windows map on their first
   buffer), then
-  `Border { frame, width, radius, color }` per window, and one `Scrim`
-  over the output area right below the lowest dialog (`appearance.scrim`,
+  `Border { frame, width, radius, color }` per window; a fullscreen
+  window is a black `Solid` over its frame, then its `Surface` at the
+  scene's centred content with no clip and no border. One `Scrim`
+  over the output area (and a fullscreen frame) right below the lowest dialog (`appearance.scrim`,
   alpha `0` disables it). Windows sit at their animated frame when their
   animation heads for the scene's frame; a window that left the scene
   with a live animation is drawn at the stack position of the previous

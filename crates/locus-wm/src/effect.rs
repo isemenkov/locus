@@ -20,10 +20,12 @@ pub enum Effect {
     /// workspace, scratchpads at the size of the output they were last
     /// shown on. Dialogs get `0×0` ("client chooses") until they report a
     /// size, then that size shrunk to the output area less the border.
+    /// A fullscreen window gets the whole output and `fullscreen: true`.
     Configure {
         id: WindowId,
         size: Size<Logical>,
         visible: bool,
+        fullscreen: bool,
     },
     SetKeyboardFocus(Option<WindowId>),
     /// Feed to `AnimationSet::animate` with

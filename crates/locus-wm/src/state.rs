@@ -167,8 +167,8 @@ impl State {
             Event::Action(action) => self.act(action, now, outbox),
             Event::WindowPending { id, props } => self.pend_window(id, props),
             Event::WindowMapped { id, props } => {
-                self.pending.remove(&id);
-                self.map_window(id, props);
+                let fullscreen = self.pending.remove(&id).is_some_and(|p| p.fullscreen);
+                self.map_window(id, props, fullscreen);
             }
             Event::WindowUnmapped(id) => {
                 if self.pending.remove(&id).is_none() {
@@ -183,19 +183,27 @@ impl State {
                 }
             }
             Event::WindowSizeChanged { id, size } => self.size_changed(id, size),
+            Event::WindowFullscreen { id, on } => self.set_fullscreen(id, on),
             Event::OutputAdded {
                 id,
                 name,
                 area,
+                bounds,
                 scale,
             } => self.add_output(OutputSlot {
                 id,
                 name,
                 area,
+                bounds: bounds.unwrap_or(area),
                 scale,
             }),
             Event::OutputRemoved(id) => self.remove_output(id),
-            Event::OutputChanged { id, area, scale } => self.change_output(id, area, scale),
+            Event::OutputChanged {
+                id,
+                area,
+                bounds,
+                scale,
+            } => self.change_output(id, area, bounds.unwrap_or(area), scale),
             Event::Urgent(id) => {
                 if self.windows.contains_key(&id) && self.keyboard_focus() != Some(id) {
                     self.urgent.insert(id);

@@ -13,7 +13,9 @@ use locus_core::{
 };
 use locus_layout::border_content;
 use locus_rules::{Matcher, Pattern, Rule, RuleEffects, RuleExample, RuleName, RuleSet};
-use locus_wm::{AnimationRequest, Effect, Event, SceneKind, ScratchpadDef, State, WmConfig};
+use locus_wm::{
+    AnimationRequest, Effect, Event, SceneItem, SceneKind, ScratchpadDef, State, WmConfig,
+};
 
 pub(crate) const NONE: [Effect; 0] = [];
 pub(crate) const NO_CONFIGURES: [&Effect; 0] = [];
@@ -91,6 +93,16 @@ pub(crate) fn configure(id: WindowId, w: f64, h: f64, visible: bool) -> Effect {
         id,
         size: size(w, h),
         visible,
+        fullscreen: false,
+    }
+}
+
+pub(crate) fn configure_fullscreen(id: WindowId, w: f64, h: f64, visible: bool) -> Effect {
+    Effect::Configure {
+        id,
+        size: size(w, h),
+        visible,
+        fullscreen: true,
     }
 }
 
@@ -135,6 +147,10 @@ pub(crate) fn configures(effects: &[Effect]) -> Vec<&Effect> {
 #[derive(Debug, Default)]
 pub(crate) struct FakeCompositor {
     pub(crate) windows: BTreeMap<WindowId, (Size<Logical>, bool)>,
+    /// Windows last configured fullscreen.
+    pub(crate) fullscreen: BTreeSet<WindowId>,
+    /// Each output's whole rect.
+    pub(crate) bounds: BTreeMap<OutputId, Rect<Logical>>,
     pub(crate) keyboard_focus: Option<WindowId>,
     pub(crate) close_requests: Vec<WindowId>,
     pub(crate) spawned: Vec<Command>,
@@ -152,11 +168,41 @@ pub(crate) struct FakeCompositor {
 }
 
 impl FakeCompositor {
+    fn bounds(&self, output: OutputId) -> Rect<Logical> {
+        self.bounds[&output]
+    }
+
+    fn verify_item(&self, output: OutputId, item: &SceneItem) {
+        if item.kind == SceneKind::Fullscreen {
+            assert_eq!(item.frame, self.bounds(output), "fullscreen frame");
+            assert!(
+                item.frame.contains_rect(&item.content),
+                "fullscreen content inside its frame"
+            );
+        } else {
+            assert_eq!(
+                item.content,
+                border_content(item.frame, self.border),
+                "content inside the border"
+            );
+        }
+    }
+
     pub(crate) fn apply(&mut self, effects: &[Effect]) {
         for effect in effects {
             match effect {
-                Effect::Configure { id, size, visible } => {
+                Effect::Configure {
+                    id,
+                    size,
+                    visible,
+                    fullscreen,
+                } => {
                     self.windows.insert(*id, (*size, *visible));
+                    if *fullscreen {
+                        self.fullscreen.insert(*id);
+                    } else {
+                        self.fullscreen.remove(id);
+                    }
                 }
                 Effect::SetKeyboardFocus(focus) => self.keyboard_focus = *focus,
                 Effect::StartAnimation(request) => self.animations.push(*request),
@@ -191,11 +237,7 @@ impl FakeCompositor {
             for item in &scene.items {
                 let window = item.window;
                 assert!(drawn.insert(window), "window {window} drawn twice");
-                assert_eq!(
-                    item.content,
-                    border_content(item.frame, self.border),
-                    "content inside the border"
-                );
+                self.verify_item(output.id, item);
             }
             for placed in &scene.items {
                 if let Some(pad) = snapshot
@@ -223,16 +265,33 @@ impl FakeCompositor {
             };
             let arrangement = state.arrangement(id).unwrap();
             assert_eq!(arrangement.scroll, ws.scroll, "stored scroll is settled");
+            if let Some(fullscreen) = ws.fullscreen {
+                assert_eq!(ws.focus, Some(fullscreen), "fullscreen is the track focus");
+            }
             for tile in arrangement.tiles {
-                expected.insert(
-                    tile.window,
+                let configured = if ws.fullscreen == Some(tile.window) {
+                    (self.bounds(id.output).size, ws.active)
+                } else {
                     (
                         border_content(tile.rect, self.border).size,
-                        ws.active && tile.visible,
-                    ),
-                );
+                        ws.active && tile.visible && ws.fullscreen.is_none(),
+                    )
+                };
+                expected.insert(tile.window, configured);
             }
         }
+        let fullscreen: BTreeSet<WindowId> = snapshot
+            .workspaces
+            .iter()
+            .filter_map(|ws| ws.fullscreen)
+            .chain(
+                self.fullscreen
+                    .iter()
+                    .copied()
+                    .filter(|id| self.pending.contains(id)),
+            )
+            .collect();
+        assert_eq!(self.fullscreen, fullscreen, "configured fullscreen");
         for (id, configured) in &expected {
             assert_eq!(
                 self.windows.get(id),
@@ -371,9 +430,21 @@ impl Scenario {
     }
 
     pub(crate) fn named_output(&mut self, name: &str, area: Rect<Logical>) -> Vec<Effect> {
+        self.output_in(name, area, None)
+    }
+
+    /// An output whose usable `area` is less than its whole `bounds`, as
+    /// with a bar.
+    pub(crate) fn output_in(
+        &mut self,
+        name: &str,
+        area: Rect<Logical>,
+        bounds: Option<Rect<Logical>>,
+    ) -> Vec<Effect> {
         let id = output_id(self.next_output);
         self.next_output += 1;
         self.outputs.insert(id, area);
+        self.fake.bounds.insert(id, bounds.unwrap_or(area));
         self.send(
             &format!(
                 "output_added {id} {name:?} {}x{} at {},{}",
@@ -383,6 +454,7 @@ impl Scenario {
                 id,
                 name: OutputName::new(name).unwrap(),
                 area,
+                bounds,
                 scale: Scale::new(1.0),
             },
         )
@@ -393,11 +465,13 @@ impl Scenario {
         let origin = self.outputs.get(&id).map_or(Point::origin(), |a| a.origin);
         let area = Rect::new(origin, Size::new(w, h));
         self.outputs.insert(id, area);
+        self.fake.bounds.insert(id, area);
         self.send(
             &format!("output_changed {id} {w}x{h}"),
             Event::OutputChanged {
                 id,
                 area,
+                bounds: None,
                 scale: Scale::new(1.0),
             },
         )
@@ -475,9 +549,17 @@ impl Scenario {
 
     pub(crate) fn unmap(&mut self, id: WindowId) -> Vec<Effect> {
         self.fake.windows.remove(&id);
+        self.fake.fullscreen.remove(&id);
         self.fake.pending.remove(&id);
         self.pending.remove(&id);
         self.send(&format!("unmap #{id}"), Event::WindowUnmapped(id))
+    }
+
+    pub(crate) fn fullscreen(&mut self, id: WindowId, on: bool) -> Vec<Effect> {
+        self.send(
+            &format!("fullscreen #{id} {}", if on { "on" } else { "off" }),
+            Event::WindowFullscreen { id, on },
+        )
     }
 
     pub(crate) fn resize(&mut self, id: WindowId, w: f64, h: f64) -> Vec<Effect> {
@@ -755,11 +837,17 @@ pub(crate) fn round3(v: f64) -> f64 {
 
 pub(crate) fn fmt_effect(effect: &Effect) -> String {
     match effect {
-        Effect::Configure { id, size, visible } => format!(
-            "configure #{id} {}x{} {}",
+        Effect::Configure {
+            id,
+            size,
+            visible,
+            fullscreen,
+        } => format!(
+            "configure #{id} {}x{} {}{}",
             round3(size.width),
             round3(size.height),
-            if *visible { "visible" } else { "hidden" }
+            if *visible { "visible" } else { "hidden" },
+            if *fullscreen { " fullscreen" } else { "" }
         ),
         Effect::SetKeyboardFocus(Some(id)) => format!("keyboard_focus #{id}"),
         Effect::SetKeyboardFocus(None) => "keyboard_focus none".to_owned(),

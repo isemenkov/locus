@@ -33,8 +33,8 @@ use std::time::{Duration, Instant};
 
 use locus_config::{Modifiers, Wheel};
 use locus_core::{Action, Logical, OutputId, Point, Rect, Vector, WindowId};
-use locus_wm::Event;
 use locus_wm::layout::border_content;
+use locus_wm::{Event, SceneItem, SceneKind};
 use smithay::backend::input::{Axis, AxisSource, ButtonState, InputBackend, PointerAxisEvent};
 use smithay::backend::renderer::utils::with_renderer_surface_state;
 use smithay::desktop::{LayerSurface, WindowSurfaceType, layer_map_for_output};
@@ -689,13 +689,20 @@ impl LocusState {
             }
             None
         };
-        if let Some(hit) = layers(&[WlrLayer::Overlay, WlrLayer::Top]) {
+        if let Some(hit) = layers(&[WlrLayer::Overlay]) {
             return Some(hit);
         }
-        if let Some(scene) = self.wm.scene(entry.id) {
+        let scene = self.wm.scene(entry.id);
+        let items = scene.as_ref().map_or(&[][..], |scene| &scene.items[..]);
+        let above_top = items
+            .iter()
+            .position(|item| item.kind == SceneKind::Fullscreen)
+            .unwrap_or(items.len());
+        let windows = |items: &[SceneItem]| -> Option<Hit> {
+            let scene = scene.as_ref()?;
             let now = self.clock.now();
             let border = self.shell.appearance.border.width;
-            for item in scene.items.iter().rev() {
+            for item in items.iter().rev() {
                 let Some(window) = self.windows.by_id(item.window) else {
                     continue;
                 };
@@ -715,7 +722,12 @@ impl LocusState {
                         - geometry;
                 let at = global - origin;
                 let mut types = WindowSurfaceType::POPUP;
-                if let Some(visible) = content.intersection(&scene.area)
+                let shown = if item.kind == SceneKind::Fullscreen {
+                    item.frame
+                } else {
+                    scene.area
+                };
+                if let Some(visible) = content.intersection(&shown)
                     && visible.contains(point)
                 {
                     types |= WindowSurfaceType::TOPLEVEL | WindowSurfaceType::SUBSURFACE;
@@ -729,6 +741,16 @@ impl LocusState {
                     });
                 }
             }
+            None
+        };
+        if let Some(hit) = windows(&items[above_top..]) {
+            return Some(hit);
+        }
+        if let Some(hit) = layers(&[WlrLayer::Top]) {
+            return Some(hit);
+        }
+        if let Some(hit) = windows(&items[..above_top]) {
+            return Some(hit);
         }
         layers(&[WlrLayer::Bottom, WlrLayer::Background])
     }

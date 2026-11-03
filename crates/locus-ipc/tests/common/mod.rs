@@ -57,6 +57,7 @@ pub(crate) fn empty_workspace(output_id: u32, n: u8) -> WorkspaceSnapshot {
         layout: LayoutKind::Scroll,
         scroll: ScrollOffset(0.0),
         focus: None,
+        fullscreen: None,
         urgent: false,
         columns: Vec::new(),
         track: None,

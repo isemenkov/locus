@@ -117,6 +117,7 @@ fn workspace(out: u32, n: u8, active: bool, columns: Vec<ColumnSnapshot>) -> Wor
         layout: LayoutKind::Scroll,
         scroll: ScrollOffset(0.0),
         focus: columns.last().map(|c| c.window),
+        fullscreen: None,
         urgent: false,
         columns,
         track: None,

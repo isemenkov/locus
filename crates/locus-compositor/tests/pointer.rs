@@ -253,3 +253,32 @@ fn unmapping_the_surface_under_the_cursor_sends_leave() {
     settle(&mut h, &mut client);
     assert_eq!(client.data.pointer_events, [leave(a_index)]);
 }
+
+#[test]
+fn a_fullscreen_window_takes_the_pointer_over_the_bar() {
+    let mut h = Harness::new(config().build());
+    let mut client = h.client();
+    let bar = client.bar(&mut h.comp, None, Anchor::Top, 28);
+    let bar_index = client.surface_index(&bar.surface);
+    let a = shown(&mut client, &mut h, "a");
+    let a_index = a.surface_index(&client);
+    settle(&mut h, &mut client);
+    assert_eq!(
+        move_to(&mut h, &mut client, 100.0, 10.0),
+        [enter(bar_index, 100.0, 10.0)]
+    );
+
+    client.data.pointer_events.clear();
+    a.role.set_fullscreen(None);
+    client.roundtrip(&mut h.comp);
+    client.draw(&mut h.comp, &a.surface.clone(), 1920, 1080);
+    settle(&mut h, &mut client);
+    assert_eq!(
+        std::mem::take(&mut client.data.pointer_events),
+        [leave(bar_index), enter(a_index, 100.0, 10.0)]
+    );
+    assert_eq!(
+        move_to(&mut h, &mut client, 100.0, 12.0),
+        [PointerEvent::Motion { x: 100.0, y: 12.0 }]
+    );
+}

@@ -10,11 +10,13 @@ use locus_wm::anim::AnimationSet;
 use locus_wm::layout::border_content;
 use locus_wm::{Scene, SceneKind};
 
+const BLACK: Color = Color::rgb(0, 0, 0);
+
 /// One thing drawn on an output, in global logical coordinates.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Layer {
     /// A window without a buffer yet: its content filled with its border
-    /// colour.
+    /// colour. Behind a fullscreen window: its frame filled with black.
     Solid {
         window: WindowId,
         rect: Rect<Logical>,
@@ -52,7 +54,8 @@ pub enum Layer {
 pub struct ShellSurfaceId(pub u64);
 
 /// The `zwlr_layer_shell_v1` layer: `Background` and `Bottom` below the
-/// scene, `Top` and `Overlay` above it. `Lock` is an `ext_session_lock_v1`
+/// scene, `Top` and `Overlay` above it; a fullscreen window and what the
+/// scene puts above it go between `Top` and `Overlay`. `Lock` is an `ext_session_lock_v1`
 /// surface, the only thing a locked output draws; the planner never sees
 /// one.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -143,9 +146,12 @@ impl Planner {
     /// `Background` and `Bottom` layer-shell surfaces; scene items in scene
     /// order, each at its animated frame when its animation heads for the
     /// frame the scene has, then ghosts; then `Top` and `Overlay`
-    /// surfaces. For each window: its surface (or a solid until it has a
-    /// buffer), then its border. The scrim goes right below the lowest
-    /// dialog. `shell` is in each level's stacking order, bottom first.
+    /// surfaces, with a fullscreen window and every item after it between
+    /// the two. For each window: its surface (or a solid until it has a
+    /// buffer), then its border; a fullscreen window has no border and is
+    /// drawn on black filling its frame. The scrim goes right below the
+    /// lowest dialog. `shell` is in each level's stacking order, bottom
+    /// first.
     pub fn build(
         &mut self,
         scene: &Scene,
@@ -174,11 +180,37 @@ impl Planner {
                 );
             }
         };
+        let above_top = drawn
+            .iter()
+            .position(|d| d.kind == SceneKind::Fullscreen)
+            .unwrap_or(drawn.len());
         push_shell(&mut layers, &[ShellLevel::Background, ShellLevel::Bottom]);
         for (index, d) in drawn.iter().enumerate() {
+            if index == above_top {
+                push_shell(&mut layers, &[ShellLevel::Top]);
+            }
+            if d.kind == SceneKind::Fullscreen {
+                layers.push(Layer::Solid {
+                    window: d.window,
+                    rect: d.frame,
+                    color: BLACK,
+                });
+                if (live.buffered)(d.window)
+                    && let Some(item) = scene.item(d.window)
+                {
+                    layers.push(Layer::Surface {
+                        window: d.window,
+                        content: item.content,
+                        clip_radius: 0.0,
+                    });
+                }
+                continue;
+            }
             if scrim_at == Some(index) {
                 layers.push(Layer::Scrim {
-                    rect: scene.area,
+                    rect: drawn
+                        .get(above_top)
+                        .map_or(scene.area, |fullscreen| fullscreen.frame.union(&scene.area)),
                     color: appearance.scrim,
                 });
             }
@@ -207,7 +239,10 @@ impl Planner {
                 });
             }
         }
-        push_shell(&mut layers, &[ShellLevel::Top, ShellLevel::Overlay]);
+        if above_top == drawn.len() {
+            push_shell(&mut layers, &[ShellLevel::Top]);
+        }
+        push_shell(&mut layers, &[ShellLevel::Overlay]);
         Plan {
             layers,
             windows: drawn.iter().map(|d| d.window).collect(),

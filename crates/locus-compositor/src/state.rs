@@ -436,22 +436,31 @@ impl LocusState {
 
     /// Runs `event` through `wm` and executes the effects.
     pub(crate) fn handle(&mut self, event: Event) {
-        let _span = debug_span!("event", kind = event.kind()).entered();
-        if let Event::WindowUnmapped(id) = event {
-            self.animations.remove(&id);
-            self.ghosts.remove(&id);
-        }
-        let now = At(self.clock.now());
-        if let Some(recorder) = &mut self.recorder
-            && let Err(err) = recorder.event(now.0, &event)
-        {
-            self.stop_recording(&err);
-        }
-        let effects: Vec<Effect> = self.wm.handle(event, &now);
-        if let Some(recorder) = &mut self.recorder
-            && let Err(err) = recorder.handled(&self.wm)
-        {
-            self.stop_recording(&err);
+        self.handle_all([event]);
+    }
+
+    /// Feeds `events` to `wm` in order and applies their effects together,
+    /// so a window touched by several gets one configure.
+    pub(crate) fn handle_all(&mut self, events: impl IntoIterator<Item = Event>) {
+        let mut effects: Vec<Effect> = Vec::new();
+        for event in events {
+            let _span = debug_span!("event", kind = event.kind()).entered();
+            if let Event::WindowUnmapped(id) = event {
+                self.animations.remove(&id);
+                self.ghosts.remove(&id);
+            }
+            let now = At(self.clock.now());
+            if let Some(recorder) = &mut self.recorder
+                && let Err(err) = recorder.event(now.0, &event)
+            {
+                self.stop_recording(&err);
+            }
+            effects.extend(self.wm.handle(event, &now));
+            if let Some(recorder) = &mut self.recorder
+                && let Err(err) = recorder.handled(&self.wm)
+            {
+                self.stop_recording(&err);
+            }
         }
         self.apply(effects);
         self.enter_pending_outputs();
@@ -680,6 +689,7 @@ impl LocusState {
             id,
             name,
             area: rect,
+            bounds: Some(rect),
             scale: Scale::new(spec.scale),
         });
         Some(id)
@@ -698,9 +708,11 @@ impl LocusState {
         let zone = layer_map_for_output(&entry.output).non_exclusive_zone();
         let area = convert::from_rect(zone).translate(entry.rect.origin.to_vector());
         entry.area = area;
+        let bounds = Some(entry.rect);
         self.handle(Event::OutputChanged {
             id,
             area,
+            bounds,
             scale: Scale::new(spec.scale),
         });
         self.lock_output_changed(id);

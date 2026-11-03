@@ -11,10 +11,12 @@ pub enum Event {
     WindowMapped { id: WindowId, props: WindowProps },
     WindowUnmapped(WindowId),
     WindowPropsChanged { id: WindowId, props: WindowProps },
-    WindowSizeChanged { id: WindowId, size: Size<Logical> },   // dialogs only
-    OutputAdded { id: OutputId, name: OutputName, area: Rect<Logical>, scale: Scale },
+    WindowSizeChanged { id: WindowId, size: Size<Logical> },   // dialogs, fullscreen centring
+    WindowFullscreen { id: WindowId, on: bool },
+    OutputAdded { id: OutputId, name: OutputName, area: Rect<Logical>,
+                  bounds: Option<Rect<Logical>>, scale: Scale },   // bounds None = area
     OutputRemoved(OutputId),
-    OutputChanged { id: OutputId, area: Rect<Logical>, scale: Scale },
+    OutputChanged { id: OutputId, area: Rect<Logical>, bounds: Option<Rect<Logical>>, scale: Scale },
     Urgent(WindowId),
     Tick,
 }
@@ -34,7 +36,7 @@ pub enum Action {
 }
 
 pub enum Effect {
-    Configure { id: WindowId, size: Size<Logical>, visible: bool },
+    Configure { id: WindowId, size: Size<Logical>, visible: bool, fullscreen: bool },
     SetKeyboardFocus(Option<WindowId>),
     StartAnimation(AnimationRequest),     // { window, from, to }
     RequestClose(WindowId),
@@ -88,10 +90,26 @@ impl State {
   whose `Scene` changed or that got an animation.
 - **Scene.** `State::scene(output)` is everything the compositor draws on
   one output: `items` bottom to top (the active workspace's visible tiles
-  in track order, then workspace dialogs, the open scratchpad, its
-  dialogs), each a `SceneItem { window, kind: Tile | Dialog | Scratchpad,
-  frame, content }`; the area, scale, the keyboard focus if the output is
-  focused, and the urgent windows among the items.
+  in track order, or only its fullscreen window, then workspace dialogs,
+  the open scratchpad, its dialogs), each a `SceneItem { window, kind:
+  Tile | Fullscreen | Dialog | Scratchpad, frame, content }`; the area,
+  scale, the keyboard focus if the output is focused, and the urgent
+  windows among the items.
+- **Fullscreen** is a window state, not a layout. `WindowFullscreen { on:
+  true }` on a tile that is its workspace's track focus sets
+  `Workspace.fullscreen`; the window keeps its column, so the track,
+  focus return on close and widths are untouched. While set, the
+  workspace's scene holds that window alone as `Fullscreen` with `frame`
+  = the output's `bounds` (bar zones included) and no border, `content`
+  = its committed size centred in the frame (the frame until it
+  commits); its other tiles are configured `visible: false`, its dialogs
+  and an open scratchpad stay above. It is configured at `bounds` with
+  `fullscreen: true` (`visible` while its workspace is active, so a
+  workspace switch keeps it). It ends on `on: false`, unmap, or losing
+  the track focus (`FocusNext`, a new focused window, `SendToWorkspace` /
+  `SendToOutput`). A pending window keeps the request and is predicted
+  and mapped into fullscreen when it takes the track focus. Dialogs and
+  scratchpads ignore it. `WorkspaceSnapshot.fullscreen` shows it.
 - **Borders take space.** `WmConfig::border_width` (validation copies
   `appearance.border.width`) is inset on every side: `content =
   border_content(frame, width)`. A tile's or scratchpad's layout rect is
@@ -149,8 +167,9 @@ impl State {
   `WindowPropsChanged` while pending. `WindowMapped` then places it as
   above with the props it has then, so rules, `focus_new` and a dialog's
   owner see the state at the first buffer, not at the initial commit.
-  `WindowUnmapped` on a pending id drops it; `FocusWindow`, `Urgent` and
-  `WindowSizeChanged` ignore it. A `WindowMapped` without a prior
+  `WindowUnmapped` on a pending id drops it; `WindowFullscreen` is kept
+  for its map; `FocusWindow`, `Urgent` and `WindowSizeChanged` ignore
+  it. A `WindowMapped` without a prior
   `WindowPending` (older logs) places the window directly. Pending
   windows are in no snapshot or IPC reply.
 - **Outputs.** One pool of `workspaces` per connected output, in

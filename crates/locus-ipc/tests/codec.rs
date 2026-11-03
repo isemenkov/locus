@@ -224,6 +224,7 @@ fn workspace_snapshot() -> impl Strategy<Value = WorkspaceSnapshot> {
                     layout,
                     scroll: ScrollOffset(scroll),
                     focus,
+                    fullscreen: focus,
                     urgent,
                     columns,
                     track,

@@ -17,6 +17,7 @@ impl State {
                 id,
                 PendingWindow {
                     props,
+                    fullscreen: false,
                     landing: Landing::default(),
                 },
             );
@@ -29,7 +30,12 @@ impl State {
         let landings: Vec<(WindowId, Landing)> = self
             .pending
             .iter()
-            .map(|(&id, pending)| (id, self.landing(id, pending.props.clone())))
+            .map(|(&id, pending)| {
+                (
+                    id,
+                    self.landing(id, pending.props.clone(), pending.fullscreen),
+                )
+            })
             .collect();
         for (id, landing) in landings {
             if let Some(pending) = self.pending.get_mut(&id) {
@@ -38,7 +44,7 @@ impl State {
         }
     }
 
-    fn landing(&self, id: WindowId, props: WindowProps) -> Landing {
+    fn landing(&self, id: WindowId, props: WindowProps, fullscreen: bool) -> Landing {
         let mut model = Self {
             config: self.config.clone(),
             rules: self.rules.clone(),
@@ -51,7 +57,7 @@ impl State {
             pending: BTreeMap::new(),
             observed: None,
         };
-        model.map_window(id, props);
+        model.map_window(id, props, fullscreen);
         model.settle();
         let Some(entry) = model.windows.get(&id) else {
             return Landing::default();
@@ -88,8 +94,9 @@ impl State {
     /// and the workspace is active: a window opening elsewhere never
     /// switches workspaces or outputs, or steals a remembered focus. A
     /// window that takes the focus from another column remembers it, so
-    /// closing it returns the focus there.
-    pub(crate) fn map_window(&mut self, id: WindowId, props: WindowProps) {
+    /// closing it returns the focus there. A tile that asked for
+    /// fullscreen before it drew enters it when it takes the focus.
+    pub(crate) fn map_window(&mut self, id: WindowId, props: WindowProps, fullscreen: bool) {
         let duplicate = self.windows.contains_key(&id);
         debug_assert!(!duplicate, "window {id} mapped twice");
         if duplicate {
@@ -146,6 +153,9 @@ impl State {
                 ws.origin = ws.focus.map(|origin| (id, origin));
                 ws.focus = Some(id);
             }
+            if fullscreen && ws.focus == Some(id) {
+                ws.fullscreen = Some(id);
+            }
             if let Some(layout) = effects.layout {
                 ws.layout = layout;
             }
@@ -157,17 +167,39 @@ impl State {
                 props,
                 location,
                 configured: None,
+                reported: None,
             },
         );
     }
 
-    /// Records a dialog's committed size; other windows ignore it.
+    /// A tile that is its workspace's track focus enters or leaves
+    /// fullscreen; a pending window keeps the request for its map. Other
+    /// windows are ignored.
+    pub(crate) fn set_fullscreen(&mut self, id: WindowId, on: bool) {
+        if let Some(pending) = self.pending.get_mut(&id) {
+            pending.fullscreen = on;
+            return;
+        }
+        let Some(Location::Track { pool, workspace }) = self.windows.get(&id).map(|e| e.location)
+        else {
+            return;
+        };
+        let ws = &mut self.pools[pool].workspaces[workspace];
+        if on && ws.focus == Some(id) {
+            ws.fullscreen = Some(id);
+        } else if !on && ws.fullscreen == Some(id) {
+            ws.fullscreen = None;
+        }
+    }
+
+    /// Records a window's committed size: it places dialogs and centres a
+    /// fullscreen window that draws smaller than its output.
     pub(crate) fn size_changed(&mut self, id: WindowId, reported: Size<Logical>) {
-        if let Some(WindowEntry {
-            location: Location::Overlay { size, .. },
-            ..
-        }) = self.windows.get_mut(&id)
-        {
+        let Some(entry) = self.windows.get_mut(&id) else {
+            return;
+        };
+        entry.reported = Some(reported);
+        if let Location::Overlay { size, .. } = &mut entry.location {
             *size = Some(reported);
         }
     }

@@ -17,8 +17,13 @@ impl LocusState {
         let mut animated: Vec<WindowId> = Vec::new();
         for effect in effects {
             match effect {
-                Effect::Configure { id, size, visible } => {
-                    self.configure(id, size, visible);
+                Effect::Configure {
+                    id,
+                    size,
+                    visible,
+                    fullscreen,
+                } => {
+                    self.configure(id, size, visible, fullscreen);
                     touched.push(id);
                 }
                 Effect::SetKeyboardFocus(target) => {
@@ -114,7 +119,9 @@ impl LocusState {
             }
             if animated.contains(&window) {
                 self.ghosts.insert(window, output);
-            } else if kind == SceneKind::Tile && self.windows.by_id(window).is_some() {
+            } else if matches!(kind, SceneKind::Tile | SceneKind::Fullscreen)
+                && self.windows.by_id(window).is_some()
+            {
                 cut.insert(output);
             }
         }
@@ -136,7 +143,7 @@ impl LocusState {
     }
 
     /// `0×0` lets the client choose its size.
-    fn configure(&self, id: WindowId, size: Size<Logical>, visible: bool) {
+    fn configure(&self, id: WindowId, size: Size<Logical>, visible: bool, fullscreen: bool) {
         let Some(toplevel) = self.windows.by_id(id).and_then(|e| e.toplevel()) else {
             return;
         };
@@ -147,6 +154,11 @@ impl LocusState {
                 state.states.unset(xdg_toplevel::State::Suspended);
             } else {
                 state.states.set(xdg_toplevel::State::Suspended);
+            }
+            if fullscreen {
+                state.states.set(xdg_toplevel::State::Fullscreen);
+            } else {
+                state.states.unset(xdg_toplevel::State::Fullscreen);
             }
         });
     }

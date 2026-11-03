@@ -253,9 +253,10 @@ locus-compositor/src/
   devices) maps onto the outputs' bounding box, then clamps. A cursor
   left off every output by an unplug or resize goes to the focused
   output's centre. Moving it schedules frames only on the outputs it
-  left and entered. Hit order mirrors the draw order top-down: `overlay` and
-  `top` layers, scene items top-down (tiles clipped to the usable area;
-  popups first), then `bottom` and `background`. Smithay's default grab
+  left and entered. Hit order mirrors the draw order top-down: `overlay` layers, a
+  fullscreen window and the scene items above it, `top` layers, the other
+  scene items top-down (tiles clipped to the usable area, a fullscreen
+  window to the output; popups first), then `bottom` and `background`. Smithay's default grab
   is the implicit grab: while a button is down the pressed surface keeps
   the pointer. When anything drawn changes, the surface under a still
   cursor is re-checked so `leave`/`enter` follow unmaps and scrolls.
@@ -320,9 +321,16 @@ locus-compositor/src/
   both dimensions are set); the first configure carries the size it will
   get. It is announced on that commit even if a configure already went
   out before it; if the commit also carries a buffer it maps there too.
-  `set_fullscreen` and `set_maximized` are ignored (Locus has neither
-  state): the window tiles, and no configure is sent before its initial
-  commit. It enters the output `wm` predicts for it (else the focused one)
+  `set_fullscreen` / `unset_fullscreen` become `WindowFullscreen` (the
+  `output` argument is ignored: the window goes fullscreen where it is);
+  one made before the initial commit is kept on the entry and sent with
+  `WindowPending` in one batch (`LocusState::handle_all`), so the first
+  configure already carries the output size and the `fullscreen` state.
+  A request `wm` does not act on still gets a configure.
+  `Configure { fullscreen }` sets or clears `xdg_toplevel` `fullscreen`.
+  Outputs report their whole rect as `bounds`. `set_maximized` is
+  ignored (Locus has no maximized state): the window tiles, and no
+  configure is sent before its initial commit. It enters the output `wm` predicts for it (else the focused one)
   and gets that output's preferred scale, so its first buffer is drawn
   sharp. It maps (`WindowMapped`, with the props it has then) on its
   first buffer commit: layout, focus and content change in one frame, and

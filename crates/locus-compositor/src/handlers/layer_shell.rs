@@ -180,10 +180,16 @@ impl LocusState {
         let zone = layer_map_for_output(&entry.output).non_exclusive_zone();
         let area = crate::convert::from_rect(zone).translate(entry.rect.origin.to_vector());
         let id = entry.id;
+        let bounds = Some(entry.rect);
         let scale = locus_core::Scale::new(entry.output.current_scale().fractional_scale());
         if area != entry.area {
             self.outputs[index].area = area;
-            self.handle(locus_wm::Event::OutputChanged { id, area, scale });
+            self.handle(locus_wm::Event::OutputChanged {
+                id,
+                area,
+                bounds,
+                scale,
+            });
         }
         self.schedule_frame(id);
         self.refresh_focus();

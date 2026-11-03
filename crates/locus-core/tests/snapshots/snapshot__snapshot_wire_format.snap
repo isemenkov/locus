@@ -98,7 +98,8 @@ expression: populated()
           "title": null
         }
       ],
-      "track": null
+      "track": null,
+      "fullscreen": 3
     }
   ],
   "overlays": [

@@ -133,6 +133,14 @@ fn check_tracks(state: &State, placed: &mut HashSet<locus_core::WindowId>) -> Re
                      which is not a column returning focus to another"
                 ));
             }
+            if let Some(fullscreen) = workspace.fullscreen
+                && workspace.focus != Some(fullscreen)
+            {
+                return Err(format!(
+                    "pool {p} workspace {i} has fullscreen window {fullscreen}, \
+                     which is not its track focus"
+                ));
+            }
             if let Some(area) = pool.area() {
                 let settled = workspace.arrange(&state.config.style, area).scroll;
                 if settled != workspace.scroll {
@@ -244,6 +252,7 @@ mod tests {
                 id: OutputId::from_raw(NonZeroU32::MIN),
                 name: OutputName::new("DP-1").unwrap(),
                 area: Rect::new(Point::origin(), Size::new(1000.0, 500.0)),
+                bounds: None,
                 scale: Scale::new(1.0),
             },
             &clock,
@@ -329,6 +338,14 @@ mod tests {
         ] {
             let err = broken(|s| s.pools[0].workspaces[0].origin = Some(origin));
             assert!(err.contains("remembers origin"), "{err}");
+        }
+    }
+
+    #[test]
+    fn fullscreen_off_the_track_focus_is_found() {
+        for fullscreen in [window(1), window(99)] {
+            let err = broken(|s| s.pools[0].workspaces[0].fullscreen = Some(fullscreen));
+            assert!(err.contains("not its track focus"), "{err}");
         }
     }
 

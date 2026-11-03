@@ -72,11 +72,18 @@ impl State {
         self.focused = renumber(self.focused);
     }
 
-    pub(crate) fn change_output(&mut self, id: OutputId, area: Rect<Logical>, scale: Scale) {
+    pub(crate) fn change_output(
+        &mut self,
+        id: OutputId,
+        area: Rect<Logical>,
+        bounds: Rect<Logical>,
+        scale: Scale,
+    ) {
         if let Some(pool) = self.pool_of(id)
             && let Some(slot) = &mut self.pools[pool].output
         {
             slot.area = area;
+            slot.bounds = bounds;
             slot.scale = scale;
         }
     }

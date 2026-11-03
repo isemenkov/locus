@@ -76,9 +76,8 @@ A window that misbehaves under Locus, in the order to try:
    A window that never shows is usually `unannounced` with a buffer, or
    `pending` with `configured: false`.
 2. `locusctl debug log locus=info,locus_compositor=debug`: requests
-   Locus does not act on (`set_fullscreen`, `unset_fullscreen`,
-   `set_maximized`, `unset_maximized`, `set_minimized`,
-   `show_window_menu`) log `window request ignored` with the request and
+   Locus does not act on (`set_maximized`, `unset_maximized`,
+   `set_minimized`, `show_window_menu`) log `window request ignored` with the request and
    app id. A buffer drawn by an unannounced toplevel logs a `warn` once
    per toplevel at the default filter. `locusctl debug log` alone prints
    the filter; it lasts until Locus exits, `RUST_LOG` sets the start.

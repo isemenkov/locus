@@ -574,6 +574,7 @@ mod tests {
             id: output,
             name: OutputName::new("DP-1").unwrap(),
             area: Rect::new(Point::origin(), Size::new(1920.0, 1080.0)),
+            bounds: None,
             scale: Scale::new(1.0),
         }];
         for n in 1..=3 {

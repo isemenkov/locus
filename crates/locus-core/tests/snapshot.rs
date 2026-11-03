@@ -57,6 +57,7 @@ fn populated() -> StateSnapshot {
                 layout: LayoutKind::Scroll,
                 scroll: ScrollOffset(960.0),
                 focus: Some(window(2)),
+                fullscreen: None,
                 urgent: false,
                 columns: vec![
                     column(1, "foot"),
@@ -89,6 +90,7 @@ fn populated() -> StateSnapshot {
                 layout: LayoutKind::Grid,
                 scroll: ScrollOffset(0.0),
                 focus: Some(window(3)),
+                fullscreen: Some(window(3)),
                 urgent: true,
                 columns: vec![column(3, "mpv")],
                 track: None,

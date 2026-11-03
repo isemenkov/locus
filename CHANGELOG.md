@@ -7,6 +7,16 @@ pins one release through its `tag`; `locus-bar` and `locus-wallpaper` must
 come from the same one. Every change has its own version; versions marked
 `(untagged)` have no tag and are reached only through a branch or commit.
 
+## [0.5.30] - 2026-11-03 (untagged)
+
+### Added
+
+- Windows that ask for fullscreen (Flameshot's capture overlay, video
+  players) cover their whole output, above the bar, until they leave
+  fullscreen, close or lose focus. A window that asks before it first
+  draws opens straight into fullscreen. `locusctl debug state` shows the
+  fullscreen window of each workspace.
+
 ## [0.5.29] - 2026-11-03 (untagged)
 
 ### Fixed

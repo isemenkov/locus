@@ -8,7 +8,7 @@ use locus_core::{
 use locus_layout::{border_content, place_scratchpad};
 
 use crate::effect::AnimationRequest;
-use crate::model::{Home, Location};
+use crate::model::{Configured, Home, Location};
 use crate::scene::Scene;
 use crate::{Effect, State};
 
@@ -23,7 +23,7 @@ pub(crate) struct Outbox {
 /// settled state.
 #[derive(Debug, PartialEq)]
 pub(crate) struct Observed {
-    configured: FastMap<WindowId, (Size<Logical>, bool)>,
+    configured: FastMap<WindowId, Configured>,
     keyboard_focus: Option<WindowId>,
     focused_workspace: Option<WorkspaceId>,
     layouts: BTreeMap<WorkspaceId, LayoutKind>,
@@ -48,7 +48,8 @@ impl State {
     /// Arranges every workspace of every connected output, stores the
     /// clamped scroll and records each window's configured size (the
     /// content inside the border) and visibility; the keyboard focus stops
-    /// being urgent and stale focus origins are dropped. While no output
+    /// being urgent, stale focus origins are dropped and fullscreen ends
+    /// for windows that lost the track focus. While no output
     /// is connected, configured state stays as it was. Pending windows are
     /// predicted last, against the settled model.
     pub(crate) fn settle(&mut self) {
@@ -62,6 +63,7 @@ impl State {
         }
         for workspace in self.pools.iter_mut().flat_map(|pool| &mut pool.workspaces) {
             workspace.forget_stale_origin();
+            workspace.forget_stale_fullscreen();
         }
         let Some(fallback) = self.pools[self.focused].area() else {
             return;
@@ -69,7 +71,7 @@ impl State {
         let style = self.config.style;
         let width = self.config.border_width;
         for pool in &mut self.pools {
-            let Some(area) = pool.area() else {
+            let (Some(area), Some(bounds)) = (pool.area(), pool.bounds()) else {
                 continue;
             };
             let active = pool.active;
@@ -78,10 +80,18 @@ impl State {
                 workspace.scroll = arrangement.scroll;
                 for tile in arrangement.tiles {
                     if let Some(entry) = self.windows.get_mut(&tile.window) {
-                        entry.configured = Some((
-                            border_content(tile.rect, width).size,
-                            i == active && tile.visible,
-                        ));
+                        entry.configured = Some(if workspace.fullscreen == Some(tile.window) {
+                            Configured {
+                                size: bounds.size,
+                                visible: i == active,
+                                fullscreen: true,
+                            }
+                        } else {
+                            Configured::new(
+                                border_content(tile.rect, width).size,
+                                i == active && tile.visible && workspace.fullscreen.is_none(),
+                            )
+                        });
                     }
                 }
             }
@@ -100,7 +110,7 @@ impl State {
                 .unwrap_or(fallback);
             let max = border_content(area, width).size;
             let size = size.map_or(Size::zero(), |size| fit(size, max));
-            configured.push((id, (size, frame.drawn.contains_key(&id))));
+            configured.push((id, Configured::new(size, frame.drawn.contains_key(&id))));
         }
         for pad in &self.pads {
             let Some(window) = pad.state.window() else {
@@ -108,11 +118,11 @@ impl State {
             };
             let state = if let Some(area) = pad.state.shown_on().and_then(|p| self.pools[p].area())
             {
-                (border_content(area, width).size, true)
+                Configured::new(border_content(area, width).size, true)
             } else {
                 let last = self.windows.get(&window).and_then(|e| e.configured);
                 let fallback = border_content(fallback, width).size;
-                (last.map_or(fallback, |(size, _)| size), false)
+                Configured::new(last.map_or(fallback, |c| c.size), false)
             };
             configured.push((window, state));
         }
@@ -204,10 +214,15 @@ impl State {
         let mut effects = outbox.commands;
 
         for id in self.configure_order() {
-            if let Some((size, visible)) = after.configured.get(&id).copied()
-                && before.configured.get(&id) != Some(&(size, visible))
+            if let Some(configured) = after.configured.get(&id).copied()
+                && before.configured.get(&id) != Some(&configured)
             {
-                effects.push(Effect::Configure { id, size, visible });
+                effects.push(Effect::Configure {
+                    id,
+                    size: configured.size,
+                    visible: configured.visible,
+                    fullscreen: configured.fullscreen,
+                });
             }
         }
 

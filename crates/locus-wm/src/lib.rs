@@ -44,6 +44,10 @@
 //!   pad expires on the first event (usually [`Event::Tick`]) after
 //!   `scratchpad_timeout` at which no pending window would claim it. At
 //!   most one is open per output.
+//! - **Fullscreen** is a window state: a tile that is its workspace's
+//!   track focus and asks for it ([`Event::WindowFullscreen`]) keeps its
+//!   column but is drawn alone over the whole output, without border,
+//!   until it leaves fullscreen, unmaps or loses the track focus.
 //! - **Animation**: [`Effect::StartAnimation`] for windows that move on the
 //!   output they stay on, and for scratchpads sliding in and out.
 //! - **Borders** take space: a tile's or scratchpad's rect is its frame and

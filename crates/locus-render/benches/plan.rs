@@ -32,6 +32,7 @@ fn state(n: u64) -> State {
             id: OUTPUT,
             name: OutputName::new("DP-1").unwrap(),
             area: Rect::<Logical>::new(Point::origin(), Size::new(2560.0, 1440.0)),
+            bounds: None,
             scale: Scale::new(1.0),
         },
         &clock,

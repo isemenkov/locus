@@ -25,6 +25,8 @@ pub(crate) struct WindowEntry {
     /// An activation asked for before the first buffer: `true` if its
     /// token was fresh.
     pub(crate) activation: Option<bool>,
+    /// Fullscreen asked for before the initial commit announced it.
+    pub(crate) fullscreen: bool,
     /// A buffer it drew while unannounced was logged.
     pub(crate) warned_unannounced: bool,
 }
@@ -58,6 +60,7 @@ impl Windows {
                 has_buffer: false,
                 outputs: HashSet::new(),
                 activation: None,
+                fullscreen: false,
                 warned_unannounced: false,
             },
         );
@@ -122,6 +125,7 @@ impl Windows {
         entry.size = None;
         entry.has_buffer = false;
         entry.activation = None;
+        entry.fullscreen = false;
         self.ids.remove(&id);
         Some(id)
     }

@@ -14,6 +14,9 @@ pub(crate) struct OutputSlot {
     pub(crate) id: OutputId,
     pub(crate) name: OutputName,
     pub(crate) area: Rect<Logical>,
+    /// The whole output, bar zones included: what a fullscreen window
+    /// covers.
+    pub(crate) bounds: Rect<Logical>,
     pub(crate) scale: Scale,
 }
 
@@ -26,6 +29,8 @@ pub(crate) struct Workspace {
     /// `(opened, origin)`: `opened` took the focus from `origin` when it
     /// mapped and has held it since.
     pub(crate) origin: Option<(WindowId, WindowId)>,
+    /// The column drawn over the whole output; always the track focus.
+    pub(crate) fullscreen: Option<WindowId>,
 }
 
 impl Workspace {
@@ -36,6 +41,7 @@ impl Workspace {
             focus: None,
             scroll: ScrollOffset::default(),
             origin: None,
+            fullscreen: None,
         }
     }
 
@@ -83,6 +89,13 @@ impl Workspace {
         Some(column)
     }
 
+    /// Ends fullscreen once its window lost the track focus or left.
+    pub(crate) fn forget_stale_fullscreen(&mut self) {
+        if self.fullscreen.is_some() && self.fullscreen != self.focus {
+            self.fullscreen = None;
+        }
+    }
+
     /// Drops the origin once its window lost the focus or the origin left.
     pub(crate) fn forget_stale_origin(&mut self) {
         if let Some((opened, origin)) = self.origin
@@ -126,6 +139,10 @@ impl Pool {
         self.output.as_ref().map(|slot| slot.area)
     }
 
+    pub(crate) fn bounds(&self) -> Option<Rect<Logical>> {
+        self.output.as_ref().map(|slot| slot.bounds)
+    }
+
     pub(crate) fn workspace_id(&self, index: usize) -> Option<WorkspaceId> {
         Some(WorkspaceId {
             output: self.output.as_ref()?.id,
@@ -150,8 +167,29 @@ pub(crate) fn workspace_number(index: usize) -> Option<WorkspaceNumber> {
 pub(crate) struct WindowEntry {
     pub(crate) props: WindowProps,
     pub(crate) location: Location,
-    /// What the compositor was last told: size and visibility.
-    pub(crate) configured: Option<(Size<Logical>, bool)>,
+    /// What the compositor was last told.
+    pub(crate) configured: Option<Configured>,
+    /// The last size the client committed.
+    pub(crate) reported: Option<Size<Logical>>,
+}
+
+/// A window's configure: content size, whether it is drawn, and whether
+/// it is fullscreen.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Configured {
+    pub(crate) size: Size<Logical>,
+    pub(crate) visible: bool,
+    pub(crate) fullscreen: bool,
+}
+
+impl Configured {
+    pub(crate) fn new(size: Size<Logical>, visible: bool) -> Self {
+        Self {
+            size,
+            visible,
+            fullscreen: false,
+        }
+    }
 }
 
 /// A window known before its first buffer, and where it would land if it
@@ -159,12 +197,14 @@ pub(crate) struct WindowEntry {
 #[derive(Clone, Debug)]
 pub(crate) struct PendingWindow {
     pub(crate) props: WindowProps,
+    /// Asked for fullscreen before it drew.
+    pub(crate) fullscreen: bool,
     pub(crate) landing: Landing,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub(crate) struct Landing {
-    pub(crate) configured: Option<(Size<Logical>, bool)>,
+    pub(crate) configured: Option<Configured>,
     pub(crate) output: Option<OutputId>,
     /// The scratchpad it would claim.
     pub(crate) pad: Option<usize>,

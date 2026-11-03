@@ -111,6 +111,7 @@ impl State {
             layout: workspace.layout,
             scroll: workspace.scroll,
             focus: workspace.focus,
+            fullscreen: workspace.fullscreen,
             urgent: self.urgent.iter().any(|&id| self.home_of(id) == Some(home)),
             columns: workspace
                 .columns

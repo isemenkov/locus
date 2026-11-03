@@ -5,7 +5,7 @@ Decisions already made in the design discussion, restated as constraints:
 | Area | Decision |
 | --- | --- |
 | Tiling | Strict. Regular toplevels never float. Only dialogs/transients float, as centered overlays. |
-| Layouts | `Scroll` (default), `Stack`, `Grid`. Fullscreen is not a layout (merged into Stack). Per-workspace; cycle + direct select; switching keeps order and focus. |
+| Layouts | `Scroll` (default), `Stack`, `Grid`. Fullscreen is not a layout (merged into Stack); client-requested fullscreen (`set_fullscreen`) is a window state that covers the output, bar included, until it ends. Per-workspace; cycle + direct select; switching keeps order and focus. |
 | Scroll track | Horizontal 1D. Windows always full height (no vertical resize). Default width = full output width, horizontally resizable. New windows append at the end. Manual reorder. Hard stops at both ends. Closing a middle window slides neighbours together. |
 | Workspaces | Configurable count, exist when empty, numbered + optional label/icon. Each remembers layout, scroll position, window order, focus. |
 | Multi-monitor | Independent workspace pool per output. Windows movable between outputs. Output focus is its own shortcut. |

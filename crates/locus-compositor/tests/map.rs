@@ -4,7 +4,7 @@ mod common;
 
 use std::time::Duration;
 
-use common::{Harness, OUTPUT, ToplevelState, config};
+use common::{Anchor, Harness, OUTPUT, ToplevelState, config};
 use locus_compositor::Layer;
 use locus_core::{LayoutKind, Point, Rect, Size};
 use wayland_protocols::xdg::shell::client::xdg_toplevel::XdgToplevel;
@@ -213,11 +213,50 @@ fn popups_are_configured_inside_the_output() {
     assert!(h.snapshot().overlays.is_empty(), "popups never reach wm");
 }
 
-fn requested_before_first_commit_tiles(setup: impl FnOnce(&XdgToplevel)) {
+#[test]
+fn fullscreen_before_the_first_commit_covers_the_output() {
     let mut h = Harness::new(config().default_width(0.5).build());
     let mut client = h.client();
     client.toplevel(&mut h.comp, "a");
-    let b = client.pending_toplevel_with(&mut h.comp, "b", setup);
+    let b = client.pending_toplevel_with(&mut h.comp, "b", |t| t.set_fullscreen(None));
+    assert_eq!(client.window(&b).configures.len(), 1, "one configure");
+    let configure = client.last_configure(&b);
+    assert_eq!(configure.size, (1920, 1080));
+    assert!(configure.states.contains(&ToplevelState::Fullscreen));
+
+    client.draw(&mut h.comp, &b.surface, 1920, 1080);
+    let (a_id, b_id) = (h.id("a"), h.id("b"));
+    let snapshot = h.snapshot();
+    let columns: Vec<_> = snapshot.workspaces[0]
+        .columns
+        .iter()
+        .map(|c| c.window)
+        .collect();
+    assert_eq!(columns, [a_id, b_id], "it keeps its column");
+    assert_eq!(snapshot.workspaces[0].fullscreen, Some(b_id));
+    assert_eq!(snapshot.focused_window, Some(b_id));
+    let frame = h.frame(OUTPUT);
+    assert!(frame.iter().all(|l| l.window() != Some(a_id)), "{frame:#?}");
+    assert!(
+        frame.contains(&Layer::Surface {
+            window: b_id,
+            content: Rect::new(Point::origin(), Size::new(1920.0, 1080.0)),
+            clip_radius: 0.0,
+        }),
+        "{frame:#?}"
+    );
+    assert!(
+        !frame.iter().any(|l| matches!(l, Layer::Border { .. })),
+        "{frame:#?}"
+    );
+}
+
+#[test]
+fn maximize_before_the_first_commit_opens_a_tile() {
+    let mut h = Harness::new(config().default_width(0.5).build());
+    let mut client = h.client();
+    client.toplevel(&mut h.comp, "a");
+    let b = client.pending_toplevel_with(&mut h.comp, "b", XdgToplevel::set_maximized);
     assert_eq!(client.window(&b).configures.len(), 1, "one configure");
     assert_eq!(client.last_configure(&b).size, (960, 1080));
 
@@ -235,24 +274,75 @@ fn requested_before_first_commit_tiles(setup: impl FnOnce(&XdgToplevel)) {
 }
 
 #[test]
-fn fullscreen_before_the_first_commit_opens_a_tile() {
-    requested_before_first_commit_tiles(|toplevel| toplevel.set_fullscreen(None));
+fn fullscreen_after_mapping_covers_the_output_until_unset() {
+    let mut h = Harness::new(config().default_width(0.5).build());
+    let mut client = h.client();
+    let a = client.toplevel(&mut h.comp, "a");
+    let a_id = h.id("a");
+
+    a.role.set_fullscreen(None);
+    client.roundtrip(&mut h.comp);
+    let configure = client.last_configure(&a);
+    assert_eq!(configure.size, (1920, 1080));
+    assert!(configure.states.contains(&ToplevelState::Fullscreen));
+    assert_eq!(h.snapshot().workspaces[0].fullscreen, Some(a_id));
+
+    a.role.unset_fullscreen();
+    client.roundtrip(&mut h.comp);
+    let configure = client.last_configure(&a);
+    assert_eq!(configure.size, (960, 1080));
+    assert!(!configure.states.contains(&ToplevelState::Fullscreen));
+    assert_eq!(h.snapshot().workspaces[0].fullscreen, None);
 }
 
 #[test]
-fn maximize_before_the_first_commit_opens_a_tile() {
-    requested_before_first_commit_tiles(XdgToplevel::set_maximized);
+fn a_fullscreen_request_not_granted_still_gets_a_configure() {
+    let mut h = Harness::new(config().default_width(0.5).build());
+    let mut client = h.client();
+    let a = client.toplevel(&mut h.comp, "a");
+    client.toplevel(&mut h.comp, "b");
+    let before = client.window(&a).configures.len();
+
+    a.role.set_fullscreen(None);
+    client.roundtrip(&mut h.comp);
+    assert_eq!(client.window(&a).configures.len(), before + 1);
+    let configure = client.last_configure(&a);
+    assert!(!configure.states.contains(&ToplevelState::Fullscreen));
+    assert_eq!(h.snapshot().workspaces[0].fullscreen, None);
 }
 
 #[test]
-fn fullscreen_after_mapping_changes_nothing() {
+fn a_fullscreen_window_is_drawn_above_the_bar() {
+    let mut h = Harness::new(config().build());
+    let mut client = h.client();
+    client.bar(&mut h.comp, None, Anchor::Top, 28);
+    let a = client.toplevel(&mut h.comp, "a");
+    a.role.set_fullscreen(None);
+    client.roundtrip(&mut h.comp);
+    assert_eq!(client.last_configure(&a).size, (1920, 1080));
+    client.draw(&mut h.comp, &a.surface, 1920, 1080);
+    let a_id = h.id("a");
+
+    let frame = h.frame(OUTPUT);
+    let shell = frame
+        .iter()
+        .position(|l| matches!(l, Layer::Shell { .. }))
+        .expect("bar drawn");
+    let window = frame
+        .iter()
+        .position(|l| l.window() == Some(a_id))
+        .expect("window drawn");
+    assert!(shell < window, "{frame:#?}");
+}
+
+#[test]
+fn maximize_after_mapping_changes_nothing() {
     let mut h = Harness::new(config().default_width(0.5).build());
     let mut client = h.client();
     let a = client.toplevel(&mut h.comp, "a");
     let before = client.window(&a).configures.len();
     let column = h.snapshot().workspaces[0].columns[0].clone();
 
-    a.role.set_fullscreen(None);
     a.role.set_maximized();
     client.roundtrip(&mut h.comp);
     assert_eq!(client.window(&a).configures.len(), before, "no configure");
