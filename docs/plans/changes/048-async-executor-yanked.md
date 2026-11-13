@@ -80,10 +80,14 @@ touches only `async-executor`.
 
 | Planned | Implemented | Why |
 | --- | --- | --- |
+| 1.14.1 MSRV 1.63 | MSRV 1.65 | 1.14.0 raised it; still within the workspace's 1.99 |
+| `### Security` or `### Changed` | `### Security` | 1.14.1 fixes a use-after-free in `Executor::drop` that 1.14.0 introduced (smol-rs/async-executor#164) |
 
 ## Status
 
-planned.
+done 2026-11-13: workspace at 0.6.1 (untagged), `async-executor` 1.14.1,
+lockfile moved only that crate and the workspace's own versions, no code
+change, `make ci` green (warns `tag due: 0.6.1: security fix`).
 
 | Deferred | Why | Where it would go |
 | --- | --- | --- |

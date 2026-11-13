@@ -7,6 +7,13 @@ pins one release through its `tag`; `locus-bar`, `locus-wallpaper` and
 `locus-polkit` must come from the same one. Every change has its own version; versions marked
 `(untagged)` have no tag and are reached only through a branch or commit.
 
+## [0.6.1] - 2026-11-13 (untagged)
+
+### Security
+
+- `async-executor` 1.14.1 replaces the yanked 1.14.0, which could use
+  freed memory when a waker fired while an executor was being dropped.
+
 ## [0.6.0] - 2026-11-13
 
 IPC protocol version 1; event log format version 1.

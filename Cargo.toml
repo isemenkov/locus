@@ -3,7 +3,7 @@ resolver = "3"
 members = ["crates/*", "xtask"]
 
 [workspace.package]
-version = "0.6.0"
+version = "0.6.1"
 edition = "2024"
 rust-version = "1.99"
 license = "MIT OR Apache-2.0"
@@ -50,7 +50,7 @@ jiff = { version = "0.2.38", default-features = false, features = ["std"] }
 pipewire = "0.10.1"
 zbus = { version = "6.2.0", default-features = false, features = ["default-rt", "proxy", "service"] }
 async-channel = "2.5.0"
-async-executor = "1.14.0"
+async-executor = "1.14.1"
 futures-lite = "2.6.1"
 zruntime = { version = "0.2.1", default-features = false, features = ["runtime", "helper"] }
 freedesktop-icons = "0.4.0"
