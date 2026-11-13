@@ -137,6 +137,18 @@ An image that cannot be read is logged once and its outputs show the
 colour (else `.background(..)`). Do not also autostart `swaybg`: two
 wallpaper programs stack their surfaces and the later one wins.
 
+## Polkit agent
+
+From the next tagged version Locus registers its own polkit agent,
+`locus-polkit`, another separate program the compositor starts and
+restarts: when something asks for an administrator's password
+(`pkexec`, `systemctl`, a package manager) every output dims and the
+focused one asks for it; the typed characters are never shown. Install
+it from the same Locus version, like the bar. Do not also autostart
+another agent (`lxqt-policykit-agent`, `polkit-gnome`): only one can
+serve a session. To keep another agent, turn Locus's off with
+`.polkit(Polkit::new().enabled(false))`.
+
 ## Screen sharing, locking and idle
 
 Screenshots (`grim`) and recording (`wf-recorder`) work out of the box.
@@ -194,7 +206,7 @@ Config::builder()
 ## Starting Locus from a display manager
 
 `cargo xtask install` in a Locus checkout builds `locus`, `locus-bar`,
-`locus-wallpaper` and `locusctl` in release and installs them with the
+`locus-wallpaper`, `locus-polkit` and `locusctl` in release and installs them with the
 `locus-session` launcher, the session entry and the portals file (`--prefix`, default
 `/usr/local`; `--destdir` for packaging):
 

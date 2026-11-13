@@ -131,6 +131,62 @@ fn bindings_still_fire_while_a_layer_has_the_keyboard() {
 }
 
 #[test]
+fn the_polkit_prompt_gets_bindings_except_layout_switches() {
+    let mut h = Harness::new(
+        config()
+            .bind(
+                Modifiers::SUPER,
+                Key::_2,
+                Action::FocusWorkspace(WorkspaceRef::Number(WorkspaceNumber::new(2).unwrap())),
+            )
+            .bind(Modifiers::SUPER, Key::l, Action::NextKeyboardLayout)
+            .build(),
+    );
+    let mut agent = h.client();
+    let shell = agent.layer_surface_named(
+        &mut h.comp,
+        None,
+        ShellLayer::Overlay,
+        "locus-polkit",
+        |role| {
+            role.set_size(400, 300);
+            role.set_keyboard_interactivity(KeyboardInteractivity::Exclusive);
+        },
+    );
+    let surface = shell.surface.clone();
+    agent.draw(&mut h.comp, &surface, 400, 300);
+    h.idle();
+    agent.roundtrip(&mut h.comp);
+    assert_eq!(
+        agent.data.focus.last(),
+        Some(&Some(agent.surface_index(&surface)))
+    );
+
+    h.press(&[key::LEFTMETA, key::N2]);
+    agent.roundtrip(&mut h.comp);
+    assert_eq!(h.snapshot().outputs[0].active_workspace.get().get(), 1);
+    assert!(
+        agent.data.keys.contains(&(key::N2, true)),
+        "the prompt gets the key: {:?}",
+        agent.data.keys
+    );
+
+    agent.data.keys.clear();
+    h.press(&[key::LEFTMETA, key::L]);
+    agent.roundtrip(&mut h.comp);
+    assert!(
+        agent.data.keys.iter().all(|&(k, _)| k != key::L),
+        "the layout switch runs: {:?}",
+        agent.data.keys
+    );
+
+    agent.unmap(&mut h.comp, &surface);
+    h.idle();
+    h.press(&[key::LEFTMETA, key::N2]);
+    assert_eq!(h.snapshot().outputs[0].active_workspace.get().get(), 2);
+}
+
+#[test]
 fn on_demand_layer_takes_the_keyboard_on_click_only() {
     let mut h = harness();
     let mut apps = h.client();

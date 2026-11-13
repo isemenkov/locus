@@ -8,9 +8,9 @@ use locus_config::{
     BarConfig, BatteryOptions, Binding, BluetoothOptions, ClickCommands, ClockOptions, Config,
     ConfigErrors, CpuOptions, Decoration, InputConfig, Key, KeyboardConfig, KeyboardLayoutOptions,
     LayoutIconSizes, LayoutOptions, MemoryOptions, MinimapStyle, ModeConfig, Modifiers,
-    MprisOptions, NetSpeedOptions, NetworkOptions, Output, RuleBuilder, Scratchpad, ScratchpadDef,
-    TemperatureOptions, TitleOptions, TrayOptions, VolumeOptions, Wallpaper, WallpaperImage, Wheel,
-    WidgetConfig, WidgetStyle, WorkspaceDef, WorkspacesOptions, cmd,
+    MprisOptions, NetSpeedOptions, NetworkOptions, Output, Polkit, RuleBuilder, Scratchpad,
+    ScratchpadDef, TemperatureOptions, TitleOptions, TrayOptions, VolumeOptions, Wallpaper,
+    WallpaperImage, Wheel, WidgetConfig, WidgetStyle, WorkspaceDef, WorkspacesOptions, cmd,
 };
 use locus_core::{Action, ScratchpadName, WindowProps, WorkspaceNumber, WorkspaceRef};
 
@@ -1580,4 +1580,43 @@ fn hand_written_wallpapers_are_checked_without_locations() {
         .workspaces
         .insert(ws(1), WallpaperImage::new("/b.jpg"));
     config.validate().unwrap();
+}
+
+#[test]
+fn polkit_dim_and_font_are_checked_at_the_call() {
+    let line = line!() + 1;
+    let found = errors(
+        Config::builder()
+            .polkit(
+                Polkit::new()
+                    .dim(1.5)
+                    .font(Vec::<String>::new())
+                    .accent("blue"),
+            )
+            .build(),
+    );
+    assert_eq!(found.codes(), ["invalid_color", "polkit", "polkit"]);
+    let lines: Vec<u32> = found
+        .errors()
+        .iter()
+        .map(|e| e.location().unwrap().line())
+        .collect();
+    assert_eq!(lines, [line + 6, line + 2, line + 2]);
+    let rendered = found.to_string();
+    assert!(
+        rendered.contains("error[polkit]: polkit: `dim` is 1.5; expected a number in 0..=1"),
+        "{rendered}"
+    );
+    let mut config = Config::default();
+    config.polkit.dim = f32::NAN;
+    let hand = errors(config);
+    assert_eq!(hand.codes(), ["polkit"]);
+    assert!(hand.errors()[0].location().is_none());
+    for dim in [0.0, 1.0] {
+        Config::builder()
+            .polkit(Polkit::new().dim(dim))
+            .build()
+            .validate()
+            .unwrap();
+    }
 }

@@ -6,8 +6,8 @@ use locus_config::anim::{AnimationConfig, Easing};
 use locus_config::rules::{Matcher, Pattern, Rule, RuleEffects, RuleExample, RuleName};
 use locus_config::{
     Appearance, BarConfig, Binding, Color, Config, InputConfig, Key, KeyboardConfig, Modifiers,
-    Output, RuleBuilder, Scratchpad, ScratchpadDef, Wallpaper, WallpaperImage, WallpaperMode,
-    WorkspaceDef, cmd,
+    Output, Polkit, PolkitConfig, RuleBuilder, Scratchpad, ScratchpadDef, Wallpaper,
+    WallpaperImage, WallpaperMode, WorkspaceDef, cmd,
 };
 use locus_core::{
     Action, ColumnWidth, LayoutKind, OutputName, Proportion, ScratchpadName, WindowProps,
@@ -367,4 +367,37 @@ fn wallpapers_default_and_per_workspace_last_call_wins() {
         }
     );
     config.validate().unwrap();
+}
+
+#[test]
+fn polkit_defaults_and_builder() {
+    let config = Config::builder().build();
+    assert_eq!(config.polkit, PolkitConfig::default());
+    assert!(config.polkit.enabled);
+    assert!((config.polkit.dim - 0.6).abs() < f32::EPSILON);
+    let config = Config::builder()
+        .polkit(
+            Polkit::new()
+                .enabled(false)
+                .font(["Iosevka", "monospace"])
+                .dim(0.8)
+                .background("#101010")
+                .text("#eeeeee")
+                .accent("#7aa2f7")
+                .error("#ff0000"),
+        )
+        .build();
+    assert_eq!(
+        config.polkit,
+        PolkitConfig {
+            enabled: false,
+            font: Some(vec!["Iosevka".into(), "monospace".into()]),
+            dim: 0.8,
+            background: Some(Color::rgb(0x10, 0x10, 0x10)),
+            text: Some(Color::rgb(0xee, 0xee, 0xee)),
+            accent: Some(Color::rgb(0x7a, 0xa2, 0xf7)),
+            error: Some(Color::rgb(0xff, 0, 0)),
+        }
+    );
+    assert!(!config.validate().unwrap().polkit().enabled);
 }

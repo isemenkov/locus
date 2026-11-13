@@ -19,6 +19,13 @@ enum Intercepted {
     Vt(i32),
 }
 
+fn switches_layout(action: &Action) -> bool {
+    matches!(
+        action,
+        Action::NextKeyboardLayout | Action::PrevKeyboardLayout
+    )
+}
+
 /// The VT an `XF86Switch_VT_n` keysym switches to.
 pub(crate) fn vt_switch(keysym: Keysym) -> Option<i32> {
     let first = Keysym::XF86_Switch_VT_1.raw();
@@ -31,7 +38,8 @@ impl LocusState {
     /// runs its action and is never seen by the client, nor is its release.
     /// On a backend with a session, a VT switch keysym switches VTs before
     /// bindings are looked up. While the session is locked no binding
-    /// runs; every other key goes to the lock surface.
+    /// runs; every other key goes to the lock surface. While the polkit
+    /// prompt holds the keyboard only layout switches run.
     pub(crate) fn key(&mut self, keycode: Keycode, key_state: KeyState, time: u32) {
         self.input_activity();
         self.seal_input_method();
@@ -74,10 +82,10 @@ impl LocusState {
                     return FilterResult::Forward;
                 };
                 match state.shell.keymap.lookup(modifiers(mods), level1) {
-                    Some(action) => {
+                    Some(action) if !state.polkit_prompt() || switches_layout(action) => {
                         FilterResult::Intercept(Some(Intercepted::Action(action.clone())))
                     }
-                    None => FilterResult::Forward,
+                    _ => FilterResult::Forward,
                 }
             },
         );

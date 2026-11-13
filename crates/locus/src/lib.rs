@@ -56,7 +56,8 @@ pub use locus_config as config;
 /// output. Either way `locus-bar` runs beside it, restarted when it exits,
 /// if the config enables the bar and one is found (`LOCUS_BAR`, next to
 /// this executable, or on `PATH`), and likewise `locus-wallpaper`
-/// (`LOCUS_WALLPAPER`) if the config names a wallpaper image. X11 apps
+/// (`LOCUS_WALLPAPER`) if the config names a wallpaper image and
+/// `locus-polkit` (`LOCUS_POLKIT`) unless the config turns it off. X11 apps
 /// run through `xwayland-satellite` (`LOCUS_XWAYLAND_SATELLITE`, else on
 /// `PATH`), started when the first one connects; children get its
 /// `DISPLAY` unless the config turns `xwayland` off. A startup or runtime failure prints

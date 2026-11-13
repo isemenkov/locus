@@ -55,7 +55,7 @@ locus-compositor/src/
   outputs.rs        pure: pick_mode, arrange, configured (output config over a backend's spec)
   pacing.rs         pure: per-output vblank pacing state (Idle / Pending { redraw } / Paused)
                     and the frame held for its vblank
-  client_supervisor.rs ClientSpec, Handoffs; spawns locus-bar and locus-wallpaper with their hand-offs
+  client_supervisor.rs ClientSpec, Handoffs; spawns locus-bar, locus-wallpaper and locus-polkit with their hand-offs
                     on stdin (non-blocking, written from a calloop source), restarts with backoff
   frame_stats.rs    per-output ring of the last 600 frames: CPU time, damaged share, layer count
   log_control.rs    LogControl: the log filter seam behind the `log_filter` IPC request
@@ -130,7 +130,11 @@ locus-compositor/src/
   `top`/`overlay` takes the keyboard while mapped (the newest such
   surface wins); `exclusive` below the scene and `on_demand` take it on a
   click and lose it on a click on a window or when unmapped; `none`
-  never. Bindings stay live whoever has the keyboard. Layer popups
+  never. Bindings stay live whoever has the keyboard, except while
+  `locus-polkit`'s prompt (an exclusive layer of namespace
+  `locus-polkit`) is the keyboard focus: then only the keyboard layout
+  switches run and every other bound key reaches the prompt; VT
+  switches still switch. Layer popups
   (`get_popup`) are placed by their positioner inside the layer's output,
   drawn above every surface of the layer's level once they have a buffer,
   and hit before them.
@@ -302,16 +306,18 @@ locus-compositor/src/
   before handling the event, so a click lands as usual; keyboard input
   does not show it. winit hides the host cursor. Children inherit the user's
   `XCURSOR_*` from the environment; nothing is set.
-- **Client supervisors.** One `ClientSupervisor` each for the bar and
-  the wallpaper, set by `HeadlessSpec.bar` and `.wallpaper`:
-  `ClientSpec { Disabled, Auto, Command }` (headless default `Disabled`;
-  winit, udev and the `locus` binary `Auto`: `LOCUS_BAR` /
-  `LOCUS_WALLPAPER`, else the binary of that name beside the executable,
-  else on `PATH`). The bar runs when the config enables it, the
-  wallpaper when the config names an image. Each is spawned through
-  `spawn.rs` with stdin piped, gets its hand-off (`BarHandoff`,
-  `WallpaperHandoff`) as one JSON object and stdin closed; the wallpaper
-  starts first, both before autostart. The 1 s tick notices an exit;
+- **Client supervisors.** One `ClientSupervisor` each for the bar, the
+  wallpaper and the polkit agent, set by `HeadlessSpec.bar`,
+  `.wallpaper` and `.polkit`: `ClientSpec { Disabled, Auto, Command }`
+  (headless default `Disabled`; winit, udev and the `locus` binary
+  `Auto`: `LOCUS_BAR` / `LOCUS_WALLPAPER` / `LOCUS_POLKIT`, else the
+  binary of that name beside the executable, else on `PATH`). The bar
+  runs when the config enables it, the wallpaper when the config names
+  an image, the polkit agent unless the config turns it off
+  ([polkit](polkit.md)). Each is spawned through `spawn.rs` with stdin
+  piped, gets its hand-off (`BarHandoff`, `WallpaperHandoff`,
+  `PolkitHandoff`) as one JSON object and stdin closed; the wallpaper
+  starts first, then the bar, then the agent, all before autostart. The 1 s tick notices an exit;
   restarts wait 1 s doubling to 30 s, reset after 60 s alive; exit code
   3 or a failed spawn stops that client's supervision. Times come from
   the compositor clock.

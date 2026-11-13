@@ -700,6 +700,18 @@ impl Client {
         layer: ShellLayer,
         setup: impl FnOnce(&ZwlrLayerSurfaceV1),
     ) -> ShellSurface {
+        self.layer_surface_named(comp, output, layer, "test", setup)
+    }
+
+    /// [`Client::layer_surface`] with the layer namespace `namespace`.
+    pub(crate) fn layer_surface_named(
+        &mut self,
+        comp: &mut Compositor,
+        output: Option<&str>,
+        layer: ShellLayer,
+        namespace: &str,
+        setup: impl FnOnce(&ZwlrLayerSurfaceV1),
+    ) -> ShellSurface {
         let index = self.data.layers.len();
         self.data.layers.push(LayerData::default());
         let surface = self
@@ -726,7 +738,7 @@ impl Client {
                 &surface,
                 output.as_ref(),
                 layer,
-                "test".into(),
+                namespace.into(),
                 &self.qh,
                 index,
             );

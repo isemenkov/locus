@@ -13,7 +13,7 @@ use crate::layout::{LayoutError, LayoutStyle};
 use crate::rules::{Matcher, Pattern, Rule, RuleEffects, RuleError, RuleExample, RuleName};
 use crate::{
     Appearance, BarConfig, Binding, ColorError, Config, ConfigErrorKind, InputConfig, Key,
-    KeyboardConfig, Modifiers, Output, Wallpaper, Wheel, WheelBinding, WorkspaceDef,
+    KeyboardConfig, Modifiers, Output, Polkit, Wallpaper, Wheel, WheelBinding, WorkspaceDef,
 };
 
 /// A builder input that could not be turned into config data. Recorded
@@ -389,6 +389,15 @@ impl ConfigBuilder {
 
     pub fn input(mut self, input: InputConfig) -> Self {
         self.config.input = input;
+        self
+    }
+
+    /// The polkit agent's settings; it runs by default.
+    #[track_caller]
+    pub fn polkit(mut self, polkit: Polkit) -> Self {
+        self.config.pending.extend(polkit.pending);
+        self.config.polkit = polkit.config;
+        self.config.origins.polkit = Some(Location::caller());
         self
     }
 

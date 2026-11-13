@@ -31,6 +31,7 @@ pub mod format;
 mod input;
 mod keys;
 mod output;
+mod polkit;
 mod validate;
 mod wallpaper;
 
@@ -52,5 +53,6 @@ pub use input::{
 };
 pub use keys::{Binding, Key, Modifiers, Wheel, WheelBinding, key_to_lower};
 pub use output::{ModeConfig, Output, OutputConfig};
+pub use polkit::{Polkit, PolkitConfig, PolkitHandoff};
 pub use validate::{ShellConfig, ValidConfig, is_bar_text_name};
 pub use wallpaper::{Wallpaper, WallpaperConfig, WallpaperHandoff, WallpaperImage, WallpaperMode};

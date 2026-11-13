@@ -238,7 +238,6 @@ fn config() -> Config {
         "_JAVA_AWT_WM_NONREPARENTING",
     ]))
     .autostart(cmd(["dunst"]))
-    .autostart(cmd(["lxqt-policykit-agent"]))
     .autostart(cmd([
         "wl-paste", "-t", "text", "--watch", "clipman", "store",
     ]))

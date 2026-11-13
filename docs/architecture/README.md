@@ -34,6 +34,7 @@ Read in this order; each file stands alone.
 | [ipc.md](ipc.md) | `locus-ipc` and `locusctl` |
 | [bar.md](bar.md) | `locus-bar`: engine, widgets, providers, transport |
 | [wallpaper.md](wallpaper.md) | `locus-wallpaper`: per-workspace images |
+| [polkit.md](polkit.md) | `locus-polkit`: polkit authentication agent, password prompt |
 | [diagnostics.md](diagnostics.md) | Errors, logging, diagnostics |
 | [testing.md](testing.md) | Testing strategy per crate |
 | [morphly-map.md](morphly-map.md) | Morphly → Locus pattern map |

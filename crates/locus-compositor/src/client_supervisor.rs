@@ -1,5 +1,5 @@
-//! Keeps a first-party client (`locus-bar`, `locus-wallpaper`) running
-//! beside the compositor.
+//! Keeps a first-party client (`locus-bar`, `locus-wallpaper`,
+//! `locus-polkit`) running beside the compositor.
 //!
 //! The client is spawned like any child (so it gets `WAYLAND_DISPLAY`,
 //! `LOCUS_SOCKET` and `DISPLAY`) with its hand-off written to stdin as one
@@ -17,7 +17,7 @@ use std::process::{Child, ChildStdin, Stdio};
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
-use locus_config::{BarHandoff, ValidConfig, WallpaperHandoff};
+use locus_config::{BarHandoff, PolkitHandoff, ValidConfig, WallpaperHandoff};
 use locus_core::Command;
 use serde::Serialize;
 use smithay::reexports::calloop::generic::Generic;
@@ -42,7 +42,8 @@ pub enum ClientSpec {
     /// None.
     #[default]
     Disabled,
-    /// The client's environment variable (`LOCUS_BAR`, `LOCUS_WALLPAPER`),
+    /// The client's environment variable (`LOCUS_BAR`, `LOCUS_WALLPAPER`,
+    /// `LOCUS_POLKIT`),
     /// else the binary of its name next to the running executable, else on
     /// `PATH`; none found is a warning, not an error.
     Auto,
@@ -66,11 +67,25 @@ pub(crate) const WALLPAPER: Client = Client {
     env: "LOCUS_WALLPAPER",
 };
 
+pub(crate) const POLKIT: Client = Client {
+    name: "locus-polkit",
+    env: "LOCUS_POLKIT",
+};
+
 /// The clients' hand-offs, taken from the config before it is split.
 #[derive(Debug)]
 pub(crate) struct Handoffs {
     bar: BarHandoff,
     wallpaper: WallpaperHandoff,
+    polkit: PolkitHandoff,
+}
+
+/// One supervisor per first-party client.
+#[derive(Debug)]
+pub(crate) struct Supervisors {
+    pub(crate) bar: ClientSupervisor,
+    pub(crate) wallpaper: ClientSupervisor,
+    pub(crate) polkit: ClientSupervisor,
 }
 
 impl Handoffs {
@@ -78,25 +93,28 @@ impl Handoffs {
         Self {
             bar: BarHandoff::new(config, locus_ipc::PROTOCOL_VERSION),
             wallpaper: WallpaperHandoff::new(config, locus_ipc::PROTOCOL_VERSION),
+            polkit: PolkitHandoff::new(config, locus_ipc::PROTOCOL_VERSION),
         }
     }
 
-    /// The bar's and the wallpaper's supervisors: the bar when the config
-    /// enables it, the wallpaper when the config names an image.
+    /// The bar when the config enables it, the wallpaper when the config
+    /// names an image, the polkit agent when the config enables it.
     pub(crate) fn supervisors(
         &self,
         bar: ClientSpec,
         wallpaper: ClientSpec,
-    ) -> (ClientSupervisor, ClientSupervisor) {
-        (
-            ClientSupervisor::new(BAR, bar, self.bar.bar.enabled, &self.bar),
-            ClientSupervisor::new(
+        polkit: ClientSpec,
+    ) -> Supervisors {
+        Supervisors {
+            bar: ClientSupervisor::new(BAR, bar, self.bar.bar.enabled, &self.bar),
+            wallpaper: ClientSupervisor::new(
                 WALLPAPER,
                 wallpaper,
                 !self.wallpaper.wallpaper.is_empty(),
                 &self.wallpaper,
             ),
-        )
+            polkit: ClientSupervisor::new(POLKIT, polkit, self.polkit.enabled, &self.polkit),
+        }
     }
 }
 

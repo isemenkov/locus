@@ -54,7 +54,7 @@ fn config_is_valid() {
   icons, same on every output), appearance (border width + active/
   inactive/urgent colours, corner radius, background), keyboard (xkb
   RMLVO names, repeat, Num Lock at start), autostart, bar, outputs, input, xwayland,
-  wallpaper }`, all `Serialize + Deserialize`
+  wallpaper, polkit }`, all `Serialize + Deserialize`
   with `#[serde(default)]`. Scratchpad definitions stay in
   `WmConfig::scratchpads`; a pad key is an ordinary `ToggleScratchpad`
   binding. Wire forms: keys as raw keysym `u32`, modifiers as bitflags
@@ -103,6 +103,16 @@ fn config_is_valid() {
   the last call for a number wins. Empty by default: no wallpaper client
   runs and `appearance.background` shows. Handed to `locus-wallpaper` as
   `WallpaperHandoff { locus, protocol, wallpaper, background }` ([wallpaper](wallpaper.md)).
+- **Polkit.** `polkit: PolkitConfig { enabled (default `true`), font:
+  Option<Vec<String>>, dim: f32 (default `0.6`), background, text,
+  accent, error: Option<Color> }`. Builder
+  `.polkit(Polkit::new().enabled(..).font(..).dim(..).background(..)
+  .text(..).accent(..).error(..))`, colours as `#rrggbb[aa]` recorded
+  like other builder colours. Handed to `locus-polkit` as
+  `PolkitHandoff { locus, protocol, enabled, font, dim, background, text,
+  accent, error, corner_radius }` with fallbacks resolved: the bar's
+  font, `appearance.background`, the bar's foreground, the active and
+  urgent border colours ([polkit](polkit.md)).
 - **Builder errors.** Builder methods take plain inputs and never fail or
   panic. Bad input (a pad name with a space, workspace `0`, proportion
   `1.5`, a malformed colour, an invalid rule name) is recorded with the
@@ -125,7 +135,8 @@ fn config_is_valid() {
   refresh, two outputs at one position); input (`input`: `accel_speed`
   outside `-1..=1`); wallpaper (`wallpaper`: an empty path or one neither
   absolute nor starting with `~/`; `workspace_out_of_range` for a
-  workspace image above the count). Not errors: a wallpaper file that
+  workspace image above the count); polkit (`polkit`: `dim` non-finite
+  or outside `0..=1`, a set font stack that is empty). Not errors: a wallpaper file that
   does not exist (the client warns), no `Quit` binding, rule and output names
   (machine-specific), a configured mode the monitor does not offer
   (`warn!` naming the offered modes, then the size at its highest

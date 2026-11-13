@@ -257,6 +257,7 @@ pub(crate) struct LocusState {
     pub(crate) ipc: IpcServer,
     pub(crate) bar: ClientSupervisor,
     pub(crate) wallpaper: ClientSupervisor,
+    pub(crate) polkit: ClientSupervisor,
     #[cfg(feature = "xwayland")]
     pub(crate) xwayland: Option<crate::xwayland::Xwayland>,
     /// Every `Broadcast` effect so far, for tests.
@@ -401,6 +402,7 @@ impl LocusState {
             ipc: IpcServer::default(),
             bar: ClientSupervisor::none(client_supervisor::BAR),
             wallpaper: ClientSupervisor::none(client_supervisor::WALLPAPER),
+            polkit: ClientSupervisor::none(client_supervisor::POLKIT),
             #[cfg(feature = "xwayland")]
             xwayland: None,
             #[cfg(feature = "test-support")]

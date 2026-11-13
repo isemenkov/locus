@@ -18,6 +18,7 @@ locus/
     locus-compositor/         Smithay adapter: event loop, backends, protocols, input, effect executor
     locus-bar/                bar client: widget engine, providers, layer-shell transport
     locus-wallpaper/          wallpaper client: per-workspace images on the background layer
+    locus-polkit/             polkit authentication agent: full-screen password prompt
     locus/                    composition root: `run(config)`, default config, `locus` binary
     locusctl/                 CLI binary over locus-ipc
   config-template/            starter user-config crate (copied to ~/.config/locus); own [workspace],
@@ -38,8 +39,8 @@ locus/
                   locus-config ─────────────────┤
           ┌────────────┼──────────────┐         │
    locus-render ─▶ locus-compositor  locus-bar ──┤
-                       │             locus-wallpaper ┘
-                       │
+                       │             locus-wallpaper ┤
+                       │             locus-polkit ───┘
                      locus  (composition root)        locusctl ── locus-ipc
 ```
 
@@ -55,7 +56,8 @@ Resolved edges (the exact table lives in `xtask/src/deps.rs`):
 | `locus-compositor` | core, wm, config, render, ipc (`frame.rs` asks `locus-render` for the draw plan) |
 | `locus-bar` | core, config, ipc |
 | `locus-wallpaper` | core, config, ipc |
-| `locus` | core, config, compositor (the bar and the wallpaper are spawned by binary name, not linked) |
+| `locus-polkit` | core, config, ipc |
+| `locus` | core, config, compositor (the bar, the wallpaper and the polkit agent are spawned by binary name, not linked) |
 | `locusctl` | core, ipc |
 
 Rules (the morphly "only `pipeline` imports every stage" rule). Cargo only
@@ -76,8 +78,9 @@ dependencies, transitively (dev-dependencies are exempt):
 - Only `locus-compositor` touches Smithay, apart from `locus-render`'s
   `gles` feature (Smithay's GLES renderer types, enabled by the
   compositor's `winit` feature); only `locus-render` contains GPU code;
-  only `locus-bar` touches D-Bus/PipeWire/sysfs; only `locus-wallpaper`
-  decodes images. Without `gles`,
+  only `locus-bar` and `locus-polkit` touch D-Bus, only `locus-bar`
+  PipeWire/sysfs; only `locus-wallpaper` decodes images; only
+  `locus-polkit` talks to polkit's PAM helper. Without `gles`,
   `locus-render` is pure and builds with no Smithay.
 - Only the `locus` crate wires the compositor, the client supervisors, the IPC
   server and the config together. It contains no logic of its own.
@@ -124,6 +127,12 @@ expect_used = "warn"
   `#[allow(unsafe_code)]` on individual items, each with a `// SAFETY:` note.
 - All third-party versions live once in `[workspace.dependencies]`; member
   crates write `smithay = { workspace = true, features = [...] }`.
+- `locus-polkit` turns on `smithay-client-toolkit`'s `xkbcommon` feature
+  (keysyms, UTF-8 and repeat for typing a password). `xkbcommon 0.8` was
+  already in the lockfile through Smithay, so nothing new is downloaded
+  and `cargo deny` is unchanged. Cargo unifies features per build, so a
+  workspace build links `libxkbcommon` into `locus-bar` too; a
+  `-p locus-bar` build does not.
 - `cargo-deny` enforces the permissive-license policy from the crate research
   (MIT/Apache-2.0/BSD/ISC/Zlib; GPL/LGPL flagged) in `make ci` and bans `tokio`
   (calloop only, [compositor](compositor.md) and [bar](bar.md)).
@@ -175,7 +184,7 @@ expect_used = "warn"
 
 ## Dependency check
 
-Last checked: 2026-10-30
+Last checked: 2026-11-13
 
 `make deps-check` (`cargo xtask deps-check`) reports and changes
 nothing. It prints:

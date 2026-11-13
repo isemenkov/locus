@@ -8,23 +8,26 @@ use std::time::Duration;
 
 use common::{Harness, OUTPUT, config};
 use locus_compositor::{ClientSpec, HeadlessSpec, IpcSpec, OutputSpec, SocketSpec};
-use locus_config::{BarConfig, BarHandoff, Config, ConfigBuilder, WallpaperHandoff};
+use locus_config::{
+    BarConfig, BarHandoff, Config, ConfigBuilder, Polkit, PolkitHandoff, WallpaperHandoff,
+};
 use locus_core::Command;
 
-/// The two supervised clients; every case runs for both.
+/// The supervised clients; every case runs for each.
 #[derive(Clone, Copy, Debug)]
 enum Client {
     Bar,
     Wallpaper,
+    Polkit,
 }
 
-const CLIENTS: [Client; 2] = [Client::Bar, Client::Wallpaper];
+const CLIENTS: [Client; 3] = [Client::Bar, Client::Wallpaper, Client::Polkit];
 
 impl Client {
     /// A config that wants this client.
     fn config(self) -> ConfigBuilder {
         match self {
-            Self::Bar => config(),
+            Self::Bar | Self::Polkit => config(),
             Self::Wallpaper => config().wallpaper("/w.jpg"),
         }
     }
@@ -39,6 +42,7 @@ impl Client {
                 })
                 .build(),
             Self::Wallpaper => config().build(),
+            Self::Polkit => config().polkit(Polkit::new().enabled(false)).build(),
         }
     }
 
@@ -50,6 +54,7 @@ impl Client {
         match self {
             Self::Bar => headless.bar = spec,
             Self::Wallpaper => headless.wallpaper = spec,
+            Self::Polkit => headless.polkit = spec,
         }
         headless
     }
@@ -58,6 +63,7 @@ impl Client {
         match self {
             Self::Bar => h.comp.bar_pid(),
             Self::Wallpaper => h.comp.wallpaper_pid(),
+            Self::Polkit => h.comp.polkit_pid(),
         }
     }
 
@@ -65,6 +71,7 @@ impl Client {
         match self {
             Self::Bar => h.comp.bar_spawns(),
             Self::Wallpaper => h.comp.wallpaper_spawns(),
+            Self::Polkit => h.comp.polkit_spawns(),
         }
     }
 
@@ -72,6 +79,7 @@ impl Client {
         match self {
             Self::Bar => h.comp.bar_restart_in(),
             Self::Wallpaper => h.comp.wallpaper_restart_in(),
+            Self::Polkit => h.comp.polkit_restart_in(),
         }
     }
 }
@@ -155,6 +163,10 @@ fn each_client_gets_its_handoff_and_this_session() {
             Client::Wallpaper => assert_eq!(
                 serde_json::from_slice::<WallpaperHandoff>(&written).unwrap(),
                 WallpaperHandoff::new(&valid, protocol)
+            ),
+            Client::Polkit => assert_eq!(
+                serde_json::from_slice::<PolkitHandoff>(&written).unwrap(),
+                PolkitHandoff::new(&valid, protocol)
             ),
         }
         let env = std::fs::read_to_string(&env).unwrap();

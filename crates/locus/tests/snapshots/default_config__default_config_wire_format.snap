@@ -1,6 +1,5 @@
 ---
 source: crates/locus/tests/default_config.rs
-assertion_line: 76
 expression: config
 ---
 {
@@ -712,5 +711,14 @@ expression: config
   "wallpaper": {
     "default": null,
     "workspaces": {}
+  },
+  "polkit": {
+    "enabled": true,
+    "font": null,
+    "dim": 0.6,
+    "background": null,
+    "text": null,
+    "accent": null,
+    "error": null
   }
 }

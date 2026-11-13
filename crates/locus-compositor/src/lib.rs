@@ -119,6 +119,8 @@ pub struct HeadlessSpec {
     pub bar: ClientSpec,
     /// Runs only when the config names a wallpaper image.
     pub wallpaper: ClientSpec,
+    /// Runs only when the config enables the polkit agent.
+    pub polkit: ClientSpec,
     pub xwayland: XwaylandSpec,
     /// Where X locks and sockets go instead of `/tmp`, without an abstract
     /// socket.
@@ -126,8 +128,8 @@ pub struct HeadlessSpec {
 }
 
 impl HeadlessSpec {
-    /// A real session's endpoints: every socket, the bar, the wallpaper
-    /// and X11 apps found automatically.
+    /// A real session's endpoints: every socket, the bar, the wallpaper,
+    /// the polkit agent and X11 apps found automatically.
     #[cfg_attr(
         not(any(feature = "winit", feature = "udev")),
         allow(dead_code, reason = "only GPU backends run a real session")
@@ -139,6 +141,7 @@ impl HeadlessSpec {
             ipc: IpcSpec::Auto,
             bar: ClientSpec::Auto,
             wallpaper: ClientSpec::Auto,
+            polkit: ClientSpec::Auto,
             xwayland: XwaylandSpec::Auto,
             x11_dir: None,
         }
@@ -367,7 +370,10 @@ impl Compositor {
         if let Some(log) = log {
             state.record(log);
         }
-        (state.bar, state.wallpaper) = handoffs.supervisors(spec.bar, spec.wallpaper);
+        let supervisors = handoffs.supervisors(spec.bar, spec.wallpaper, spec.polkit);
+        state.bar = supervisors.bar;
+        state.wallpaper = supervisors.wallpaper;
+        state.polkit = supervisors.polkit;
         #[cfg(feature = "xwayland")]
         {
             state.xwayland = xwayland::Xwayland::new(
@@ -579,6 +585,7 @@ impl LocusState {
         };
         self.wallpaper.tick(now, session, &self.handle);
         self.bar.tick(now, session, &self.handle);
+        self.polkit.tick(now, session, &self.handle);
     }
 
     /// Checks for an idle cursor when the last pointer input is
@@ -597,7 +604,7 @@ impl LocusState {
         Ok(())
     }
 
-    /// The wallpaper, then the bar: both before autostart.
+    /// The wallpaper, the bar, then the polkit agent: all before autostart.
     fn clients_start(&mut self) {
         let now = self.clock.now();
         let display = self.x_display().map(OsStr::to_os_string);
@@ -609,6 +616,7 @@ impl LocusState {
         };
         self.wallpaper.start(now, session, &self.handle);
         self.bar.start(now, session, &self.handle);
+        self.polkit.start(now, session, &self.handle);
     }
 }
 
@@ -1076,6 +1084,26 @@ mod test_support {
         #[must_use]
         pub fn wallpaper_restart_in(&self) -> Option<Duration> {
             let at = self.state.wallpaper.restart_at()?;
+            Some(at.saturating_duration_since(self.state.clock.now()))
+        }
+
+        /// The running polkit agent's process id.
+        #[must_use]
+        pub fn polkit_pid(&self) -> Option<u32> {
+            self.state.polkit.pid()
+        }
+
+        /// Polkit agents spawned so far.
+        #[must_use]
+        pub fn polkit_spawns(&self) -> u32 {
+            self.state.polkit.spawns()
+        }
+
+        /// How long until the polkit agent is restarted, by the
+        /// compositor's clock; `None` while none is scheduled.
+        #[must_use]
+        pub fn polkit_restart_in(&self) -> Option<Duration> {
+            let at = self.state.polkit.restart_at()?;
             Some(at.saturating_duration_since(self.state.clock.now()))
         }
 

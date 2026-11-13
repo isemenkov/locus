@@ -10,6 +10,10 @@
 //! popup grab, an `on_demand` layer that was clicked, the window `wm`
 //! focused. A popup grab rooted in the exclusive layer beats that layer;
 //! any other grab loses to it and is dismissed.
+//!
+//! While `locus-polkit`'s prompt (an exclusive layer of namespace
+//! [`POLKIT_NAMESPACE`]) holds the keyboard, no binding runs but the
+//! keyboard layout switches; see [`LocusState::polkit_prompt`].
 
 use locus_core::WindowId;
 use smithay::desktop::{
@@ -22,6 +26,9 @@ use smithay::wayland::shell::wlr_layer::{KeyboardInteractivity, Layer as WlrLaye
 
 use crate::handlers::layer_shell;
 use crate::state::{ActiveGrab, LocusState};
+
+/// The layer namespace of `locus-polkit`'s password prompt.
+pub(crate) const POLKIT_NAMESPACE: &str = "locus-polkit";
 
 /// What holds the keyboard.
 #[derive(Clone, Debug, PartialEq)]
@@ -174,6 +181,19 @@ impl LocusState {
                     .collect::<Vec<_>>()
             })
             .max_by_key(layer_shell::shell_id)
+    }
+
+    /// `locus-polkit`'s prompt holds the keyboard: bindings other than
+    /// the keyboard layout switches are passed to it instead of run, so
+    /// nothing moves focus or workspace under the prompt. Another client
+    /// naming its layer so only gives up its own bindings.
+    pub(crate) fn polkit_prompt(&self) -> bool {
+        let Some(focus) = self.keyboard.current_focus() else {
+            return false;
+        };
+        self.exclusive_layer().is_some_and(|layer| {
+            layer.namespace() == POLKIT_NAMESPACE && *layer.wl_surface() == focus
+        })
     }
 
     fn layer_mapped(&self, layer: &LayerSurface) -> bool {

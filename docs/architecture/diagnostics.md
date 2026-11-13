@@ -41,13 +41,17 @@
   path that is empty or neither absolute nor `~/`. `WallpaperError`:
   `wallpaper_config`, `wallpaper_incompatible`, `wayland`, `io`, printed
   by `locus-wallpaper` the same way; an unreadable image is a `warn!`,
-  not an error.
+  not an error. `polkit` for a polkit `dim` outside `0..=1` or an empty
+  set font stack. `PolkitError`: `polkit_config`, `polkit_incompatible`,
+  `polkit_agent_exists`, `polkit_no_session`, `polkit_authority_gone`,
+  `dbus`, `wayland`, `io`, printed by `locus-polkit` the same way
+  ([polkit](polkit.md) for the exit codes).
   Protocol mistakes of clients (a screencopy buffer of the wrong size, a
   power mode for a gone output) are per-request protocol events plus a
   `debug!`, never a `CompositorError`.
   `locus-ipc`: `ErrorCode` on the wire ([IPC](ipc.md)), `ClientError::code()` on the
   client side, printed by `locusctl` as `error[code]: message`.
-- Binaries (`locus`, `locusctl`, `locus-bar`, `locus-wallpaper`, `xtask`): `anyhow` for
+- Binaries (`locus`, `locusctl`, `locus-bar`, `locus-wallpaper`, `locus-polkit`, `xtask`): `anyhow` for
   propagation. `ConfigError` renders with rule/binding names so a failed
   `validate` reads like a compiler error.
 - `tracing` everywhere. Spans: `event{kind}` around each `State::handle`,

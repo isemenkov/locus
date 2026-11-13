@@ -1579,7 +1579,7 @@ checksum = "32a66949e030da00e8c7d4434b251670a91556f4144941d37452769c25d58a53"
 
 [[package]]
 name = "locus"
-version = "0.5.32"
+version = "0.6.0"
 dependencies = [
  "insta",
  "locus-compositor",
@@ -1593,7 +1593,7 @@ dependencies = [
 
 [[package]]
 name = "locus-anim"
-version = "0.5.32"
+version = "0.6.0"
 dependencies = [
  "insta",
  "locus-core",
@@ -1605,7 +1605,7 @@ dependencies = [
 
 [[package]]
 name = "locus-bar"
-version = "0.5.32"
+version = "0.6.0"
 dependencies = [
  "anyhow",
  "async-channel",
@@ -1640,7 +1640,7 @@ dependencies = [
 
 [[package]]
 name = "locus-compositor"
-version = "0.5.32"
+version = "0.6.0"
 dependencies = [
  "divan",
  "libdisplay-info",
@@ -1666,7 +1666,7 @@ dependencies = [
 
 [[package]]
 name = "locus-config"
-version = "0.5.32"
+version = "0.6.0"
 dependencies = [
  "bitflags 2.13.2",
  "insta",
@@ -1682,7 +1682,7 @@ dependencies = [
 
 [[package]]
 name = "locus-core"
-version = "0.5.32"
+version = "0.6.0"
 dependencies = [
  "euclid",
  "insta",
@@ -1693,7 +1693,7 @@ dependencies = [
 
 [[package]]
 name = "locus-ipc"
-version = "0.5.32"
+version = "0.6.0"
 dependencies = [
  "insta",
  "locus-core",
@@ -1706,7 +1706,7 @@ dependencies = [
 
 [[package]]
 name = "locus-layout"
-version = "0.5.32"
+version = "0.6.0"
 dependencies = [
  "divan",
  "insta",
@@ -1718,8 +1718,35 @@ dependencies = [
 ]
 
 [[package]]
+name = "locus-polkit"
+version = "0.6.0"
+dependencies = [
+ "async-channel",
+ "calloop 0.14.5",
+ "cosmic-text",
+ "futures-lite",
+ "insta",
+ "locus-compositor",
+ "locus-config",
+ "locus-core",
+ "locus-ipc",
+ "proptest",
+ "rustix 1.1.6",
+ "serde_json",
+ "smithay-client-toolkit 0.21.1",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tiny-skia",
+ "tracing",
+ "tracing-subscriber",
+ "wayland-client",
+ "wayland-protocols",
+ "zbus",
+]
+
+[[package]]
 name = "locus-render"
-version = "0.5.32"
+version = "0.6.0"
 dependencies = [
  "divan",
  "insta",
@@ -1732,7 +1759,7 @@ dependencies = [
 
 [[package]]
 name = "locus-rules"
-version = "0.5.32"
+version = "0.6.0"
 dependencies = [
  "divan",
  "globset",
@@ -1747,7 +1774,7 @@ dependencies = [
 
 [[package]]
 name = "locus-wallpaper"
-version = "0.5.32"
+version = "0.6.0"
 dependencies = [
  "calloop 0.14.5",
  "image",
@@ -1769,7 +1796,7 @@ dependencies = [
 
 [[package]]
 name = "locus-wm"
-version = "0.5.32"
+version = "0.6.0"
 dependencies = [
  "divan",
  "insta",
@@ -1784,7 +1811,7 @@ dependencies = [
 
 [[package]]
 name = "locusctl"
-version = "0.5.32"
+version = "0.6.0"
 dependencies = [
  "clap",
  "locus-core",
@@ -2962,11 +2989,13 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "74dc9ee14b0fdcb535f9556141bacac070c994a977d2240ee455d7438a617f00"
 dependencies = [
  "bitflags 2.13.2",
+ "bytemuck",
  "calloop 0.14.5",
  "calloop-wayland-source 0.4.1",
  "cursor-icon",
  "log",
  "memmap2",
+ "pkg-config",
  "rustix 1.1.6",
  "thiserror 2.0.21",
  "wayland-client",
@@ -2977,6 +3006,7 @@ dependencies = [
  "wayland-protocols-misc",
  "wayland-protocols-wlr",
  "wayland-scanner",
+ "xkbcommon",
  "xkeysym",
 ]
 
@@ -3982,6 +4012,7 @@ version = "0.2.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b9cc00251562a284751c9973bace760d86c0276c471b4be569fe6b068ee97a56"
 dependencies = [
+ "bytemuck",
  "serde",
 ]
 
@@ -3993,7 +4024,7 @@ checksum = "e450f9b2ed1dff33c94c12589a87338689467b9c4f5d8a5710bd09a847d2c8a7"
 
 [[package]]
 name = "xtask"
-version = "0.5.32"
+version = "0.6.0"
 dependencies = [
  "anyhow",
  "cargo_metadata",

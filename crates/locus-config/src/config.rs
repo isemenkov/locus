@@ -8,7 +8,8 @@ use serde::{Deserialize, Serialize};
 use crate::builder::BuildError;
 use crate::rules::Rule;
 use crate::{
-    Appearance, BarConfig, Binding, InputConfig, OutputConfig, WallpaperConfig, WheelBinding,
+    Appearance, BarConfig, Binding, InputConfig, OutputConfig, PolkitConfig, WallpaperConfig,
+    WheelBinding,
 };
 
 pub(crate) type Loc = &'static Location<'static>;
@@ -44,6 +45,7 @@ pub struct Config {
     pub input: InputConfig,
     pub xwayland: XwaylandConfig,
     pub wallpaper: WallpaperConfig,
+    pub polkit: PolkitConfig,
     #[serde(skip)]
     pub(crate) pending: Vec<(BuildError, Loc)>,
     #[serde(skip)]
@@ -65,6 +67,7 @@ impl PartialEq for Config {
             && self.input == other.input
             && self.xwayland == other.xwayland
             && self.wallpaper == other.wallpaper
+            && self.polkit == other.polkit
     }
 }
 
@@ -83,6 +86,7 @@ pub(crate) struct Origins {
     /// Keyed like the wallpaper map, not index-aligned.
     pub(crate) wallpaper_default: Option<Loc>,
     pub(crate) wallpaper_workspaces: BTreeMap<WorkspaceNumber, Loc>,
+    pub(crate) polkit: Option<Loc>,
 }
 
 pub(crate) fn origin(origins: &[Loc], len: usize, index: usize) -> Option<Loc> {

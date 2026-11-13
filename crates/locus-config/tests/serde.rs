@@ -3,9 +3,9 @@
 use locus_config::{
     BarConfig, BarHandoff, BarPosition, BarStyle, BatteryOptions, Binding, ClickCommands,
     ClockOptions, Color, Config, CpuOptions, Decoration, ItemStyle, Key, KeyboardLayoutOptions,
-    MinimapStyle, Modifiers, ScratchpadStates, TitleOptions, VolumeOptions, Wallpaper,
-    WallpaperHandoff, WallpaperMode, Wheel, WheelBinding, WidgetConfig, WidgetStyle, WorkspaceDef,
-    WorkspaceStates, WorkspacesOptions, cmd,
+    MinimapStyle, Modifiers, Polkit, PolkitConfig, PolkitHandoff, ScratchpadStates, TitleOptions,
+    VolumeOptions, Wallpaper, WallpaperHandoff, WallpaperMode, Wheel, WheelBinding, WidgetConfig,
+    WidgetStyle, WorkspaceDef, WorkspaceStates, WorkspacesOptions, cmd,
 };
 use locus_core::{Action, LayoutKind, WorkspaceNumber};
 use proptest::prelude::*;
@@ -583,4 +583,61 @@ fn wallpaper_handoff_round_trips() {
         serde_json::from_str::<WallpaperHandoff>(&json).unwrap(),
         handoff
     );
+}
+
+#[test]
+fn polkit_has_a_wire_form() {
+    let config: Config = serde_json::from_str(
+        r##"{"polkit": {"enabled": false, "dim": 0.5, "accent": "#112233"}}"##,
+    )
+    .unwrap();
+    let expected = Config::builder()
+        .polkit(Polkit::new().enabled(false).dim(0.5).accent("#112233"))
+        .build();
+    assert_eq!(config, expected);
+    assert_eq!(round_trip(&expected), expected);
+    let config: Config = serde_json::from_str("{}").unwrap();
+    assert_eq!(config.polkit, PolkitConfig::default());
+}
+
+#[test]
+fn polkit_handoff_resolves_fallbacks_and_round_trips() {
+    let valid = Config::builder()
+        .background("#102030")
+        .build()
+        .validate()
+        .unwrap();
+    let handoff = PolkitHandoff::new(&valid, 7);
+    assert_eq!(handoff.protocol, 7);
+    assert_eq!(handoff.locus, env!("CARGO_PKG_VERSION"));
+    assert!(handoff.enabled);
+    assert_eq!(handoff.font, valid.bar().font);
+    assert_eq!(handoff.background, Color::rgb(0x10, 0x20, 0x30));
+    assert_eq!(handoff.text, valid.bar().style.foreground);
+    assert_eq!(handoff.accent, valid.appearance().border.active);
+    assert_eq!(handoff.error, valid.appearance().border.urgent);
+    let json = serde_json::to_string(&handoff).unwrap();
+    assert_eq!(
+        serde_json::from_str::<PolkitHandoff>(&json).unwrap(),
+        handoff
+    );
+
+    let valid = Config::builder()
+        .polkit(
+            Polkit::new()
+                .font(["Iosevka"])
+                .background("#000000")
+                .text("#ffffff")
+                .accent("#00ff00")
+                .error("#ff0000"),
+        )
+        .build()
+        .validate()
+        .unwrap();
+    let handoff = PolkitHandoff::new(&valid, 7);
+    assert_eq!(handoff.font, ["Iosevka"]);
+    assert_eq!(handoff.background, Color::rgb(0, 0, 0));
+    assert_eq!(handoff.text, Color::rgb(0xff, 0xff, 0xff));
+    assert_eq!(handoff.accent, Color::rgb(0, 0xff, 0));
+    assert_eq!(handoff.error, Color::rgb(0xff, 0, 0));
 }

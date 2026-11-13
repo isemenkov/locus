@@ -87,6 +87,7 @@ pub(crate) fn from_env() -> (Kind, BackendChoice) {
             ipc: IpcSpec::Auto,
             bar: ClientSpec::Auto,
             wallpaper: ClientSpec::Auto,
+            polkit: ClientSpec::Auto,
             xwayland: XwaylandSpec::Auto,
             x11_dir: None,
         }),

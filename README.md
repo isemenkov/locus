@@ -14,6 +14,8 @@ Rust crate you compile.
 - **First-party bar** (`locus-bar`): workspaces with minimap, tray,
   volume, battery, network, clock, MPRIS, script and IPC widgets.
 - **Per-workspace wallpaper** (`locus-wallpaper`).
+- **Polkit agent** (`locus-polkit`): a full-screen password prompt that
+  never shows the typed characters.
 - **IPC** over a Unix socket, driven by `locusctl`.
 - **XWayland** through `xwayland-satellite`.
 
@@ -41,7 +43,7 @@ With a config crate in `~/.config/locus`, the installed `locus` is your
 config; without one it is the default. After editing it, run `make stage`
 and `sudo make install` again.
 
-This installs `locus`, `locus-bar`, `locus-wallpaper`, `locusctl`,
+This installs `locus`, `locus-bar`, `locus-wallpaper`, `locus-polkit`, `locusctl`,
 `locus-session`, `share/wayland-sessions/locus.desktop` and the portal
 config. `locus-session` starts your compiled config
 (`~/.config/locus/target/release/my-locus`) when it exists, else `locus`.

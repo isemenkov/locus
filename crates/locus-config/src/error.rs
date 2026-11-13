@@ -114,6 +114,12 @@ pub enum ConfigErrorKind {
         path: String,
         expected: &'static str,
     },
+    #[error("polkit: `{field}` is {value}; expected {expected}")]
+    InvalidPolkit {
+        field: &'static str,
+        value: String,
+        expected: &'static str,
+    },
 }
 
 impl ConfigErrorKind {
@@ -147,6 +153,7 @@ impl ConfigErrorKind {
             Self::InvalidOutput { .. } => "output",
             Self::InvalidInput { .. } => "input",
             Self::InvalidWallpaper { .. } => "wallpaper",
+            Self::InvalidPolkit { .. } => "polkit",
         }
     }
 }
@@ -308,6 +315,11 @@ mod tests {
                 path: String::new(),
                 expected: "",
             },
+            ConfigErrorKind::InvalidPolkit {
+                field: "",
+                value: String::new(),
+                expected: "",
+            },
         ];
         for e in &all {
             match e {
@@ -335,7 +347,8 @@ mod tests {
                 | ConfigErrorKind::InvalidWidget { .. }
                 | ConfigErrorKind::InvalidOutput { .. }
                 | ConfigErrorKind::InvalidInput { .. }
-                | ConfigErrorKind::InvalidWallpaper { .. } => {}
+                | ConfigErrorKind::InvalidWallpaper { .. }
+                | ConfigErrorKind::InvalidPolkit { .. } => {}
             }
         }
         let codes: HashSet<_> = all.iter().map(ConfigErrorKind::code).collect();

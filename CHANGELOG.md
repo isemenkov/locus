@@ -3,9 +3,31 @@
 All notable changes to Locus are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html). A config crate
-pins one release through its `tag`; `locus-bar` and `locus-wallpaper` must
-come from the same one. Every change has its own version; versions marked
+pins one release through its `tag`; `locus-bar`, `locus-wallpaper` and
+`locus-polkit` must come from the same one. Every change has its own version; versions marked
 `(untagged)` have no tag and are reached only through a branch or commit.
+
+## [0.6.0] - 2026-11-13 (untagged)
+
+### Added
+
+- `locus-polkit`, Locus's own polkit authentication agent: when something
+  asks for an administrator's password, every output dims and the
+  focused one shows what asks and a password field that never shows the
+  typed characters, only a padlock that pulses on each key. Wrong
+  passwords shake the field and ask again; Esc cancels; Tab picks
+  another user; the keyboard layout and Caps Lock show under the field.
+  The compositor starts and restarts it like the bar.
+- `ConfigBuilder::polkit(Polkit)` with `enabled`, `font`, `dim` and the
+  card's colours.
+
+### Changed
+
+- **Breaking:** Locus registers its own polkit agent by default, and the
+  config template no longer starts `lxqt-policykit-agent`. Turn it off
+  with `.polkit(Polkit::new().enabled(false))` to keep another agent.
+- While the polkit prompt holds the keyboard, key bindings other than
+  the keyboard layout switches reach the prompt instead of running.
 
 ## [0.5.32] - 2026-11-03 (untagged)
 

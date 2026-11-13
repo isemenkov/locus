@@ -11,7 +11,7 @@ use crate::{
     Appearance, BarConfig, BatteryOptions, Binding, BluetoothOptions, ClickCommands, ClockOptions,
     Config, ConfigError, ConfigErrorKind, ConfigErrors, CpuOptions, Decoration, InputConfig,
     KeyboardConfig, KeyboardLayoutOptions, LayoutOptions, MemoryOptions, MprisOptions,
-    NetSpeedOptions, NetworkOptions, OutputConfig, TemperatureOptions, VolumeOptions,
+    NetSpeedOptions, NetworkOptions, OutputConfig, PolkitConfig, TemperatureOptions, VolumeOptions,
     WallpaperConfig, WallpaperImage, WheelBinding, WidgetConfig, WorkspaceDef, XwaylandConfig,
 };
 
@@ -112,6 +112,11 @@ impl ValidConfig {
         &self.config.wallpaper
     }
 
+    #[must_use]
+    pub fn polkit(&self) -> &PolkitConfig {
+        &self.config.polkit
+    }
+
     /// Splits into what `locus_wm::State::new` takes and the rest.
     #[must_use]
     pub fn into_parts(self) -> (WmConfig, RuleSet, ShellConfig) {
@@ -176,7 +181,8 @@ impl Config {
     ///     no two outputs at the same position;
     /// 11. input: touchpad and mouse `accel_speed` finite and in `-1..=1`;
     /// 12. wallpaper: paths non-empty and absolute or starting with `~/`,
-    ///     workspace numbers in range.
+    ///     workspace numbers in range;
+    /// 13. polkit: `dim` finite and in `0..=1`, a set font stack non-empty.
     ///
     /// Not checked: rule and output `name`s (machine-specific), whether a
     /// configured mode is offered (known only when the monitor is plugged
@@ -203,6 +209,7 @@ impl Config {
         v.outputs();
         v.input();
         v.wallpaper();
+        v.polkit();
         let errors = v.errors;
         match rules {
             Some(rules) if errors.is_empty() => {
@@ -521,6 +528,32 @@ impl Validator<'_> {
                     format!("a position {} does not have", other.name),
                 );
             }
+        }
+    }
+
+    fn polkit(&mut self) {
+        let polkit = &self.config.polkit;
+        let at = self.config.origins.polkit;
+        let dim = polkit.dim;
+        if !(dim.is_finite() && (0.0..=1.0).contains(&dim)) {
+            self.push(
+                ConfigErrorKind::InvalidPolkit {
+                    field: "dim",
+                    value: dim.to_string(),
+                    expected: "a number in 0..=1",
+                },
+                at,
+            );
+        }
+        if polkit.font.as_ref().is_some_and(Vec::is_empty) {
+            self.push(
+                ConfigErrorKind::InvalidPolkit {
+                    field: "font",
+                    value: "an empty list".to_owned(),
+                    expected: "at least one family",
+                },
+                at,
+            );
         }
     }
 
