@@ -217,13 +217,23 @@ fn config() -> Config {
         },
         focus_follows_mouse: true,
         // Input methods such as fcitx5 (`fcitx5 -d` in autostart). Off by
-        // default: the input method sees every text field. Needs a Locus
-        // newer than the tag above.
+        // default: the input method sees every text field.
         // input_method: true,
         ..InputConfig::default()
     })
     // Image of every workspace, absolute or `~/` path.
     .wallpaper(WALLPAPER)
+    // Polkit agent's password prompt: overlay opacity, card, text, field
+    // outline and failure colours; unset ones follow the appearance and the
+    // bar. `.enabled(false)` keeps another agent instead.
+    .polkit(
+        locus::config::Polkit::new()
+            .dim(0.6)
+            .background(GRAY1)
+            .text(FOREGROUND)
+            .accent(WHITE1)
+            .error(RED),
+    )
     // Spawned once at startup, in this order.
     .autostart(cmd([
         "systemctl",
