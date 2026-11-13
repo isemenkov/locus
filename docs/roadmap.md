@@ -216,6 +216,7 @@ is added with status `planned` and updated when the change lands.
 | 045 | Rule effect `above_scratchpad`: a matching focused window (Flameshot) is drawn above an open scratchpad and takes the keyboard | [045-above-scratchpad-rule](plans/changes/045-above-scratchpad-rule.md) | implemented, live check pending |
 | 046 | Scratchpad icon and label: `Scratchpad::icon` / `label` replace the name's first letter in the bar; the scratchpad terminal gets an icon | [046-scratchpad-icon](plans/changes/046-scratchpad-icon.md) | implemented, live check pending |
 | 047 | Polkit agent: `locus-polkit`, a supervised first-party client with a full-screen no-echo password prompt, replaces `lxqt-policykit-agent` | [047-polkit-agent](plans/changes/047-polkit-agent.md) | implemented, live check pending |
+| 048 | `async-executor` 1.14.0 was yanked (`cargo deny` fails): move the workspace to 1.14.1 | [048-async-executor-yanked](plans/changes/048-async-executor-yanked.md) | planned |
 
 ## Dependency notes
 Steps 1-7 are pure crates: build and test without GPU, seat or Wayland
