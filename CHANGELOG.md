@@ -7,7 +7,9 @@ pins one release through its `tag`; `locus-bar`, `locus-wallpaper` and
 `locus-polkit` must come from the same one. Every change has its own version; versions marked
 `(untagged)` have no tag and are reached only through a branch or commit.
 
-## [0.6.3] - 2026-11-24 (untagged)
+## [0.6.3] - 2026-11-24
+
+IPC protocol version 1; event log format version 1.
 
 ### Changed
 

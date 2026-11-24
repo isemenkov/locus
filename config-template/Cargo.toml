@@ -5,7 +5,7 @@ edition = "2024"
 publish = false
 
 [dependencies]
-locus = { git = "https://github.com/isemenkov/locus", tag = "v0.6.1" }
+locus = { git = "https://github.com/isemenkov/locus", tag = "v0.6.3" }
 
 [profile.release]
 lto = "thin"
