@@ -184,7 +184,7 @@ expect_used = "warn"
 
 ## Dependency check
 
-Last checked: 2026-11-13
+Last checked: 2026-11-24
 
 `make deps-check` (`cargo xtask deps-check`) reports and changes
 nothing. It prints:
