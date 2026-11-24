@@ -1,8 +1,19 @@
 use std::collections::HashMap;
+#[cfg(feature = "test-support")]
+use std::io::{PipeReader, PipeWriter, Read, Write};
+#[cfg(feature = "test-support")]
+use std::os::fd::OwnedFd;
+#[cfg(feature = "test-support")]
+use std::sync::Arc;
+#[cfg(feature = "test-support")]
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use locus_config::Color;
 use locus_core::{Logical, OutputId, Rect};
 use locus_render::{Layer, ShellLevel};
+use smithay::backend::renderer::sync::SyncPoint;
+#[cfg(feature = "test-support")]
+use smithay::backend::renderer::sync::{Fence, Interrupted};
 use smithay::backend::renderer::utils::CommitCounter;
 use smithay::output::Output;
 use smithay::reexports::wayland_server::Resource;
@@ -38,6 +49,12 @@ pub(crate) struct Headless {
     /// Captures made: output and region in its pixels.
     pub(crate) captures: Vec<(OutputId, (i32, i32, i32, i32))>,
     pub(crate) renders: u64,
+    /// Captures return a [`TestFence`], created signalled or not.
+    #[cfg(feature = "test-support")]
+    pub(crate) capture_fences: Option<bool>,
+    /// The fences captures returned, oldest first.
+    #[cfg(feature = "test-support")]
+    pub(crate) fences: Vec<TestFence>,
     /// What each output's last damaged frame damaged, in global logical
     /// coordinates: the rects of layers that changed, appeared or went,
     /// of surfaces that committed, and of the cursor where it moved.
@@ -189,7 +206,7 @@ impl Backend for Headless {
         background: Color,
         _frame: &Frame,
         capture: &Capture,
-    ) -> Result<(), CaptureError> {
+    ) -> Result<SyncPoint, CaptureError> {
         let CaptureTarget::Shm(buffer) = &capture.target else {
             return Err(CaptureError::Unsupported);
         };
@@ -202,7 +219,14 @@ impl Backend for Headless {
             id,
             (region.loc.x, region.loc.y, region.size.w, region.size.h),
         ));
-        Ok(())
+        #[cfg(feature = "test-support")]
+        if let Some(signalled) = self.capture_fences {
+            let fence =
+                TestFence::new(signalled).map_err(|err| CaptureError::Renderer(err.to_string()))?;
+            self.fences.push(fence.clone());
+            return Ok(SyncPoint::from(fence));
+        }
+        Ok(SyncPoint::signaled())
     }
 
     fn switches_vt(&self) -> bool {
@@ -221,6 +245,62 @@ impl Backend for Headless {
         self.dnd_icons.remove(&id);
         self.shown.remove(&id);
         self.damage.remove(&id);
+    }
+}
+
+/// A fence a test signals: a pipe that turns readable.
+#[cfg(feature = "test-support")]
+#[derive(Clone, Debug)]
+pub(crate) struct TestFence {
+    signalled: Arc<AtomicBool>,
+    reader: Arc<PipeReader>,
+    writer: Arc<PipeWriter>,
+}
+
+#[cfg(feature = "test-support")]
+impl TestFence {
+    fn new(signalled: bool) -> std::io::Result<Self> {
+        let (reader, writer) = std::io::pipe()?;
+        let fence = Self {
+            signalled: Arc::new(AtomicBool::new(false)),
+            reader: Arc::new(reader),
+            writer: Arc::new(writer),
+        };
+        if signalled {
+            fence.signal();
+        }
+        Ok(fence)
+    }
+
+    pub(crate) fn signal(&self) {
+        if !self.signalled.swap(true, Ordering::SeqCst) {
+            let _ = (&*self.writer).write_all(&[0]);
+        }
+    }
+}
+
+#[cfg(feature = "test-support")]
+impl Fence for TestFence {
+    fn is_signaled(&self) -> bool {
+        self.signalled.load(Ordering::SeqCst)
+    }
+
+    fn wait(&self) -> Result<(), Interrupted> {
+        if self.is_signaled() {
+            return Ok(());
+        }
+        let mut byte = [0];
+        (&*self.reader)
+            .read_exact(&mut byte)
+            .map_err(|_| Interrupted)
+    }
+
+    fn is_exportable(&self) -> bool {
+        true
+    }
+
+    fn export(&self) -> Option<OwnedFd> {
+        self.reader.try_clone().ok().map(OwnedFd::from)
     }
 }
 

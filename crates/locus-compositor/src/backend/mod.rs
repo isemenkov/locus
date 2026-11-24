@@ -2,6 +2,7 @@ use locus_config::Color;
 use locus_core::{Logical, OutputId, Rect};
 use smithay::backend::allocator::Fourcc;
 use smithay::backend::allocator::dmabuf::Dmabuf;
+use smithay::backend::renderer::sync::SyncPoint;
 use smithay::input::keyboard::LedState;
 use smithay::output::Output;
 use smithay::wayland::dmabuf::DmabufFeedback;
@@ -113,7 +114,7 @@ pub(crate) trait Backend {
     fn set_power(&mut self, _id: OutputId, _on: bool) {}
 
     /// Draws `frame` (what output `id` just showed) into a capture's
-    /// buffer.
+    /// buffer; the buffer holds it once the returned point is reached.
     fn capture(
         &mut self,
         _id: OutputId,
@@ -122,7 +123,7 @@ pub(crate) trait Backend {
         _background: Color,
         _frame: &Frame,
         _capture: &Capture,
-    ) -> Result<(), CaptureError> {
+    ) -> Result<SyncPoint, CaptureError> {
         Err(CaptureError::Unsupported)
     }
 
@@ -182,7 +183,7 @@ impl AnyBackend {
         background: Color,
         frame: &Frame,
         capture: &Capture,
-    ) -> Result<(), CaptureError> {
+    ) -> Result<SyncPoint, CaptureError> {
         self.inner()
             .capture(id, output, rect, background, frame, capture)
     }

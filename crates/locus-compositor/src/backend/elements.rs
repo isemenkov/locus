@@ -18,8 +18,10 @@ use smithay::backend::renderer::element::surface::{
 };
 use smithay::backend::renderer::element::{Kind, render_elements};
 use smithay::backend::renderer::gles::GlesTexture;
+use smithay::backend::renderer::sync::SyncPoint;
 use smithay::backend::renderer::{
-    Bind, Blit, Color32F, ExportMem, ImportAll, ImportMem, Offscreen, Texture, TextureFilter,
+    Bind, Blit, Color32F, ExportMem, Frame as _, ImportAll, ImportMem, Offscreen, Texture,
+    TextureFilter,
 };
 use smithay::desktop::LayerSurface;
 use smithay::output::Output;
@@ -189,7 +191,8 @@ where
 /// Renders what `frame` shows on `output` (at `rect`, global logical
 /// coordinates) offscreen, through the same elements as the screen, and
 /// copies the capture's region into its buffer: read back into an shm
-/// buffer, blitted into a dmabuf.
+/// buffer, blitted into a dmabuf. The dmabuf holds the capture once the
+/// returned point is reached.
 pub(crate) fn capture<R>(
     renderer: &mut R,
     cache: &mut RenderCache,
@@ -198,7 +201,7 @@ pub(crate) fn capture<R>(
     rect: Rect<Logical>,
     background: Color,
     capture: &Capture,
-) -> Result<(), CaptureError>
+) -> Result<SyncPoint, CaptureError>
 where
     R: OutputRenderer + Offscreen<GlesTexture> + Bind<Dmabuf> + ExportMem + Blit,
     R::TextureId: Texture + Send + Clone + 'static,
@@ -236,7 +239,8 @@ where
                     .flat_map(|&[r, g, b, a]| [b, g, r, a])
                     .collect()
             });
-            write_shm(buffer, width, rows)
+            write_shm(buffer, width, rows)?;
+            Ok(SyncPoint::signaled())
         }
         CaptureTarget::Dmabuf(dmabuf) => {
             let mut dmabuf = dmabuf.clone();
@@ -249,6 +253,13 @@ where
                     utils::Rectangle::from_size(region.size),
                     TextureFilter::Nearest,
                 )
+                .map_err(|err| failed(&err))?;
+            // The blit is only queued; a fence comes from finishing a frame,
+            // and an empty one on the same target is ordered after it.
+            renderer
+                .render(&mut into, region.size, utils::Transform::Normal)
+                .map_err(|err| failed(&err))?
+                .finish()
                 .map_err(|err| failed(&err))
         }
     }

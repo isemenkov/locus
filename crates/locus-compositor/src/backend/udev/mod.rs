@@ -37,6 +37,7 @@ use smithay::backend::renderer::element::RenderElementStates;
 use smithay::backend::renderer::element::utils::select_dmabuf_feedback;
 use smithay::backend::renderer::multigpu::GpuManager;
 use smithay::backend::renderer::multigpu::gbm::GbmGlesBackend;
+use smithay::backend::renderer::sync::SyncPoint;
 use smithay::backend::session::libseat::LibSeatSession;
 use smithay::backend::session::{Event as SessionEvent, Session};
 use smithay::backend::udev::{self, UdevBackend, UdevEvent};
@@ -324,7 +325,7 @@ impl Backend for Udev {
         background: Color,
         frame: &Frame,
         capture: &Capture,
-    ) -> Result<(), CaptureError> {
+    ) -> Result<SyncPoint, CaptureError> {
         let Some((d, s)) = self.locate(id) else {
             return Err(CaptureError::Unsupported);
         };

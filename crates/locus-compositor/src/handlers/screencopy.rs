@@ -6,14 +6,20 @@
 //! the next frame that has damage, reported as the whole region. The
 //! backend draws captures through the same element walk as the screen.
 //! A locked session, an output that is off or gone, or a buffer of the
-//! wrong size or format fails the frame.
+//! wrong size or format fails the frame. `ready` waits for the capture's
+//! GPU fence on a loop source, so a dmabuf is only read once the blit
+//! reached it.
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use locus_core::OutputId;
 use smithay::backend::allocator::Buffer;
+use smithay::backend::renderer::sync::SyncPoint;
 use smithay::output::Output;
+use smithay::reexports::calloop::generic::Generic;
+use smithay::reexports::calloop::{Interest, Mode, PostAction, RegistrationToken};
+use smithay::reexports::wayland_server::backend::ObjectId;
 use smithay::reexports::wayland_server::protocol::wl_buffer::WlBuffer;
 use smithay::reexports::wayland_server::{
     Client, DataInit, Dispatch, DisplayHandle, GlobalDispatch, New, Resource,
@@ -54,9 +60,26 @@ pub(crate) struct PendingCopy {
     damage: bool,
 }
 
+/// A captured frame whose `ready` waits for the GPU to finish its buffer.
+#[derive(Debug)]
+struct Fenced {
+    frame: ZwlrScreencopyFrameV1,
+    output: OutputId,
+    ready: Ready,
+    token: RegistrationToken,
+}
+
+/// What `ready` reports, fixed at capture.
+#[derive(Clone, Copy, Debug)]
+struct Ready {
+    damage: Option<Size<i32, Physical>>,
+    time: Duration,
+}
+
 #[derive(Debug, Default)]
 pub(crate) struct ScreencopyState {
     pending: Vec<PendingCopy>,
+    fenced: Vec<Fenced>,
 }
 
 impl ScreencopyState {
@@ -220,6 +243,9 @@ impl Dispatch<ZwlrScreencopyFrameV1, FrameData> for LocusState {
             .screencopy
             .pending
             .retain(|pending| pending.frame.id() != resource.id());
+        if let Some(fenced) = state.take_fenced(&resource.id()) {
+            state.handle.remove(fenced.token);
+        }
     }
 }
 
@@ -262,24 +288,13 @@ impl LocusState {
                 self.backend
                     .capture(id, output, rect, background, frame, &pending.capture);
             match result {
-                Ok(()) => {
-                    let region = pending.capture.region;
-                    pending.frame.flags(Flags::empty());
-                    if pending.damage {
-                        pending.frame.damage(
-                            0,
-                            0,
-                            u32::try_from(region.size.w).unwrap_or(0),
-                            u32::try_from(region.size.h).unwrap_or(0),
-                        );
-                    }
+                Ok(sync) => {
                     let time: Duration = Clock::<Monotonic>::new().now().into();
-                    let secs = time.as_secs();
-                    pending.frame.ready(
-                        u32::try_from(secs >> 32).unwrap_or(0),
-                        u32::try_from(secs & 0xffff_ffff).unwrap_or(0),
-                        time.subsec_nanos(),
-                    );
+                    let ready = Ready {
+                        damage: pending.damage.then_some(pending.capture.region.size),
+                        time,
+                    };
+                    self.ready_after(pending.frame, id, ready, &sync);
                 }
                 Err(err) => {
                     debug!(%err, "screencopy failed");
@@ -289,7 +304,61 @@ impl LocusState {
         }
     }
 
-    /// Fails every waiting copy of output `id`, or of every output.
+    /// Sends `ready` on `frame` once `sync` is reached: now, from a loop
+    /// source on its fence, or after waiting for it when it has no fd.
+    fn ready_after(
+        &mut self,
+        frame: ZwlrScreencopyFrameV1,
+        output: OutputId,
+        ready: Ready,
+        sync: &SyncPoint,
+    ) {
+        if sync.is_reached() {
+            send_ready(&frame, ready);
+            return;
+        }
+        let Some(fd) = sync.export() else {
+            if let Err(err) = sync.wait() {
+                debug!(?err, "screencopy fence wait");
+            }
+            send_ready(&frame, ready);
+            return;
+        };
+        let id = frame.id();
+        let inserted = self.handle.insert_source(
+            Generic::new(fd, Interest::READ, Mode::OneShot),
+            move |_, _, state| {
+                if let Some(fenced) = state.take_fenced(&id) {
+                    send_ready(&fenced.frame, fenced.ready);
+                }
+                Ok(PostAction::Remove)
+            },
+        );
+        match inserted {
+            Ok(token) => self.screencopy.fenced.push(Fenced {
+                frame,
+                output,
+                ready,
+                token,
+            }),
+            Err(err) => {
+                debug!(%err, "screencopy fence source");
+                if let Err(err) = sync.wait() {
+                    debug!(?err, "screencopy fence wait");
+                }
+                send_ready(&frame, ready);
+            }
+        }
+    }
+
+    fn take_fenced(&mut self, id: &ObjectId) -> Option<Fenced> {
+        let fenced = &mut self.screencopy.fenced;
+        let index = fenced.iter().position(|f| f.frame.id() == *id)?;
+        Some(fenced.swap_remove(index))
+    }
+
+    /// Fails every waiting copy of output `id`, or of every output, and
+    /// every captured one still waiting for its fence.
     pub(crate) fn fail_captures(&mut self, id: Option<OutputId>) {
         self.screencopy.pending.retain(|pending| {
             let fail = id.is_none_or(|id| pending.output == id);
@@ -298,5 +367,34 @@ impl LocusState {
             }
             !fail
         });
+        let (failed, kept): (Vec<_>, Vec<_>) = std::mem::take(&mut self.screencopy.fenced)
+            .into_iter()
+            .partition(|fenced| id.is_none_or(|id| fenced.output == id));
+        self.screencopy.fenced = kept;
+        for fenced in failed {
+            self.handle.remove(fenced.token);
+            fenced.frame.failed();
+        }
     }
+}
+
+fn send_ready(frame: &ZwlrScreencopyFrameV1, ready: Ready) {
+    if !frame.is_alive() {
+        return;
+    }
+    frame.flags(Flags::empty());
+    if let Some(size) = ready.damage {
+        frame.damage(
+            0,
+            0,
+            u32::try_from(size.w).unwrap_or(0),
+            u32::try_from(size.h).unwrap_or(0),
+        );
+    }
+    let secs = ready.time.as_secs();
+    frame.ready(
+        u32::try_from(secs >> 32).unwrap_or(0),
+        u32::try_from(secs & 0xffff_ffff).unwrap_or(0),
+        ready.time.subsec_nanos(),
+    );
 }

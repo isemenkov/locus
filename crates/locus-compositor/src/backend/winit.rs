@@ -11,6 +11,7 @@ use smithay::backend::input::{
 };
 use smithay::backend::renderer::damage::OutputDamageTracker;
 use smithay::backend::renderer::gles::GlesRenderer;
+use smithay::backend::renderer::sync::SyncPoint;
 use smithay::backend::renderer::{DebugFlags, ImportDma, Renderer};
 use smithay::backend::winit::{self, WinitEvent, WinitGraphicsBackend};
 use smithay::output::Output;
@@ -232,7 +233,7 @@ impl Backend for Winit {
         background: Color,
         frame: &Frame,
         capture: &Capture,
-    ) -> Result<(), CaptureError> {
+    ) -> Result<SyncPoint, CaptureError> {
         let renderer = self.backend.renderer();
         elements::capture(
             renderer,

@@ -7,6 +7,14 @@ pins one release through its `tag`; `locus-bar`, `locus-wallpaper` and
 `locus-polkit` must come from the same one. Every change has its own version; versions marked
 `(untagged)` have no tag and are reached only through a branch or commit.
 
+## [0.6.2] - 2026-11-24 (untagged)
+
+### Fixed
+
+- Screen sharing through the portal (GPU buffers, e.g. Firefox and
+  Google Meet) no longer shows a black picture: a capture into a dmabuf
+  is reported ready only once the GPU has finished writing it.
+
 ## [0.6.1] - 2026-11-13
 
 IPC protocol version 1; event log format version 1.

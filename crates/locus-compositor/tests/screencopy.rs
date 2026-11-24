@@ -169,6 +169,128 @@ fn capture_of_a_removed_output_fails() {
     assert_eq!(events(&grim).last(), Some(&"frame failed"));
 }
 
+fn ready_count(client: &Client) -> usize {
+    events(client)
+        .iter()
+        .filter(|e| **e == "frame ready")
+        .count()
+}
+
+#[test]
+fn ready_waits_for_the_capture_fence() {
+    let mut h = harness(vec![OutputSpec::new(OUTPUT, 64, 32)]);
+    h.comp.capture_fences(Some(false));
+    let mut portal = h.client();
+    let out = output(&portal, 0);
+    let frame = capture(&mut h, &mut portal, &out);
+    let (buffer, mut file) = portal.shm_buffer(64, 32, Format::Xrgb8888);
+    copy(&mut h, &mut portal, &frame, &buffer);
+    h.idle();
+    portal.roundtrip(&mut h.comp);
+    assert_eq!(
+        events(&portal).last(),
+        Some(&"frame buffer_done"),
+        "waiting"
+    );
+
+    h.comp.signal_capture_fences();
+    h.idle();
+    portal.roundtrip(&mut h.comp);
+    h.idle();
+    portal.roundtrip(&mut h.comp);
+    let events = events(&portal);
+    assert_eq!(events[events.len() - 2..], ["frame flags 0", "frame ready"]);
+    assert_eq!(ready_count(&portal), 1);
+    assert!(
+        pixels(&mut file)
+            .iter()
+            .all(|p| p[..3] == [0x33, 0x22, 0x11])
+    );
+}
+
+#[test]
+fn a_signalled_fence_is_ready_at_once() {
+    let mut h = harness(vec![OutputSpec::new(OUTPUT, 64, 32)]);
+    h.comp.capture_fences(Some(true));
+    let mut portal = h.client();
+    let out = output(&portal, 0);
+    let frame = capture(&mut h, &mut portal, &out);
+    let (buffer, _file) = portal.shm_buffer(64, 32, Format::Xrgb8888);
+    copy(&mut h, &mut portal, &frame, &buffer);
+    let events = events(&portal);
+    assert_eq!(events[events.len() - 2..], ["frame flags 0", "frame ready"]);
+}
+
+#[test]
+fn a_frame_destroyed_while_its_fence_waits_gets_nothing() {
+    let mut h = harness(vec![OutputSpec::new(OUTPUT, 64, 32)]);
+    h.comp.capture_fences(Some(false));
+    let mut portal = h.client();
+    let out = output(&portal, 0);
+    let frame = capture(&mut h, &mut portal, &out);
+    let (buffer, _file) = portal.shm_buffer(64, 32, Format::Xrgb8888);
+    copy(&mut h, &mut portal, &frame, &buffer);
+    frame.destroy();
+    portal.roundtrip(&mut h.comp);
+    h.comp.signal_capture_fences();
+    h.idle();
+    portal.roundtrip(&mut h.comp);
+    assert_eq!(ready_count(&portal), 0);
+
+    h.comp.capture_fences(None);
+    let second = capture(&mut h, &mut portal, &out);
+    copy(&mut h, &mut portal, &second, &buffer);
+    assert_eq!(ready_count(&portal), 1);
+}
+
+#[test]
+fn locking_fails_a_frame_waiting_for_its_fence() {
+    use wayland_protocols::ext::session_lock::v1::client::ext_session_lock_manager_v1::ExtSessionLockManagerV1;
+    use wayland_protocols::ext::session_lock::v1::client::ext_session_lock_v1::ExtSessionLockV1;
+    let mut h = harness(vec![OutputSpec::new(OUTPUT, 64, 32)]);
+    h.comp.capture_fences(Some(false));
+    let mut portal = h.client();
+    let out = output(&portal, 0);
+    let frame = capture(&mut h, &mut portal, &out);
+    let (buffer, _file) = portal.shm_buffer(64, 32, Format::Xrgb8888);
+    copy(&mut h, &mut portal, &frame, &buffer);
+    let mut locker = h.client();
+    let manager: ExtSessionLockManagerV1 = locker.bind(1, ());
+    let _lock: ExtSessionLockV1 = manager.lock(locker.qh(), ());
+    locker.roundtrip(&mut h.comp);
+    h.idle();
+    portal.roundtrip(&mut h.comp);
+    assert_eq!(events(&portal).last(), Some(&"frame failed"));
+
+    h.comp.signal_capture_fences();
+    h.idle();
+    portal.roundtrip(&mut h.comp);
+    assert_eq!(ready_count(&portal), 0);
+}
+
+#[test]
+fn removing_the_output_fails_a_frame_waiting_for_its_fence() {
+    let mut h = harness(vec![
+        OutputSpec::new(OUTPUT, 64, 32),
+        OutputSpec::new("B", 64, 32).at(64, 0),
+    ]);
+    h.comp.capture_fences(Some(false));
+    let mut portal = h.client();
+    let out = output(&portal, 1);
+    let frame = capture(&mut h, &mut portal, &out);
+    let (buffer, _file) = portal.shm_buffer(64, 32, Format::Xrgb8888);
+    copy(&mut h, &mut portal, &frame, &buffer);
+    assert_eq!(events(&portal).last(), Some(&"frame buffer_done"));
+    h.comp.remove_output("B");
+    portal.roundtrip(&mut h.comp);
+    assert_eq!(events(&portal).last(), Some(&"frame failed"));
+
+    h.comp.signal_capture_fences();
+    h.idle();
+    portal.roundtrip(&mut h.comp);
+    assert_eq!(ready_count(&portal), 0);
+}
+
 impl Dispatch<ZwlrScreencopyManagerV1, ()> for ClientData {
     fn event(
         _: &mut Self,

@@ -238,6 +238,14 @@ locus-compositor/src/
   background. The shm write is the compositor's one `unsafe` block:
   Smithay hands out a client pool only as a raw pointer. Wrong size or
   format, a locked session, an output off or gone → `failed`.
+  `ready` follows the GPU: the blit into a dmabuf is only queued, so the
+  capture finishes an empty frame on the dmabuf for Smithay's
+  `SyncPoint` (an EGL fence after `glFlush`, else `glFinish`). A reached
+  point sends `ready` at once; an exportable fence gets a oneshot calloop
+  source and `ready` when its fd is readable; otherwise the capture waits
+  on it in place. shm read-backs are already done. A frame destroyed
+  while its fence waits drops the source; a lock or the output's removal
+  fails it like a copy still waiting for a frame.
 - **Environment.** Children get `XDG_CURRENT_DESKTOP=locus` and
   `XDG_SESSION_TYPE=wayland`. On udev, Locus runs
   `dbus-update-activation-environment --systemd WAYLAND_DISPLAY

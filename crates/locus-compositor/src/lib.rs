@@ -776,6 +776,24 @@ mod test_support {
             }
         }
 
+        /// Makes headless captures return fences that start signalled or
+        /// wait for [`Compositor::signal_capture_fences`]; `None` goes back
+        /// to captures that are done at once.
+        pub fn capture_fences(&mut self, signalled: Option<bool>) {
+            if let Some(headless) = self.state.backend.headless_mut() {
+                headless.capture_fences = signalled;
+            }
+        }
+
+        /// Signals every fence headless captures returned so far.
+        pub fn signal_capture_fences(&mut self) {
+            if let Some(headless) = self.state.backend.headless_mut() {
+                for fence in headless.fences.drain(..) {
+                    fence.signal();
+                }
+            }
+        }
+
         /// VTs the fake session switched to.
         #[must_use]
         pub fn vt_switches(&self) -> Vec<i32> {
