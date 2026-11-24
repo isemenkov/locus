@@ -37,7 +37,7 @@ pub enum ConfigErrorKind {
     EmptyCommand { context: String },
     #[error(
         "binding {index} `{binding}` repeats binding {first}{}",
-        first_location.map(|l| format!(" (first bound at {l})")).unwrap_or_default()
+        first_location.map_or_default(|l| format!(" (first bound at {l})"))
     )]
     DuplicateBinding {
         binding: String,
@@ -47,7 +47,7 @@ pub enum ConfigErrorKind {
     },
     #[error(
         "wheel binding {index} `{binding}` repeats wheel binding {first}{}",
-        first_location.map(|l| format!(" (first bound at {l})")).unwrap_or_default()
+        first_location.map_or_default(|l| format!(" (first bound at {l})"))
     )]
     DuplicateWheelBinding {
         binding: String,

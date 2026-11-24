@@ -8,10 +8,10 @@ use locus_bar::providers::clock::{Unit, options_unit, time_zone, unit, until_nex
 use locus_bar::widgets::clock_text;
 use locus_config::ClockOptions;
 
-fn at(h: i8, m: i8, s: i8, nanos: i32) -> jiff::Zoned {
+fn at(h: i8, m: i8, s: i8, nanos: i32) -> jiff::ZonedDateTime {
     jiff::civil::date(2026, 10, 9)
         .at(h, m, s, nanos)
-        .to_zoned(jiff::tz::TimeZone::UTC)
+        .to_zoned_datetime(jiff::tz::TimeZone::UTC)
         .unwrap()
 }
 

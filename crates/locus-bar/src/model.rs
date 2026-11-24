@@ -78,7 +78,7 @@ impl<'a> From<&'a OutputView> for View<'a> {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct SystemState {
     /// Now, in each clock's time zone, by clock index.
-    pub clock: BTreeMap<usize, jiff::Zoned>,
+    pub clock: BTreeMap<usize, jiff::ZonedDateTime>,
     /// Clock instances showing their `alt_format`.
     pub clock_alt: BTreeSet<usize>,
     /// By battery widget index.
@@ -115,7 +115,7 @@ pub struct SystemState {
 #[derive(Clone, Debug, PartialEq)]
 pub enum SystemUpdate {
     /// The time of a clock instance.
-    Clock(usize, jiff::Zoned),
+    Clock(usize, jiff::ZonedDateTime),
     /// Flips a clock instance between its formats.
     ToggleClock(usize),
     /// The state of a battery instance; `None` clears it.

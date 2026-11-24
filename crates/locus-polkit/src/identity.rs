@@ -93,9 +93,7 @@ impl Accounts for Getent {
     }
 
     fn group_members(&self, gid: u32) -> Vec<String> {
-        Self::query("group", &gid.to_string())
-            .map(|line| group_members(&line))
-            .unwrap_or_default()
+        Self::query("group", &gid.to_string()).map_or_default(|line| group_members(&line))
     }
 }
 
@@ -111,14 +109,11 @@ pub fn passwd(line: &str) -> Option<(String, u32)> {
 /// The member list of a `group` line.
 #[must_use]
 pub fn group_members(line: &str) -> Vec<String> {
-    line.split(':')
-        .nth(3)
-        .map(|members| {
-            members
-                .split(',')
-                .filter(|m| !m.is_empty())
-                .map(str::to_owned)
-                .collect()
-        })
-        .unwrap_or_default()
+    line.split(':').nth(3).map_or_default(|members| {
+        members
+            .split(',')
+            .filter(|m| !m.is_empty())
+            .map(str::to_owned)
+            .collect()
+    })
 }

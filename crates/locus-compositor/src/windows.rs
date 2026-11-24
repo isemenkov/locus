@@ -147,8 +147,7 @@ impl Windows {
                 .data_map
                 .get::<XdgToplevelSurfaceData>()
                 .and_then(|data| data.lock().ok())
-                .map(|data| (data.app_id.clone(), data.title.clone()))
-                .unwrap_or_default()
+                .map_or_default(|data| (data.app_id.clone(), data.title.clone()))
         });
         let (min_size, max_size) = with_states(surface, |states| {
             let mut cached = states.cached_state.get::<SurfaceCachedState>();

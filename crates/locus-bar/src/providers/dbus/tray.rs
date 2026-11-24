@@ -238,7 +238,7 @@ impl Watcher {
         #[zbus(signal_emitter)] emitter: SignalEmitter<'_>,
     ) {
         let id = if service.starts_with('/') {
-            let sender = header.sender().map(ToString::to_string).unwrap_or_default();
+            let sender = header.sender().map_or_default(ToString::to_string);
             format!("{sender}{service}")
         } else {
             format!("{service}{ITEM_PATH}")
@@ -359,11 +359,7 @@ async fn events(
             .await?
             .map(|m| {
                 let m = m?;
-                let sender = m
-                    .header()
-                    .sender()
-                    .map(ToString::to_string)
-                    .unwrap_or_default();
+                let sender = m.header().sender().map_or_default(ToString::to_string);
                 Ok(Event::Changed(sender))
             });
     let Some(own) = watched else {
@@ -438,8 +434,7 @@ async fn props(conn: &Connection, bus: &str, path: &str) -> zbus::Result<ItemPro
             .unwrap_or(false),
         menu: take("Menu")
             .and_then(|v| zbus::OwnedObjectPath::try_from(v).ok())
-            .map(|path| path.to_string())
-            .unwrap_or_default(),
+            .map_or_default(|path| path.to_string()),
     })
 }
 
@@ -583,8 +578,7 @@ async fn serve(ctx: &Rc<Ctx>, conn: &Connection) -> zbus::Result<()> {
     let watcher_owner = dbus
         .get_name_owner(WATCHER.try_into()?)
         .await
-        .map(|o| o.to_string())
-        .unwrap_or_default();
+        .map_or_default(|o| o.to_string());
     let mut fetches = Fetches::default();
 
     if !owned {

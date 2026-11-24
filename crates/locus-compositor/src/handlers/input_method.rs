@@ -69,8 +69,7 @@ impl InputMethodHandler for LocusState {
                 let layer = map.layer_for_surface(parent, WindowSurfaceType::TOPLEVEL)?;
                 map.layer_geometry(layer)
             })
-            .map(|geometry| Rectangle::from_size(geometry.size))
-            .unwrap_or_default()
+            .map_or_default(|geometry| Rectangle::from_size(geometry.size))
     }
 }
 

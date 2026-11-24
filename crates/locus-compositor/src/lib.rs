@@ -800,8 +800,7 @@ mod test_support {
             self.state
                 .backend
                 .headless()
-                .map(|h| h.vt_switches.clone())
-                .unwrap_or_default()
+                .map_or_default(|h| h.vt_switches.clone())
         }
 
         /// The power the headless backend last set on `output`; `None`

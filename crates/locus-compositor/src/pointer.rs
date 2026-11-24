@@ -633,7 +633,7 @@ impl LocusState {
         }
         self.pointer_idle = CursorIdle::Hidden;
         self.schedule_cursor_frame();
-        let location = self.cursor.map(|c| (c.x, c.y).into()).unwrap_or_default();
+        let location = self.cursor.map_or_default(|c| (c.x, c.y).into());
         let pointer = self.pointer.clone();
         pointer.motion(
             self,

@@ -97,7 +97,7 @@ members = ["crates/*", "xtask"]
 [workspace.package]
 version = "0.1.0"
 edition = "2024"
-rust-version = "1.99"
+rust-version = "1.100"
 license = "MIT OR Apache-2.0"
 publish = false
 
@@ -204,14 +204,17 @@ nothing. It prints:
   --tags` (release tags only) or `cargo info`. Rust pins that disagree with the
   toolchain channel are listed as mismatches.
 - **Advisories**: `cargo deny check advisories` against a freshly
-  fetched database, with `deny.toml`'s ignore list; vulnerabilities
-  first, and named first in the summary.
+  fetched database; vulnerabilities first, and named first in the
+  summary. Unmaintained crates count only when a workspace crate
+  depends on them directly (cargo-deny's default `workspace` scope), so
+  `deny.toml` needs no ignores for ones pulled in by dependencies.
 
 It exits non-zero only when a step cannot run (no network, unexpected
 output), naming the step. `serde_json` reads `cargo deny --format json`.
 
 Acting on the report: when `Last checked` is 7 or more days old at the
 start of a session, run it, report the findings and set the date (a
-date-only edit needs no plan). Each update it suggests is its own
-change with a plan, vulnerable crates first; the `Last checked` date
-moves even when nothing is updated.
+date-only edit needs no plan). Vulnerable or yanked crates get their
+own change first; the rest of a report may go in one refresh change
+with a phase per incompatible upgrade. The `Last checked` date moves
+even when nothing is updated.

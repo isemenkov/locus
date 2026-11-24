@@ -51,7 +51,7 @@ impl Label for Battery {
         let text = render(template, |name| match name {
             "icon" => icon(&options.icons, u32::from(state.percent), 100).to_owned(),
             "percent" => state.percent.to_string(),
-            "time" => state.minutes.map(duration).unwrap_or_default(),
+            "time" => state.minutes.map_or_default(duration),
             "status" => state.status.as_str().to_owned(),
             _ => String::new(),
         })
@@ -219,7 +219,7 @@ impl Label for Network {
         let text = render(template, |name| match name {
             "icon" => icon(&options.icons, strength, 100).to_owned(),
             "ssid" => state.ssid.clone().unwrap_or_default(),
-            "strength" => state.strength.map(|s| s.to_string()).unwrap_or_default(),
+            "strength" => state.strength.map_or_default(|s| s.to_string()),
             "name" => state.name.clone(),
             _ => String::new(),
         })

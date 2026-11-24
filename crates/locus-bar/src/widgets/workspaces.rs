@@ -105,8 +105,7 @@ fn pad_text(pad: &PadView) -> Line {
             .chars()
             .next()
             .map(|c| c.to_uppercase().collect::<String>())
-            .map(Line::from)
-            .unwrap_or_default(),
+            .map_or_default(Line::from),
     }
 }
 

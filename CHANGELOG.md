@@ -7,6 +7,16 @@ pins one release through its `tag`; `locus-bar`, `locus-wallpaper` and
 `locus-polkit` must come from the same one. Every change has its own version; versions marked
 `(untagged)` have no tag and are reached only through a branch or commit.
 
+## [0.6.3] - 2026-11-24 (untagged)
+
+### Changed
+
+- Dependencies refreshed: `zbus` 6.5, `jiff` 1.0, `resvg` 0.50 and the
+  compatible updates of every other crate. Building Locus now needs
+  Rust 1.100 or newer.
+- Tray icons drawn from SVG with `currentColor` take the icon's own
+  colour instead of black.
+
 ## [0.6.2] - 2026-11-24 (untagged)
 
 ### Fixed

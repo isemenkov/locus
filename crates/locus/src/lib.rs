@@ -67,7 +67,6 @@ pub use locus_config as config;
 /// `LOCUS_RECORD=<path>` writes every window-management event of the
 /// session to `path` (created `0600`, truncated) for `cargo xtask replay`.
 /// The log contains window titles.
-#[must_use]
 pub fn run(config: Config) -> ExitCode {
     let valid = match config.validate() {
         Ok(valid) => valid,

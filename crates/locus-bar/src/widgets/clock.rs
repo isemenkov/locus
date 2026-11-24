@@ -15,7 +15,7 @@ pub struct Clock {
 
 /// `now` in `format`; a format `jiff` cannot use is shown as written.
 #[must_use]
-pub fn clock_text(options: &ClockOptions, now: &jiff::Zoned, alt: bool) -> String {
+pub fn clock_text(options: &ClockOptions, now: &jiff::ZonedDateTime, alt: bool) -> String {
     let format = match (&options.alt_format, alt) {
         (Some(alt), true) => alt,
         _ => &options.format,

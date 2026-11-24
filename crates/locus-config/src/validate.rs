@@ -1007,7 +1007,7 @@ pub fn is_bar_text_name(name: &str) -> bool {
 fn check_strftime(format: &str) -> Result<(), String> {
     let date = jiff::civil::date(2024, 3, 9)
         .at(13, 5, 7, 0)
-        .to_zoned(jiff::tz::TimeZone::UTC)
+        .to_zoned_datetime(jiff::tz::TimeZone::UTC)
         .map_err(|err| err.to_string())?;
     jiff::fmt::strtime::format(format, &date)
         .map(drop)

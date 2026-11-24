@@ -36,7 +36,6 @@ zruntime = { workspace = true, optional = true }
 locus-core.workspace = true
 locus-config.workspace = true
 locus-ipc.workspace = true
-anyhow.workspace = true
 calloop.workspace = true
 cosmic-text.workspace = true
 jiff = { workspace = true, features = ["tz-system", "tzdb-zoneinfo"] }

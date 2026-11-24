@@ -1,4 +1,4 @@
-FROM rust:1.99.1-trixie AS xwayland-satellite
+FROM rust:1.100.0-trixie AS xwayland-satellite
 
 RUN apt-get update \
  && apt-get install -y --no-install-recommends clang libclang-dev pkg-config libxcb1-dev libxcb-cursor-dev \
@@ -6,7 +6,7 @@ RUN apt-get update \
 RUN cargo install --locked --root /opt/xwayland-satellite \
       --git https://github.com/Supreeeme/xwayland-satellite --tag v0.8.3 xwayland-satellite
 
-FROM rust:1.99.1-trixie AS libdisplay-info
+FROM rust:1.100.0-trixie AS libdisplay-info
 
 RUN apt-get update \
  && apt-get install -y --no-install-recommends meson ninja-build hwdata python3 \
@@ -15,7 +15,7 @@ RUN git clone --depth 1 --branch 0.3.0 https://gitlab.freedesktop.org/emersion/l
  && meson setup /build /src --prefix=/usr/local --buildtype=release \
  && meson install -C /build --destdir /opt/libdisplay-info
 
-FROM rust:1.99.1-trixie AS dev
+FROM rust:1.100.0-trixie AS dev
 
 ARG UID=1000
 ARG GID=1000
@@ -55,9 +55,9 @@ RUN apt-get update \
  && apt-get install -y --no-install-recommends desktop-file-utils shellcheck linux-perf \
  && rm -rf /var/lib/apt/lists/*
 
-RUN curl -fsSL "https://github.com/cargo-bins/cargo-binstall/releases/download/v1.26.1/cargo-binstall-$(uname -m)-unknown-linux-musl.tgz" \
+RUN curl -fsSL "https://github.com/cargo-bins/cargo-binstall/releases/download/v1.28.0/cargo-binstall-$(uname -m)-unknown-linux-musl.tgz" \
       | tar -xz -C /usr/local/cargo/bin \
- && cargo binstall --no-confirm --locked cargo-nextest@0.9.150 cargo-deny@0.20.2 cargo-insta@1.49.0 cargo-mutants@27.1.0 inferno@0.12.8 \
+ && cargo binstall --no-confirm --locked cargo-nextest@0.9.152 cargo-deny@0.22.1 cargo-insta@1.49.0 cargo-mutants@27.1.0 inferno@0.12.8 \
  && rm -rf /usr/local/cargo/registry /usr/local/cargo/git
 
 RUN groupadd -g "$GID" dev \

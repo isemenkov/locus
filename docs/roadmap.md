@@ -218,6 +218,7 @@ is added with status `planned` and updated when the change lands.
 | 047 | Polkit agent: `locus-polkit`, a supervised first-party client with a full-screen no-echo password prompt, replaces `lxqt-policykit-agent` | [047-polkit-agent](plans/changes/047-polkit-agent.md) | implemented, live check pending |
 | 048 | `async-executor` 1.14.0 was yanked (`cargo deny` fails): move the workspace to 1.14.1 | [048-async-executor-yanked](plans/changes/048-async-executor-yanked.md) | done |
 | 049 | Screen sharing through the portal shows black: dmabuf screencopy sends `ready` before the GPU finished the blit; wait on its fence | [049-screencopy-dmabuf-sync](plans/changes/049-screencopy-dmabuf-sync.md) | implemented, live check pending |
+| 050 | Dependency refresh: 49 compatible lock updates, `jiff` 1.0, `resvg` 0.50, Rust 1.100, newer dev image tools | [050-dependency-refresh](plans/changes/050-dependency-refresh.md) | done |
 
 ## Dependency notes
 Steps 1-7 are pure crates: build and test without GPU, seat or Wayland

@@ -176,14 +176,12 @@ impl Widget for Tray {
         if let Some(clicks) = command_scroll(&self.options.commands, steps) {
             return clicks;
         }
-        self.item_at(view, cx, span, x)
-            .map(|(item, _)| {
-                vec![Click::Tray(TrayCommand {
-                    item: item.id.clone(),
-                    action: TrayAction::Scroll(steps),
-                })]
-            })
-            .unwrap_or_default()
+        self.item_at(view, cx, span, x).map_or_default(|(item, _)| {
+            vec![Click::Tray(TrayCommand {
+                item: item.id.clone(),
+                action: TrayAction::Scroll(steps),
+            })]
+        })
     }
 
     fn style<'a>(&'a self, _: &'a BarHandoff) -> Option<&'a WidgetStyle> {

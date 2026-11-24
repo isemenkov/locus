@@ -123,9 +123,9 @@ change.
 - At the start of a session, when the `Last checked:` date in
   [workspace.md](architecture/workspace.md#dependency-check) is 7 or
   more days old: run `make deps-check`, report what it found and set
-  the date to today. A date-only edit needs no plan. Each update the
-  report suggests is its own change with a plan, vulnerable crates
-  first.
+  the date to today. A date-only edit needs no plan. Vulnerable or
+  yanked crates get their own change first; the rest of a report may
+  go in one refresh change with a phase per incompatible upgrade.
 
 ## Git
 

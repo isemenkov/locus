@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use calloop::LoopHandle;
 use calloop::timer::{TimeoutAction, Timer};
-use jiff::Zoned;
+use jiff::ZonedDateTime;
 use jiff::tz::TimeZone;
 use locus_config::ClockOptions;
 
@@ -51,7 +51,7 @@ pub fn options_unit(options: &ClockOptions) -> Unit {
 
 /// Time from `now` to the next whole `unit`.
 #[must_use]
-pub fn until_next(now: &Zoned, unit: Unit) -> Duration {
+pub fn until_next(now: &ZonedDateTime, unit: Unit) -> Duration {
     let nanos = u64::from(now.subsec_nanosecond().unsigned_abs());
     let into_second = Duration::from_nanos(nanos);
     let period = match unit {
@@ -97,12 +97,12 @@ pub fn start<D: 'static>(
     index: usize,
     apply: fn(&mut D, SystemUpdate),
 ) -> Result<(), BarError> {
-    let now = Zoned::now().with_time_zone(zone.clone());
+    let now = ZonedDateTime::now().with_time_zone(zone.clone());
     let first = until_next(&now, unit) + SLACK;
     let timer = Timer::from_duration(first);
     handle
         .insert_source(timer, move |_, (), data| {
-            let now = Zoned::now().with_time_zone(zone.clone());
+            let now = ZonedDateTime::now().with_time_zone(zone.clone());
             let next = until_next(&now, unit) + SLACK;
             apply(data, SystemUpdate::Clock(index, now));
             TimeoutAction::ToDuration(next)
@@ -113,6 +113,6 @@ pub fn start<D: 'static>(
 
 /// The time now in `zone`.
 #[must_use]
-pub fn now(zone: &TimeZone) -> Zoned {
-    Zoned::now().with_time_zone(zone.clone())
+pub fn now(zone: &TimeZone) -> ZonedDateTime {
+    ZonedDateTime::now().with_time_zone(zone.clone())
 }

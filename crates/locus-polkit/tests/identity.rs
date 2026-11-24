@@ -22,8 +22,7 @@ impl Accounts for Fake {
     fn group_members(&self, gid: u32) -> Vec<String> {
         self.groups
             .get(&gid)
-            .map(|m| m.iter().map(|s| (*s).to_owned()).collect())
-            .unwrap_or_default()
+            .map_or_default(|m| m.iter().map(|s| (*s).to_owned()).collect())
     }
 }
 

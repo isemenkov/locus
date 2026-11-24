@@ -230,11 +230,11 @@ pub(crate) fn wm(clicks: Vec<Click>) -> Vec<Action> {
 }
 
 /// Friday 9 October 2026, 14:05:07 at +03:00.
-pub(crate) fn now() -> jiff::Zoned {
+pub(crate) fn now() -> jiff::ZonedDateTime {
     let offset = jiff::tz::Offset::from_hours(3).unwrap();
     jiff::civil::date(2026, 10, 9)
         .at(14, 5, 7, 0)
-        .to_zoned(jiff::tz::TimeZone::fixed(offset))
+        .to_zoned_datetime(jiff::tz::TimeZone::fixed(offset))
         .unwrap()
 }
 
