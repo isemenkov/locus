@@ -153,6 +153,9 @@ status.
 
 ## Status
 
+done: live-checked by the maintainer in daily use, no bugs found
+(2026-11-27).
+
 implemented, live check pending (2026-11-24). Phases A
 and B as planned: Smithay's `render` sets viewport, scissor and blend
 and does not clear, so the empty frame on the dmabuf target is used.

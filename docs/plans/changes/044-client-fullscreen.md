@@ -171,6 +171,9 @@ version, roadmap row, status.
 
 ## Status
 
+done: live-checked by the maintainer in daily use, no bugs found
+(2026-11-27).
+
 implemented, `make ci` green; the live Flameshot check (open risks:
 scaled output, bar exclusivity, clients re-requesting fullscreen) is
 pending.

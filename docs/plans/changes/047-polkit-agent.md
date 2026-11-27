@@ -290,6 +290,9 @@ architecture files, changelog, version, roadmap row, status.
 
 ## Status
 
+done: live-checked by the maintainer in daily use, no bugs found
+(2026-11-27).
+
 implemented, live check pending: `make ci` green; manual TTY check
 (`make stage`, install, new session) not yet done. User config
 (`~/.config/locus`) edited, not built. Tag due: a **Breaking:** entry

@@ -120,6 +120,9 @@ effect list. Changelog, version, roadmap row, status.
 
 ## Status
 
+done: live-checked by the maintainer in daily use, no bugs found
+(2026-11-27).
+
 implemented, live check pending: `make ci` green; user config built
 (release). Flameshot over the scratchpad terminal not yet checked live.
 

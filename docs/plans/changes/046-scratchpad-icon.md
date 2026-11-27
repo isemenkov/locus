@@ -107,6 +107,9 @@ status.
 
 ## Status
 
+done: live-checked by the maintainer in daily use, no bugs found
+(2026-11-27).
+
 implemented, live check pending. Phases A–C landed at `0.5.32`
 (untagged); `make ci` green (1144 tests), template builds against the
 workspace. The default config wire format snapshot gained `"icon":
