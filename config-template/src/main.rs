@@ -254,8 +254,65 @@ fn config() -> Config {
     .autostart(cmd([
         "wl-paste", "-p", "-t", "text", "--watch", "clipman", "store", "-P",
     ]))
+    // Apps opened one at a time: `work` on Super+F1, `light` on Super+F2,
+    // both with `locusctl action run-preset NAME`. Each app claims the
+    // first matching window it opens and is opened again only once that
+    // window closed.
+    .preset(work())
+    .preset(light())
     .bar(bar())
     .build()
+}
+
+fn app(command: Command, app_id: &str, workspace: u8) -> App {
+    App::new(command).app_id(app_id).workspace(workspace)
+}
+
+fn terminal(workspace: u8) -> App {
+    app(
+        cmd([TERMINAL, "--gtk-single-instance=false"]),
+        "com.mitchellh.ghostty",
+        workspace,
+    )
+}
+
+fn claude(window: &str, slot: u8) -> App {
+    app(cmd(["firefox", window, "https://claude.ai/new"]), "firefox", 6)
+        .slot(slot)
+        .width(0.5_f32)
+}
+
+// Workspace by workspace: Glyph; an empty Firefox window; three terminals;
+// Telegram and Ferdium; Claude in a normal and a private Firefox window at
+// half width; a terminal; KeePassXC; Spotify.
+fn work() -> Preset {
+    Preset::new("work")
+        .key(SUPER, Key::F1)
+        .app(app(cmd(["glyph"]), "glyph", 1))
+        .app(app(cmd(["firefox", "--new-window"]), "firefox", 2))
+        .app(terminal(3).slot(1))
+        .app(terminal(3).slot(2))
+        .app(terminal(3).slot(3))
+        .app(app(cmd(["Telegram"]), "org.telegram.desktop", 4).slot(1))
+        .app(app(cmd(["ferdium"]), "ferdium", 4).slot(2))
+        .app(claude("--new-window", 1))
+        .app(claude("--private-window", 2))
+        .app(terminal(7))
+        .app(app(cmd(["keepassxc"]), "org.keepassxc.KeePassXC", 8))
+        .app(app(cmd(["spotify"]), "spotify", 9))
+}
+
+// `work` without the chat apps, KeePassXC and Spotify, and one terminal on
+// workspace 3.
+fn light() -> Preset {
+    Preset::new("light")
+        .key(SUPER, Key::F2)
+        .app(app(cmd(["glyph"]), "glyph", 1))
+        .app(app(cmd(["firefox", "--new-window"]), "firefox", 2))
+        .app(terminal(3))
+        .app(claude("--new-window", 1))
+        .app(claude("--private-window", 2))
+        .app(terminal(7))
 }
 
 fn color(hex: &str) -> Option<Color> {
