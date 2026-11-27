@@ -668,6 +668,14 @@ impl RuleBuilder {
         self
     }
 
+    /// The window's position in its track at map: before every column
+    /// whose window has a higher slot, so slotted windows keep this order
+    /// whatever order they open in.
+    pub fn slot(mut self, slot: u8) -> Self {
+        self.then.slot = Some(slot);
+        self
+    }
+
     /// A window the rule must match.
     pub fn example_match(mut self, example: impl Into<Example>) -> Self {
         self.examples.push(RuleExample::matches(example.into().0));

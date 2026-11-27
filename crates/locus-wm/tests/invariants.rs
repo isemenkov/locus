@@ -28,12 +28,15 @@ fn rule_set() -> RuleSet {
         rule(
             "mail",
             "mail",
-            RuleEffects::default().with_workspace(num(2)),
+            RuleEffects::default().with_workspace(num(2)).with_slot(2),
         ),
         rule(
             "pip",
             "pip",
-            RuleEffects::default().with_width(prop(0.3)).focus(false),
+            RuleEffects::default()
+                .with_width(prop(0.3))
+                .focus(false)
+                .with_slot(1),
         ),
         rule(
             "media",
@@ -54,7 +57,11 @@ fn rule_set() -> RuleSet {
             RuleEffects::default().with_scratchpad(pad_name("music")),
         ),
         rule("float", "float", RuleEffects::default().as_dialog(true)),
-        rule("tile", "tile", RuleEffects::default().as_dialog(false)),
+        rule(
+            "tile",
+            "tile",
+            RuleEffects::default().as_dialog(false).with_slot(0),
+        ),
         rule(
             "web",
             "web",

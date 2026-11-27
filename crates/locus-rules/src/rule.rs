@@ -105,6 +105,10 @@ pub struct RuleEffects {
     /// While the window is the focused tile of its workspace it is drawn
     /// above an open scratchpad and takes the keyboard from it.
     pub above_scratchpad: Option<bool>,
+    /// A tile is inserted before the first column of its track whose
+    /// window has a higher slot, so slotted windows keep this order
+    /// whatever order they map in. Applies at map only.
+    pub slot: Option<u8>,
 }
 
 impl RuleEffects {
@@ -157,6 +161,12 @@ impl RuleEffects {
     }
 
     #[must_use]
+    pub fn with_slot(mut self, slot: u8) -> Self {
+        self.slot = Some(slot);
+        self
+    }
+
+    #[must_use]
     pub fn is_empty(&self) -> bool {
         *self == Self::default()
     }
@@ -177,6 +187,7 @@ impl RuleEffects {
         set(&mut self.as_dialog, later.as_dialog.as_ref());
         set(&mut self.focus, later.focus.as_ref());
         set(&mut self.above_scratchpad, later.above_scratchpad.as_ref());
+        set(&mut self.slot, later.slot.as_ref());
     }
 }
 
@@ -239,7 +250,8 @@ mod tests {
             &RuleEffects::default()
                 .with_workspace(ws(3))
                 .focus(false)
-                .above_scratchpad(true),
+                .above_scratchpad(true)
+                .with_slot(2),
         );
         assert_eq!(
             acc,
@@ -248,9 +260,13 @@ mod tests {
                 .with_width(ColumnWidth::FULL)
                 .focus(false)
                 .above_scratchpad(true)
+                .with_slot(2)
         );
         acc.merge(&RuleEffects::default().above_scratchpad(false));
         assert_eq!(acc.above_scratchpad, Some(false));
+        assert_eq!(acc.slot, Some(2));
+        acc.merge(&RuleEffects::default().with_slot(0));
+        assert_eq!(acc.slot, Some(0));
     }
 
     #[test]
@@ -258,6 +274,7 @@ mod tests {
         assert!(RuleEffects::default().is_empty());
         assert!(!RuleEffects::default().as_dialog(false).is_empty());
         assert!(!RuleEffects::default().above_scratchpad(true).is_empty());
+        assert!(!RuleEffects::default().with_slot(0).is_empty());
     }
 
     #[test]

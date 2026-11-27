@@ -50,7 +50,8 @@ expression: config
         "scratchpad": "term",
         "as_dialog": null,
         "focus": null,
-        "above_scratchpad": null
+        "above_scratchpad": null,
+        "slot": null
       },
       "examples": [
         {

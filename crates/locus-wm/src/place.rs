@@ -1,10 +1,13 @@
 use std::collections::BTreeMap;
 
-use locus_core::{Logical, Size, WindowId, WindowProps, WindowRole};
-use locus_layout::Column;
+use locus_core::hash::FastMap;
+use locus_core::{LayoutKind, Logical, Rect, Size, WindowId, WindowProps, WindowRole};
+use locus_layout::{Column, LayoutStyle};
 
 use crate::State;
-use crate::model::{Home, Landing, Location, Owner, PadState, PendingWindow, WindowEntry};
+use crate::model::{
+    Home, Landing, Location, Owner, PadState, PendingWindow, WindowEntry, Workspace,
+};
 
 impl State {
     /// Remembers a window that has not drawn yet; [`State::settle`] predicts
@@ -85,7 +88,9 @@ impl State {
     /// Resolves rules once and places the window, in this order: a rule
     /// `scratchpad` naming a defined pad without a window claims it; a
     /// dialog (rule `as_dialog`, else role, parent or fixed size) joins the
-    /// overlays; anything else appends to the end of its target track.
+    /// overlays; anything else joins its target track: with a rule `slot`
+    /// before the first column whose window has a higher slot, else at the
+    /// end. Unslotted columns are not compared.
     ///
     /// The track target is the rule's output if connected, else the focused
     /// output; then the rule's workspace if it exists, else that output's
@@ -95,8 +100,10 @@ impl State {
     /// switches workspaces or outputs, or steals a remembered focus. A
     /// window that takes the focus from another column remembers it, so
     /// closing it returns the focus there. A tile that asked for
-    /// fullscreen before it drew enters it when it takes the focus. Rule
-    /// `above_scratchpad` is kept for tiles only.
+    /// fullscreen before it drew enters it when it takes the focus. A
+    /// scrolling track that inserts an unfocused column before its focus
+    /// scrolls with it, so the focus stays where it is drawn. Rules
+    /// `above_scratchpad` and `slot` are kept for tiles only.
     pub(crate) fn map_window(&mut self, id: WindowId, props: WindowProps, fullscreen: bool) {
         let duplicate = self.windows.contains_key(&id);
         debug_assert!(!duplicate, "window {id} mapped twice");
@@ -145,11 +152,15 @@ impl State {
                 .unwrap_or(target.active);
             let focus =
                 effects.focus.unwrap_or(self.config.focus_new) && workspace == target.active;
+            let area = target.area();
             let ws = &mut target.workspaces[workspace];
-            ws.columns.push(Column {
+            let column = Column {
                 window: id,
                 width: effects.width.unwrap_or(self.config.default_width),
-            });
+            };
+            let index = slot_index(&ws.columns, &self.windows, effects.slot);
+            let keep_view = area.filter(|_| !focus && ws.layout == LayoutKind::Scroll);
+            insert_keeping_view(ws, index, column, &self.config.style, keep_view);
             if focus || ws.focus.is_none() {
                 ws.origin = ws.focus.map(|origin| (id, origin));
                 ws.focus = Some(id);
@@ -172,6 +183,9 @@ impl State {
                 configured: None,
                 reported: None,
                 above_scratchpad,
+                slot: effects
+                    .slot
+                    .filter(|_| matches!(location, Location::Track { .. })),
             },
         );
     }
@@ -224,6 +238,53 @@ impl State {
             self.show(pad, window, pool);
         }
     }
+}
+
+/// Before the first column whose window has a higher slot than `slot`,
+/// else the end.
+fn slot_index(
+    columns: &[Column],
+    windows: &FastMap<WindowId, WindowEntry>,
+    slot: Option<u8>,
+) -> usize {
+    slot.and_then(|slot| {
+        columns.iter().position(|c| {
+            windows
+                .get(&c.window)
+                .and_then(|e| e.slot)
+                .is_some_and(|s| s > slot)
+        })
+    })
+    .unwrap_or(columns.len())
+}
+
+/// Inserts `column` at `index`; with `keep_view`, shifts the scroll by
+/// how far that moved the focus, so the focus stays where it is drawn.
+fn insert_keeping_view(
+    ws: &mut Workspace,
+    index: usize,
+    column: Column,
+    style: &LayoutStyle,
+    keep_view: Option<Rect<Logical>>,
+) {
+    let keep_view = keep_view.filter(|_| index < ws.columns.len());
+    let before = keep_view.and_then(|area| focus_x(ws, style, area));
+    ws.columns.insert(index, column);
+    if let (Some(area), Some(before)) = (keep_view, before)
+        && let Some(after) = focus_x(ws, style, area)
+    {
+        ws.scroll.0 += after - before;
+    }
+}
+
+/// Where the track focus of `ws` is drawn with its stored scroll.
+fn focus_x(ws: &Workspace, style: &LayoutStyle, area: Rect<Logical>) -> Option<f64> {
+    let focus = ws.focus?;
+    ws.arrange(style, area)
+        .tiles
+        .into_iter()
+        .find(|tile| tile.window == focus)
+        .map(|tile| tile.rect.min_x())
 }
 
 fn is_dialog(props: &WindowProps) -> bool {

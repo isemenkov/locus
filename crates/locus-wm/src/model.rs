@@ -173,6 +173,8 @@ pub(crate) struct WindowEntry {
     pub(crate) reported: Option<Size<Logical>>,
     /// A tile drawn above the open scratchpad while it is the track focus.
     pub(crate) above_scratchpad: bool,
+    /// The rule slot a tile mapped with; later tiles are inserted by it.
+    pub(crate) slot: Option<u8>,
 }
 
 /// A window's configure: content size, whether it is drawn, and whether

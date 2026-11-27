@@ -33,6 +33,7 @@ pub struct RuleEffects {
     pub as_dialog: Option<bool>,
     pub focus: Option<bool>,
     pub above_scratchpad: Option<bool>,
+    pub slot: Option<u8>,
 }
 
 pub struct RuleExample { pub props: WindowProps, pub should_match: bool }
@@ -88,5 +89,11 @@ impl RuleSet {
   takes the keyboard (see [wm.md](wm.md)). Dialogs and scratchpad
   windows ignore it. Meant for Flameshot's capture overlay; fullscreen
   windows without it stay under the scratchpad.
+- **`slot`** fixes a tile's position in its track at map: it is inserted
+  before the first column whose window has a higher slot, so windows
+  opened by autostart keep their order however fast each app starts.
+  Kept on the `WindowEntry` for later inserts to compare; columns
+  without a slot are skipped. Dialogs and scratchpad windows ignore it;
+  moves after map do not re-sort (see [wm.md](wm.md)).
 - The `regex` crate (linear time, no backtracking) is the only regex
   engine. Look-around is intentionally unavailable.

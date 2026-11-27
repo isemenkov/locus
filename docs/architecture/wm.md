@@ -154,9 +154,14 @@ impl State {
   not in snapshots, replay rebuilds it from the events.
 - **Placement at map only.** Rules resolve once on `WindowMapped`, in this
   order: a `scratchpad` naming a defined pad without a window claims it; a
-  dialog joins the overlays; anything else appends to the end of the
-  target track: rule `output` if connected, else the focused output; rule
-  `workspace` there, else its active one. Width, layout of the target
+  dialog joins the overlays; anything else joins the target track: rule
+  `output` if connected, else the focused output; rule `workspace` there,
+  else its active one. A tile with rule `slot` is inserted before the
+  first column whose window has a higher slot (unslotted columns are not
+  compared; equal slots keep map order), any other tile appends. An
+  unfocused column inserted before the focus of a scrolling track scrolls
+  the track with it, so the focus stays where it is drawn. Slots apply at
+  map only: moves ignore them. Width, layout of the target
   workspace and focus as before. A window mapping elsewhere never switches
   workspace or output focus. `WindowPropsChanged` only updates props and
   broadcasts the title.

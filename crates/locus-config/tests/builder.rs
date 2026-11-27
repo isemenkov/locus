@@ -148,6 +148,7 @@ fn rule_sugar() {
             RuleBuilder::any([Matcher::app_id("a"), Matcher::app_id("b")])
                 .focus(true)
                 .above_scratchpad(true)
+                .slot(4)
                 .example_match("a"),
         )
         .build();
@@ -170,7 +171,10 @@ fn rule_sugar() {
     );
     assert_eq!(
         config.rules[3].then,
-        RuleEffects::default().focus(true).above_scratchpad(true)
+        RuleEffects::default()
+            .focus(true)
+            .above_scratchpad(true)
+            .with_slot(4)
     );
     assert_eq!(config.rules[0].examples.len(), 2);
     config.validate().unwrap();
