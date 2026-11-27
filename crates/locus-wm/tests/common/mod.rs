@@ -156,6 +156,7 @@ pub(crate) struct FakeCompositor {
     pub(crate) keyboard_focus: Option<WindowId>,
     pub(crate) close_requests: Vec<WindowId>,
     pub(crate) spawned: Vec<Command>,
+    pub(crate) gave_up: Vec<Command>,
     pub(crate) animations: Vec<AnimationRequest>,
     pub(crate) exited: bool,
     /// The last output power asked for.
@@ -213,6 +214,7 @@ impl FakeCompositor {
                 Effect::Exit => self.exited = true,
                 Effect::OutputPower { on } => self.power = Some(*on),
                 Effect::SwitchKeyboardLayout { forward } => self.layout_switches.push(*forward),
+                Effect::PresetGaveUp { command, .. } => self.gave_up.push(command.clone()),
                 Effect::Broadcast(_) | Effect::Redraw(_) => {}
             }
         }
@@ -330,6 +332,7 @@ fn rank(effect: &Effect) -> u8 {
     match effect {
         Effect::RequestClose(_)
         | Effect::Spawn(_)
+        | Effect::PresetGaveUp { .. }
         | Effect::OutputPower { .. }
         | Effect::SwitchKeyboardLayout { .. }
         | Effect::Exit => 0,
@@ -858,6 +861,10 @@ pub(crate) fn fmt_effect(effect: &Effect) -> String {
         }
         Effect::RequestClose(id) => format!("request_close #{id}"),
         Effect::Spawn(command) => format!("spawn {}", serde_json::to_string(command).unwrap()),
+        Effect::PresetGaveUp { preset, command } => format!(
+            "preset_gave_up {preset} {}",
+            serde_json::to_string(command).unwrap()
+        ),
         Effect::Broadcast(change) => {
             format!("broadcast {}", serde_json::to_string(change).unwrap())
         }

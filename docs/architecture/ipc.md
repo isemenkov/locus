@@ -138,7 +138,8 @@ pub struct IpcError { pub code: ErrorCode, pub message: String }   // "{code}: {
   (`focus-next`, `focus-window 3`, `move-column left`, `resize-column -10%`,
   `set-column-width 800px`, `focus-workspace 3|next|prev|last`,
   `send-to-workspace 2 --follow`, `focus-output DP-1|left`,
-  `toggle-scratchpad term`, `spawn -- foot -e htop`, …) converted by an
+  `toggle-scratchpad term`, `run-preset claude`, `spawn -- foot -e htop`,
+  …) converted by an
   exhaustive `match`, plus `action json '<Action>'`; a test spells every
   `Action` through the CLI. `version`, `workspaces`, `windows` print one
   human line per item, `state` one JSON line, `debug state` pretty JSON,

@@ -69,6 +69,10 @@ expression: actions
     "args": "term"
   },
   {
+    "type": "run_preset",
+    "args": "claude"
+  },
+  {
     "type": "close"
   },
   {

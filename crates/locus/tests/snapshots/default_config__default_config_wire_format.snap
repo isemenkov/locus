@@ -32,7 +32,9 @@ expression: config
         "label": null
       }
     ],
-    "scratchpad_timeout_ms": 10000
+    "scratchpad_timeout_ms": 10000,
+    "presets": [],
+    "preset_timeout_ms": 10000
   },
   "rules": [
     {

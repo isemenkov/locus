@@ -80,6 +80,9 @@ pub(crate) struct Origins {
     pub(crate) wheel_bindings: Vec<Loc>,
     pub(crate) rules: Vec<Loc>,
     pub(crate) scratchpads: Vec<Loc>,
+    pub(crate) presets: Vec<Loc>,
+    /// Per preset, the `App::new` call of each app that has a matcher.
+    pub(crate) preset_apps: Vec<Vec<Loc>>,
     pub(crate) workspaces: Vec<Loc>,
     pub(crate) autostart: Vec<Loc>,
     pub(crate) outputs: Vec<Loc>,
@@ -92,6 +95,14 @@ pub(crate) struct Origins {
 pub(crate) fn origin(origins: &[Loc], len: usize, index: usize) -> Option<Loc> {
     if origins.len() == len {
         origins.get(index).copied()
+    } else {
+        None
+    }
+}
+
+pub(crate) fn origin_list(origins: &[Vec<Loc>], len: usize, index: usize) -> Option<&[Loc]> {
+    if origins.len() == len {
+        origins.get(index).map(Vec::as_slice)
     } else {
         None
     }

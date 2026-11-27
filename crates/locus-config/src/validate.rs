@@ -1,10 +1,11 @@
 use std::collections::{HashMap, HashSet};
 use std::time::Duration;
 
-use locus_core::{Action, Command, ScratchpadName, WorkspaceNumber, WorkspaceRef};
+use locus_core::{Action, Command, PresetName, ScratchpadName, WorkspaceNumber, WorkspaceRef};
 use locus_wm::WmConfig;
 
-use crate::config::{Loc, origin};
+use crate::builder::BuildError;
+use crate::config::{Loc, origin, origin_list};
 use crate::format::{self, FormatError};
 use crate::rules::{RuleError, RuleName, RuleSet};
 use crate::{
@@ -17,6 +18,7 @@ use crate::{
 
 pub(crate) const MAX_ANIMATION: Duration = Duration::from_millis(1000);
 pub(crate) const MAX_SCRATCHPAD_TIMEOUT: Duration = Duration::from_secs(60);
+pub(crate) const MAX_PRESET_TIMEOUT: Duration = Duration::from_secs(60);
 const SCALES: std::ops::RangeInclusive<f64> = 0.25..=8.0;
 /// `wp_fractional_scale_v1` denominator: scales are multiples of 1/120.
 const SCALE_STEP: f64 = 120.0;
@@ -144,17 +146,20 @@ impl Config {
     /// Checks run in this order, and every problem is reported:
     ///
     /// 1. builder inputs that could not become config data;
-    /// 2. `wm`: animation duration at most 1 s, scratchpad timeout in
-    ///    1 ms ..= 60 s;
+    /// 2. `wm`: animation duration at most 1 s, scratchpad and preset
+    ///    timeouts in 1 ms ..= 60 s;
     /// 3. workspace definitions: numbers within `wm.workspaces`, each
     ///    defined once;
     /// 4. bindings: no two with the same [`chord`](Binding::chord),
-    ///    workspace numbers in range, scratchpads defined, non-empty spawn
-    ///    commands; wheel bindings the same, on modifiers and wheel
+    ///    workspace numbers in range, scratchpads and presets defined,
+    ///    non-empty spawn commands; wheel bindings the same, on modifiers and wheel
     ///    direction;
     /// 5. autostart: non-empty commands;
     /// 6. scratchpads: unique names, non-empty commands, each named by some
-    ///    rule's `scratchpad` effect;
+    ///    rule's `scratchpad` effect; presets: unique names, at least one
+    ///    app, each app with a matcher, a non-empty command, a rule that
+    ///    [`RuleSet::compile`] accepts on its own and workspace numbers in
+    ///    range;
     /// 7. rules: everything [`RuleSet::compile`] checks, then workspace
     ///    numbers in range and scratchpads defined;
     /// 8. appearance: border width and corner radius finite and `>= 0`;
@@ -203,6 +208,7 @@ impl Config {
         v.bindings();
         v.autostart();
         v.scratchpads();
+        v.presets();
         let rules = v.rules();
         v.appearance();
         v.bar();
@@ -258,6 +264,14 @@ impl Validator<'_> {
                 None,
             );
         }
+        if wm.preset_timeout.is_zero() || wm.preset_timeout > MAX_PRESET_TIMEOUT {
+            self.push(
+                ConfigErrorKind::PresetTimeout {
+                    ms: wm.preset_timeout.as_millis(),
+                },
+                None,
+            );
+        }
     }
 
     fn check_workspace(
@@ -288,6 +302,23 @@ impl Validator<'_> {
         if !self.config.wm.scratchpads.iter().any(|d| d.name == *name) {
             self.push(
                 ConfigErrorKind::UndefinedScratchpad {
+                    name: name.clone(),
+                    context: context(),
+                },
+                at,
+            );
+        }
+    }
+
+    fn check_preset(
+        &mut self,
+        name: &PresetName,
+        context: impl FnOnce() -> String,
+        at: Option<Loc>,
+    ) {
+        if !self.config.wm.presets.iter().any(|d| d.name == *name) {
+            self.push(
+                ConfigErrorKind::UndefinedPreset {
                     name: name.clone(),
                     context: context(),
                 },
@@ -373,6 +404,7 @@ impl Validator<'_> {
                 ..
             } => self.check_workspace(*n, context, at),
             Action::ToggleScratchpad(name) => self.check_pad(name, context, at),
+            Action::RunPreset(name) => self.check_preset(name, context, at),
             Action::Spawn(command) => self.check_command(command, context, at),
             _ => {}
         }
@@ -414,6 +446,51 @@ impl Validator<'_> {
                     },
                     at,
                 );
+            }
+        }
+    }
+
+    fn presets(&mut self) {
+        let c = self.config;
+        let presets = &c.wm.presets;
+        let mut seen = HashSet::new();
+        for (i, preset) in presets.iter().enumerate() {
+            let at = origin(&c.origins.presets, presets.len(), i);
+            let app_origins = origin_list(&c.origins.preset_apps, presets.len(), i);
+            if !seen.insert(&preset.name) {
+                self.push(
+                    ConfigErrorKind::DuplicatePreset {
+                        name: preset.name.clone(),
+                    },
+                    at,
+                );
+                continue;
+            }
+            let pending_apps = c.pending.iter().any(|(e, _)| {
+                matches!(e, BuildError::PresetAppMatcher { preset: p, .. } if *p == preset.name)
+            });
+            if preset.apps.is_empty() && !pending_apps {
+                self.push(
+                    ConfigErrorKind::EmptyPreset {
+                        name: preset.name.clone(),
+                    },
+                    at,
+                );
+            }
+            for (j, app) in preset.apps.iter().enumerate() {
+                let app_at = app_origins
+                    .and_then(|list| origin(list, preset.apps.len(), j))
+                    .or(at);
+                let context = || format!("preset `{}` rule `{}`", preset.name, app.rule.name);
+                self.check_command(&app.command, context, app_at);
+                if let Err(errors) = RuleSet::compile(vec![app.rule.clone()]) {
+                    for e in errors.into_vec() {
+                        self.push(ConfigErrorKind::Rule(e), app_at);
+                    }
+                }
+                if let Some(n) = app.rule.then.workspace {
+                    self.check_workspace(n, context, app_at);
+                }
             }
         }
     }

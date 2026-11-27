@@ -6,7 +6,7 @@ use locus_layout::{Column, LayoutStyle};
 
 use crate::State;
 use crate::model::{
-    Home, Landing, Location, Owner, PadState, PendingWindow, WindowEntry, Workspace,
+    AppState, Home, Landing, Location, Owner, PadState, PendingWindow, WindowEntry, Workspace,
 };
 
 impl State {
@@ -57,9 +57,12 @@ impl State {
             dialogs: self.dialogs.clone(),
             pads: self.pads.clone(),
             urgent: self.urgent.clone(),
+            presets: self.presets.clone(),
+            queue: self.queue.clone(),
             pending: BTreeMap::new(),
             observed: None,
         };
+        let app = self.waiting_app();
         model.map_window(id, props, fullscreen);
         model.settle();
         let Some(entry) = model.windows.get(&id) else {
@@ -82,11 +85,16 @@ impl State {
                 Location::Scratchpad { pad } => Some(pad),
                 Location::Track { .. } | Location::Overlay { .. } => None,
             },
+            app: app.filter(|a| {
+                model.presets[a.preset].apps[a.app].state == AppState::Claimed { window: id }
+            }),
         }
     }
 
-    /// Resolves rules once and places the window, in this order: a rule
-    /// `scratchpad` naming a defined pad without a window claims it; a
+    /// Resolves rules once and places the window, in this order: a window
+    /// that is no dialog and matches the waiting preset app's rule is that
+    /// app's, and its rule's effects override the global ones as a tile; a
+    /// rule `scratchpad` naming a defined pad without a window claims it; a
     /// dialog (rule `as_dialog`, else role, parent or fixed size) joins the
     /// overlays; anything else joins its target track: with a rule `slot`
     /// before the first column whose window has a higher slot, else at the
@@ -110,7 +118,15 @@ impl State {
         if duplicate {
             return;
         }
-        let effects = self.rules.resolve(&props).effects;
+        let mut effects = self.rules.resolve(&props).effects;
+        let dialog = effects.as_dialog.unwrap_or_else(|| is_dialog(&props));
+        if !dialog && let Some(app) = self.preset_claim(&props) {
+            let slot = &mut self.presets[app.preset].apps[app.app];
+            slot.state = AppState::Claimed { window: id };
+            effects.merge(&slot.effects);
+            effects.scratchpad = None;
+            effects.as_dialog = Some(false);
+        }
 
         let pad = effects.scratchpad.as_ref().and_then(|name| {
             self.pads

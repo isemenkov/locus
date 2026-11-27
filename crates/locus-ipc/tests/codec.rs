@@ -7,9 +7,9 @@ use std::num::NonZeroU32;
 use locus_core::{
     Action, ColumnInfo, ColumnSnapshot, ColumnWidth, Command, Direction, LayoutKind, Logical,
     OutputInfo, OutputName, OutputRef, OutputSnapshot, OverlaySnapshot, OwnerSnapshot, Point,
-    Proportion, Rect, ScratchpadName, ScratchpadSnapshot, ScratchpadStatus, ScrollOffset, Size,
-    StateChange, StateSnapshot, TrackDirection, TrackSnapshot, WidthDelta, WindowId, WorkspaceId,
-    WorkspaceRef, WorkspaceSnapshot,
+    PresetName, Proportion, Rect, ScratchpadName, ScratchpadSnapshot, ScratchpadStatus,
+    ScrollOffset, Size, StateChange, StateSnapshot, TrackDirection, TrackSnapshot, WidthDelta,
+    WindowId, WorkspaceId, WorkspaceRef, WorkspaceSnapshot,
 };
 use locus_ipc::{
     Codec, Envelope, ErrorCode, Event, IpcError, JsonLines, KeyboardLayout, LineBuffer,
@@ -125,6 +125,7 @@ fn action() -> impl Strategy<Value = Action> {
         (output_ref(), any::<bool>())
             .prop_map(|(target, follow)| Action::SendToOutput { target, follow }),
         name().prop_map(Action::ToggleScratchpad),
+        name().prop_map(|n| Action::RunPreset(PresetName::new(n.as_str()).unwrap())),
         Just(Action::Close),
         vec(text(), 1..4).prop_map(|argv| Action::Spawn(Command::new(argv).unwrap())),
         any::<bool>().prop_map(Action::PowerOutputs),

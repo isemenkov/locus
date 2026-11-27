@@ -163,8 +163,9 @@ impl LocusState {
         }
     }
 
-    /// Spawning, closing, quitting, toggling and switching keyboard layouts
-    /// do not repeat: holding the key would open a terminal per repeat.
+    /// Spawning, closing, quitting, toggling, running presets and switching
+    /// keyboard layouts do not repeat: holding the key would open a
+    /// terminal per repeat.
     fn repeat_timer(
         &self,
         action: &Action,
@@ -176,6 +177,7 @@ impl LocusState {
                 | Action::Close
                 | Action::Quit
                 | Action::ToggleScratchpad(_)
+                | Action::RunPreset(_)
                 | Action::NextKeyboardLayout
                 | Action::PrevKeyboardLayout
         ) {

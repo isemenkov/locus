@@ -17,6 +17,7 @@ fn kind(action: &Action) -> &'static str {
         Action::FocusOutput(_) => "focus_output",
         Action::SendToOutput { .. } => "send_to_output",
         Action::ToggleScratchpad(_) => "toggle_scratchpad",
+        Action::RunPreset(_) => "run_preset",
         Action::Close => "close",
         Action::Spawn(_) => "spawn",
         Action::PowerOutputs(_) => "power_outputs",
@@ -27,8 +28,9 @@ fn kind(action: &Action) -> &'static str {
 }
 
 /// Every kind but `focus_window` (window ids exist only at runtime),
-/// `power_outputs` (idle daemons run it, not keys) and the keyboard layout
-/// switches (the default keymap has one layout).
+/// `power_outputs` (idle daemons run it, not keys), the keyboard layout
+/// switches (the default keymap has one layout) and `run_preset` (the
+/// default config has no presets).
 const ALL_KINDS: [&str; 15] = [
     "focus_next",
     "focus_prev",

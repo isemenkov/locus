@@ -69,8 +69,8 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use locus_config::ValidConfig;
-use locus_core::{Clock, Command, SystemClock};
-use locus_wm::Event;
+use locus_core::{Action, Clock, Command, SystemClock};
+use locus_wm::{Event, WmConfig};
 use smithay::reexports::calloop::generic::Generic;
 use smithay::reexports::calloop::timer::{TimeoutAction, Timer};
 use smithay::reexports::calloop::{EventLoop, Interest, LoopHandle, Mode, PostAction};
@@ -358,7 +358,7 @@ impl Compositor {
             clock,
             Shell {
                 appearance: shell.appearance,
-                autostart: shell.autostart,
+                start: start_actions(shell.autostart, &wm_config),
                 keymap: Keymap::new(&shell.bindings, &shell.wheel_bindings),
                 repeat,
                 outputs: shell.outputs,
@@ -453,10 +453,14 @@ impl Compositor {
         self.state.log_control = control;
     }
 
-    /// Spawns the configured autostart commands, in order.
+    /// Spawns the configured autostart commands, in order, then runs every
+    /// preset marked to run at start, in configuration order.
     pub fn autostart(&mut self) {
-        for command in std::mem::take(&mut self.state.shell.autostart) {
-            self.state.spawn(&command);
+        for action in std::mem::take(&mut self.state.shell.start) {
+            match action {
+                Action::Spawn(command) => self.state.spawn(&command),
+                action => self.state.handle(Event::Action(action)),
+            }
         }
     }
 
@@ -1155,5 +1159,50 @@ mod test_support {
         pub fn usable_area(&self, output: &str) -> Option<locus_core::Rect<locus_core::Logical>> {
             Some(self.state.output_named(output)?.area)
         }
+    }
+}
+
+/// The plain autostart commands as spawns, then a `RunPreset` per preset
+/// that runs at start.
+fn start_actions(autostart: Vec<Command>, wm: &WmConfig) -> Vec<Action> {
+    let presets = wm
+        .presets
+        .iter()
+        .filter(|p| p.at_start)
+        .map(|p| Action::RunPreset(p.name.clone()));
+    autostart
+        .into_iter()
+        .map(Action::Spawn)
+        .chain(presets)
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use locus_core::PresetName;
+    use locus_wm::PresetDef;
+
+    use super::*;
+
+    #[test]
+    fn autostart_commands_come_before_presets_at_start() {
+        let preset = |name: &str, at_start| PresetDef {
+            name: PresetName::new(name).unwrap(),
+            at_start,
+            apps: Vec::new(),
+        };
+        let wm = WmConfig {
+            presets: vec![preset("b", true), preset("off", false), preset("a", true)],
+            ..WmConfig::default()
+        };
+        let bar = Command::new(["waybar"]).unwrap();
+        assert_eq!(
+            start_actions(vec![bar.clone()], &wm),
+            [
+                Action::Spawn(bar),
+                Action::RunPreset(PresetName::new("b").unwrap()),
+                Action::RunPreset(PresetName::new("a").unwrap()),
+            ]
+        );
     }
 }

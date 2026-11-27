@@ -1,3 +1,4 @@
+use std::sync::Arc;
 use std::time::Instant;
 
 use locus_core::{
@@ -5,9 +6,10 @@ use locus_core::{
     WindowProps, WorkspaceId, WorkspaceNumber,
 };
 use locus_layout::{Arrangement, Column, LayoutStyle, WorkspaceView, arrange};
+use locus_rules::{RuleEffects, RuleSet};
 
 use crate::WmConfig;
-use crate::config::ScratchpadDef;
+use crate::config::{PresetDef, ScratchpadDef};
 
 #[derive(Clone, Debug)]
 pub(crate) struct OutputSlot {
@@ -212,6 +214,8 @@ pub(crate) struct Landing {
     pub(crate) output: Option<OutputId>,
     /// The scratchpad it would claim.
     pub(crate) pad: Option<usize>,
+    /// The waiting preset app it would claim.
+    pub(crate) app: Option<AppRef>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -283,4 +287,40 @@ impl PadState {
             _ => None,
         }
     }
+}
+
+/// A preset and the state of each of its apps, index-aligned with
+/// `def.apps`.
+#[derive(Clone, Debug)]
+pub(crate) struct Preset {
+    pub(crate) def: PresetDef,
+    pub(crate) apps: Vec<PresetSlot>,
+}
+
+#[derive(Clone, Debug)]
+pub(crate) struct PresetSlot {
+    /// The app's rule alone; empty when it does not compile.
+    pub(crate) matcher: Arc<RuleSet>,
+    pub(crate) effects: RuleEffects,
+    pub(crate) state: AppState,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum AppState {
+    Idle,
+    Queued,
+    /// Launched at `since`; the next matching window that maps is its own.
+    Waiting {
+        since: Instant,
+    },
+    Claimed {
+        window: WindowId,
+    },
+}
+
+/// One app of one preset, by index.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct AppRef {
+    pub(crate) preset: usize,
+    pub(crate) app: usize,
 }

@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::sync::Arc;
 use std::time::Instant;
 
@@ -8,9 +8,9 @@ use locus_core::{Action, Clock, OutputId, OutputInfo, TrackDirection, WindowId, 
 use locus_layout::Arrangement;
 use locus_rules::RuleSet;
 
-use crate::model::{OutputSlot, Pad, PadState, PendingWindow, Pool, WindowEntry};
+use crate::model::{AppRef, OutputSlot, Pad, PadState, PendingWindow, Pool, Preset, WindowEntry};
 use crate::reconcile::{Observed, Outbox};
-use crate::{Effect, Event, WmConfig, invariants};
+use crate::{Effect, Event, WmConfig, invariants, preset};
 
 /// The window-management model: one workspace pool per connected output,
 /// dialogs, scratchpads and focus.
@@ -33,6 +33,10 @@ pub struct State {
     /// In configuration order.
     pub(crate) pads: Vec<Pad>,
     pub(crate) urgent: BTreeSet<WindowId>,
+    /// In configuration order.
+    pub(crate) presets: Vec<Preset>,
+    /// Apps run but not launched yet, oldest first; each is `Queued`.
+    pub(crate) queue: VecDeque<AppRef>,
     /// Windows that have not drawn yet, disjoint from `windows`.
     pub(crate) pending: BTreeMap<WindowId, PendingWindow>,
     /// What the last [`State::handle`] left observable. Only `handle`
@@ -65,6 +69,8 @@ impl State {
             dialogs: Vec::new(),
             pads,
             urgent: BTreeSet::new(),
+            presets: preset::build(&config.presets),
+            queue: VecDeque::new(),
             pending: BTreeMap::new(),
             observed: None,
         }
@@ -90,7 +96,8 @@ impl State {
         let now = clock.now();
         self.dispatch(event, now, &mut outbox);
         self.settle();
-        if self.expire_pending(now) {
+        let expired = self.expire_pending(now);
+        if self.advance_presets(now, &mut outbox) || expired {
             self.predict();
         }
         let (effects, after) = self.diff(&before, outbox);
@@ -229,6 +236,7 @@ impl State {
             Action::FocusOutput(target) => self.focus_output(&target),
             Action::SendToOutput { target, follow } => self.send_to_output(&target, follow),
             Action::ToggleScratchpad(name) => self.toggle_scratchpad(&name, now, outbox),
+            Action::RunPreset(name) => self.run_preset(&name),
             Action::Close => {
                 if let Some(id) = self.keyboard_focus() {
                     outbox.commands.push(Effect::RequestClose(id));

@@ -18,7 +18,7 @@ impl ScratchpadName {
     /// whitespace or control characters.
     pub fn new(name: impl Into<Arc<str>>) -> Result<Self, CoreError> {
         let name = name.into();
-        if name.is_empty() || name.chars().any(|c| c.is_whitespace() || c.is_control()) {
+        if !is_plain_name(&name) {
             return Err(CoreError::InvalidScratchpadName(name.to_string()));
         }
         Ok(Self(name))
@@ -28,6 +28,34 @@ impl ScratchpadName {
     pub fn as_str(&self) -> &str {
         &self.0
     }
+}
+
+/// Non-empty, without whitespace or control characters.
+#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(try_from = "String", into = "String")]
+pub struct PresetName(Arc<str>);
+
+impl PresetName {
+    /// # Errors
+    ///
+    /// [`CoreError::InvalidPresetName`] if `name` is empty or contains
+    /// whitespace or control characters.
+    pub fn new(name: impl Into<Arc<str>>) -> Result<Self, CoreError> {
+        let name = name.into();
+        if !is_plain_name(&name) {
+            return Err(CoreError::InvalidPresetName(name.to_string()));
+        }
+        Ok(Self(name))
+    }
+
+    #[must_use]
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+fn is_plain_name(name: &str) -> bool {
+    !name.is_empty() && !name.chars().any(|c| c.is_whitespace() || c.is_control())
 }
 
 /// Connector-style output name such as `DP-1`; non-empty.
@@ -84,6 +112,7 @@ macro_rules! name_impls {
 }
 
 name_impls!(ScratchpadName);
+name_impls!(PresetName);
 name_impls!(OutputName);
 
 #[cfg(test)]
@@ -103,6 +132,22 @@ mod tests {
             let json = serde_json::to_string(bad).unwrap();
             assert!(
                 serde_json::from_str::<ScratchpadName>(&json).is_err(),
+                "{bad:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn preset_name_validation() {
+        assert_eq!(PresetName::new("claude").unwrap().to_string(), "claude");
+        for bad in ["", "two words", "nl\n"] {
+            assert_eq!(
+                PresetName::new(bad),
+                Err(CoreError::InvalidPresetName(bad.to_owned()))
+            );
+            let json = serde_json::to_string(bad).unwrap();
+            assert!(
+                serde_json::from_str::<PresetName>(&json).is_err(),
                 "{bad:?}"
             );
         }

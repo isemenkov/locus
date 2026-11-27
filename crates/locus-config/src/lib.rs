@@ -45,7 +45,7 @@ pub use bar::{
     NetworkOptions, PowerlineDirection, ScratchpadStates, TemperatureOptions, TitleOptions,
     TrayOptions, VolumeOptions, WidgetConfig, WidgetStyle, WorkspaceStates, WorkspacesOptions,
 };
-pub use builder::{ConfigBuilder, Example, RuleBuilder, Scratchpad, Width, cmd};
+pub use builder::{App, ConfigBuilder, Example, Preset, RuleBuilder, Scratchpad, Width, cmd};
 pub use config::{Config, KeyboardConfig, WorkspaceDef, XwaylandConfig};
 pub use error::{ConfigError, ConfigErrorKind, ConfigErrors};
 pub use input::{

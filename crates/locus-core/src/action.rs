@@ -1,8 +1,8 @@
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    ColumnWidth, CoreError, LayoutKind, OutputName, ScratchpadName, WidthDelta, WindowId,
-    WorkspaceNumber,
+    ColumnWidth, CoreError, LayoutKind, OutputName, PresetName, ScratchpadName, WidthDelta,
+    WindowId, WorkspaceNumber,
 };
 
 /// The command vocabulary. Keybindings, IPC, bar clicks and gestures all
@@ -29,6 +29,9 @@ pub enum Action {
         follow: bool,
     },
     ToggleScratchpad(ScratchpadName),
+    /// Opens every app of the preset that has no window of its own yet,
+    /// one at a time.
+    RunPreset(PresetName),
     Close,
     Spawn(Command),
     /// Turns every output's display off (`false`) or back on; any input

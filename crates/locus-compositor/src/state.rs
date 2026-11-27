@@ -6,7 +6,7 @@ use std::time::{Duration, Instant};
 
 use locus_config::{Appearance, InputConfig, KeyboardConfig, OutputConfig};
 use locus_core::{
-    Clock, Command, IdSequence, Logical, OutputId, OutputName, Point, Rect, Scale, Size, WindowId,
+    Action, Clock, IdSequence, Logical, OutputId, OutputName, Point, Rect, Scale, Size, WindowId,
 };
 use locus_ipc::KeyboardLayout;
 use locus_render::Planner;
@@ -115,7 +115,9 @@ pub(crate) struct Repeat {
 
 pub(crate) struct Shell {
     pub(crate) appearance: Appearance,
-    pub(crate) autostart: Vec<Command>,
+    /// Autostart spawns, then presets run at start; taken by
+    /// `Compositor::autostart`.
+    pub(crate) start: Vec<Action>,
     pub(crate) keymap: Keymap,
     pub(crate) repeat: Repeat,
     pub(crate) outputs: Vec<OutputConfig>,

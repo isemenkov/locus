@@ -2,8 +2,9 @@ use std::num::NonZeroU8;
 use std::time::Duration;
 
 use locus_anim::AnimationConfig;
-use locus_core::{ColumnWidth, Command, LayoutKind, OutputName, ScratchpadName};
+use locus_core::{ColumnWidth, Command, LayoutKind, OutputName, PresetName, ScratchpadName};
 use locus_layout::LayoutStyle;
+use locus_rules::Rule;
 use serde::{Deserialize, Serialize};
 
 /// Window-management settings. Plain data: `locus-config` builds and
@@ -26,6 +27,13 @@ pub struct WmConfig {
     /// as closed again. Written as `scratchpad_timeout_ms`.
     #[serde(rename = "scratchpad_timeout_ms", with = "millis")]
     pub scratchpad_timeout: Duration,
+    /// Sets of apps opened one at a time, each claiming the first matching
+    /// window it opens; on a duplicate name the first definition wins.
+    pub presets: Vec<PresetDef>,
+    /// How long a launched preset app waits for its window before the next
+    /// app is launched. Written as `preset_timeout_ms`.
+    #[serde(rename = "preset_timeout_ms", with = "millis")]
+    pub preset_timeout: Duration,
     /// Logical pixels of border around every window. Tiles and scratchpads
     /// keep their rect as the frame and are configured to the content
     /// inside it; dialogs keep their client size and get the frame around
@@ -53,6 +61,28 @@ pub struct ScratchpadDef {
     pub label: Option<String>,
 }
 
+/// A named set of apps for [`Action::RunPreset`](locus_core::Action::RunPreset).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct PresetDef {
+    pub name: PresetName,
+    /// Run once at startup, after the autostart commands.
+    #[serde(default)]
+    pub at_start: bool,
+    /// Launched in this order.
+    pub apps: Vec<PresetApp>,
+}
+
+/// One app of a preset: `command` is launched, and the first window that
+/// maps while it waits, is no dialog and matches `rule` is its window,
+/// placed by the global rules and then by `rule`'s effects as a tile.
+/// `rule` follows the checks of [`RuleSet::compile`](locus_rules::RuleSet::compile);
+/// one that does not compile never claims a window.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct PresetApp {
+    pub command: Command,
+    pub rule: Rule,
+}
+
 impl Default for WmConfig {
     fn default() -> Self {
         Self {
@@ -64,6 +94,8 @@ impl Default for WmConfig {
             animation: AnimationConfig::default(),
             scratchpads: Vec::new(),
             scratchpad_timeout: Duration::from_secs(10),
+            presets: Vec::new(),
+            preset_timeout: Duration::from_secs(10),
             border_width: 0.0,
         }
     }
@@ -108,5 +140,20 @@ mod tests {
         );
         let json = serde_json::to_string(&config).unwrap();
         assert_eq!(serde_json::from_str::<WmConfig>(&json).unwrap(), config);
+    }
+
+    #[test]
+    fn preset_fields_deserialize() {
+        let config: WmConfig = serde_json::from_str(
+            r#"{"presets":[{"name":"web","apps":[{"command":["firefox"],"rule":{"name":"preset:web/1","when":{"app_id":{"exact":"firefox"}},"then":{"workspace":2},"examples":[]}}]}],"preset_timeout_ms":3000}"#,
+        )
+        .unwrap();
+        assert_eq!(config.preset_timeout, Duration::from_millis(3000));
+        assert_eq!(config.presets.len(), 1);
+        assert!(!config.presets[0].at_start);
+        assert_eq!(config.presets[0].apps[0].command.program(), "firefox");
+        let json = serde_json::to_string(&config).unwrap();
+        assert_eq!(serde_json::from_str::<WmConfig>(&json).unwrap(), config);
+        assert_eq!(WmConfig::default().preset_timeout, Duration::from_secs(10));
     }
 }

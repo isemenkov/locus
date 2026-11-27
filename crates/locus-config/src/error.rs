@@ -2,7 +2,7 @@ use std::fmt;
 use std::num::NonZeroU8;
 use std::panic::Location;
 
-use locus_core::{CoreError, ScratchpadName, WorkspaceNumber};
+use locus_core::{CoreError, PresetName, ScratchpadName, WorkspaceNumber};
 
 use crate::ColorError;
 use crate::layout::LayoutError;
@@ -64,6 +64,16 @@ pub enum ConfigErrorKind {
     },
     #[error("scratchpad `{name}` can never get a window: no rule assigns windows to it")]
     UnclaimedScratchpad { name: ScratchpadName },
+    #[error("preset `{name}` is defined more than once")]
+    DuplicatePreset { name: PresetName },
+    #[error("preset `{name}` has no apps")]
+    EmptyPreset { name: PresetName },
+    #[error("preset `{preset}` app {app}: no `app_id` or `when` says which window is its own")]
+    PresetAppWithoutMatcher { preset: PresetName, app: usize },
+    #[error("{context} names preset `{name}`, which is not defined")]
+    UndefinedPreset { name: PresetName, context: String },
+    #[error("preset timeout {ms} ms must be between 1 and {} ms", crate::validate::MAX_PRESET_TIMEOUT.as_millis())]
+    PresetTimeout { ms: u128 },
     #[error("{context} names workspace {number}, but only {count} are configured")]
     WorkspaceOutOfRange {
         number: WorkspaceNumber,
@@ -141,6 +151,11 @@ impl ConfigErrorKind {
             Self::DuplicateScratchpad { .. } => "duplicate_scratchpad",
             Self::UndefinedScratchpad { .. } => "undefined_scratchpad",
             Self::UnclaimedScratchpad { .. } => "unclaimed_scratchpad",
+            Self::DuplicatePreset { .. } => "duplicate_preset",
+            Self::EmptyPreset { .. } => "empty_preset",
+            Self::PresetAppWithoutMatcher { .. } => "preset_app_without_matcher",
+            Self::UndefinedPreset { .. } => "undefined_preset",
+            Self::PresetTimeout { .. } => "preset_timeout",
             Self::WorkspaceOutOfRange { .. } => "workspace_out_of_range",
             Self::DuplicateWorkspaceDef { .. } => "duplicate_workspace_def",
             Self::AnimationDuration { .. } => "animation_duration",
@@ -244,6 +259,7 @@ mod tests {
     #[expect(clippy::too_many_lines, reason = "one entry per error kind")]
     fn codes_are_distinct_snake_case() {
         let name = ScratchpadName::new("p").unwrap();
+        let preset = PresetName::new("p").unwrap();
         let number = WorkspaceNumber::new(1).unwrap();
         let all = [
             ConfigErrorKind::Core(CoreError::InvalidScratchpadName(String::new())),
@@ -274,6 +290,21 @@ mod tests {
                 context: String::new(),
             },
             ConfigErrorKind::UnclaimedScratchpad { name },
+            ConfigErrorKind::DuplicatePreset {
+                name: preset.clone(),
+            },
+            ConfigErrorKind::EmptyPreset {
+                name: preset.clone(),
+            },
+            ConfigErrorKind::PresetAppWithoutMatcher {
+                preset: preset.clone(),
+                app: 1,
+            },
+            ConfigErrorKind::UndefinedPreset {
+                name: preset,
+                context: String::new(),
+            },
+            ConfigErrorKind::PresetTimeout { ms: 0 },
             ConfigErrorKind::WorkspaceOutOfRange {
                 number,
                 count: NonZeroU8::MIN,
@@ -336,6 +367,11 @@ mod tests {
                 | ConfigErrorKind::DuplicateScratchpad { .. }
                 | ConfigErrorKind::UndefinedScratchpad { .. }
                 | ConfigErrorKind::UnclaimedScratchpad { .. }
+                | ConfigErrorKind::DuplicatePreset { .. }
+                | ConfigErrorKind::EmptyPreset { .. }
+                | ConfigErrorKind::PresetAppWithoutMatcher { .. }
+                | ConfigErrorKind::UndefinedPreset { .. }
+                | ConfigErrorKind::PresetTimeout { .. }
                 | ConfigErrorKind::WorkspaceOutOfRange { .. }
                 | ConfigErrorKind::DuplicateWorkspaceDef { .. }
                 | ConfigErrorKind::AnimationDuration { .. }

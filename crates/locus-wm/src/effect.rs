@@ -1,11 +1,12 @@
-use locus_core::{Command, Logical, OutputId, Rect, Size, StateChange, WindowId};
+use locus_core::{Command, Logical, OutputId, PresetName, Rect, Size, StateChange, WindowId};
 
 /// What the compositor must do after an event.
 ///
 /// Within one [`State::handle`](crate::State::handle) call effects come in
 /// this order: `RequestClose`, `Spawn`, `OutputPower`,
 /// `SwitchKeyboardLayout` and `Exit` in the order the action asked for
-/// them; `Configure` (outputs in connection order, each by
+/// them, then `PresetGaveUp` and the `Spawn` of the next preset app;
+/// `Configure` (outputs in connection order, each by
 /// workspace then track order; then dialogs in map order; then scratchpads
 /// in configuration order); `SetKeyboardFocus`; `StartAnimation` in the
 /// same order as `Configure`; `Broadcast`s (outputs, workspace, layout,
@@ -37,6 +38,13 @@ pub enum Effect {
     /// Asks the client to close; the window leaves the model when it unmaps.
     RequestClose(WindowId),
     Spawn(Command),
+    /// A preset app launched with `command` showed no matching window
+    /// within the preset timeout; the next queued app is launched. The
+    /// model already counts the app as not open.
+    PresetGaveUp {
+        preset: PresetName,
+        command: Command,
+    },
     /// Every output's display off or on; the model is unchanged.
     OutputPower {
         on: bool,
@@ -60,6 +68,7 @@ impl Effect {
             Self::StartAnimation(_) => "start_animation",
             Self::RequestClose(_) => "request_close",
             Self::Spawn(_) => "spawn",
+            Self::PresetGaveUp { .. } => "preset_gave_up",
             Self::OutputPower { .. } => "output_power",
             Self::SwitchKeyboardLayout { .. } => "switch_keyboard_layout",
             Self::Broadcast(_) => "broadcast",

@@ -2,8 +2,9 @@ use std::num::{NonZeroU32, NonZeroU64};
 
 use clap::{Subcommand, ValueEnum};
 use locus_core::{
-    Action, ColumnWidth, Command, Direction, LayoutKind, OutputName, OutputRef, Proportion,
-    ScratchpadName, TrackDirection, WidthDelta, WindowId, WorkspaceNumber, WorkspaceRef,
+    Action, ColumnWidth, Command, Direction, LayoutKind, OutputName, OutputRef, PresetName,
+    Proportion, ScratchpadName, TrackDirection, WidthDelta, WindowId, WorkspaceNumber,
+    WorkspaceRef,
 };
 
 /// One subcommand per [`Action`], plus `json` for any action as JSON.
@@ -64,6 +65,11 @@ pub(crate) enum ActionCmd {
     ToggleScratchpad {
         #[arg(value_parser = parse_scratchpad)]
         name: ScratchpadName,
+    },
+    /// Open the apps of a preset that are not open yet, one at a time
+    RunPreset {
+        #[arg(value_parser = parse_preset)]
+        name: PresetName,
     },
     /// Ask the focused window to close
     Close,
@@ -131,6 +137,7 @@ impl From<ActionCmd> for Action {
             ActionCmd::FocusOutput { target } => Self::FocusOutput(target),
             ActionCmd::SendToOutput { target, follow } => Self::SendToOutput { target, follow },
             ActionCmd::ToggleScratchpad { name } => Self::ToggleScratchpad(name),
+            ActionCmd::RunPreset { name } => Self::RunPreset(name),
             ActionCmd::Close => Self::Close,
             ActionCmd::Spawn { argv } => match Command::new(argv) {
                 Ok(command) => Self::Spawn(command),
@@ -222,6 +229,10 @@ fn parse_window(s: &str) -> Result<WindowId, String> {
 
 fn parse_scratchpad(s: &str) -> Result<ScratchpadName, String> {
     ScratchpadName::new(s).map_err(|err| err.to_string())
+}
+
+fn parse_preset(s: &str) -> Result<PresetName, String> {
+    PresetName::new(s).map_err(|err| err.to_string())
 }
 
 fn parse_json(s: &str) -> Result<Action, String> {

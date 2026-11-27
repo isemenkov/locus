@@ -8,9 +8,9 @@ use std::num::{NonZeroU32, NonZeroU64};
 use locus_core::{
     Action, ColumnInfo, ColumnSnapshot, ColumnWidth, Command, Direction, LayoutKind, OutputId,
     OutputInfo, OutputName, OutputRef, OutputSnapshot, OverlaySnapshot, OwnerSnapshot, Point,
-    Proportion, Rect, ScratchpadName, ScratchpadSnapshot, ScratchpadStatus, ScrollOffset, Size,
-    StateChange, StateSnapshot, TrackDirection, TrackSnapshot, WidthDelta, WindowId, WorkspaceId,
-    WorkspaceNumber, WorkspaceRef, WorkspaceSnapshot,
+    PresetName, Proportion, Rect, ScratchpadName, ScratchpadSnapshot, ScratchpadStatus,
+    ScrollOffset, Size, StateChange, StateSnapshot, TrackDirection, TrackSnapshot, WidthDelta,
+    WindowId, WorkspaceId, WorkspaceNumber, WorkspaceRef, WorkspaceSnapshot,
 };
 use locus_ipc::{
     ErrorCode, Event, IpcError, KeyboardLayout, Message, OutputFrameStats, Request, Spread, Topic,
@@ -212,6 +212,7 @@ pub(crate) fn action_fixture(witness: &Action) -> Action {
             follow: false,
         },
         Action::ToggleScratchpad(_) => Action::ToggleScratchpad(pad("term")),
+        Action::RunPreset(_) => Action::RunPreset(PresetName::new("claude").unwrap()),
         Action::Close => Action::Close,
         Action::Spawn(_) => Action::Spawn(Command::new(["foot", "-e", "htop"]).unwrap()),
         Action::PowerOutputs(_) => Action::PowerOutputs(false),

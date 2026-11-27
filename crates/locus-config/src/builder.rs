@@ -1,11 +1,12 @@
 use std::num::{NonZeroU8, NonZeroU32};
 use std::panic::Location;
+use std::time::Duration;
 
 use locus_core::{
-    Action, ColumnWidth, Command, CoreError, LayoutKind, OutputName, Proportion, ScratchpadName,
-    WindowProps, WindowRole, WorkspaceNumber,
+    Action, ColumnWidth, Command, CoreError, LayoutKind, OutputName, PresetName, Proportion,
+    ScratchpadName, WindowProps, WindowRole, WorkspaceNumber,
 };
-use locus_wm::ScratchpadDef;
+use locus_wm::{PresetApp, PresetDef, ScratchpadDef};
 
 use crate::anim::AnimationConfig;
 use crate::config::Loc;
@@ -23,6 +24,8 @@ pub(crate) enum BuildError {
     NoWorkspaces,
     WorkspaceNumber,
     ScratchpadName(String),
+    PresetName(String),
+    PresetAppMatcher { preset: PresetName, app: usize },
     OutputName,
     Proportion(f32),
     Width,
@@ -37,6 +40,10 @@ impl From<BuildError> for ConfigErrorKind {
             BuildError::NoWorkspaces => Self::NoWorkspaces,
             BuildError::WorkspaceNumber => Self::InvalidWorkspaceNumber,
             BuildError::ScratchpadName(s) => Self::Core(CoreError::InvalidScratchpadName(s)),
+            BuildError::PresetName(s) => Self::Core(CoreError::InvalidPresetName(s)),
+            BuildError::PresetAppMatcher { preset, app } => {
+                Self::PresetAppWithoutMatcher { preset, app }
+            }
             BuildError::OutputName => Self::Core(CoreError::EmptyOutputName),
             BuildError::Proportion(p) => Self::Core(CoreError::InvalidProportion(p)),
             BuildError::Width => Self::InvalidWidth,
@@ -277,6 +284,81 @@ impl ConfigBuilder {
                 self.push_rule(rule, at);
             }
         }
+        self
+    }
+
+    /// Defines the preset, binds its key to
+    /// [`RunPreset`](Action::RunPreset) and makes each app's rule
+    /// `preset:<name>/<n>`, numbered from 1. An exact
+    /// [`App::app_id`] without an [`App::example_match`] is its own
+    /// example.
+    #[track_caller]
+    pub fn preset(mut self, preset: Preset) -> Self {
+        let at = Location::caller();
+        self.config.pending.extend(preset.pending);
+        let Some(name) = preset.name else {
+            for app in preset.apps {
+                self.config.pending.extend(app.rule.pending);
+            }
+            return self;
+        };
+        let mut apps = Vec::new();
+        let mut origins = Vec::new();
+        for (i, app) in preset.apps.into_iter().enumerate() {
+            self.config.pending.extend(app.rule.pending);
+            let number = i + 1;
+            let Some(when) = app.when else {
+                self.config.pending.push((
+                    BuildError::PresetAppMatcher {
+                        preset: name.clone(),
+                        app: number,
+                    },
+                    app.at,
+                ));
+                continue;
+            };
+            let mut examples = app.rule.examples;
+            if let Matcher::AppId(Pattern::Exact(id)) = &when
+                && !examples.iter().any(|e| e.should_match)
+            {
+                examples.push(RuleExample::matches(WindowProps::toplevel(id.as_str())));
+            }
+            let rule_name = format!("preset:{name}/{number}");
+            let Ok(rule_name) = RuleName::new(rule_name.as_str()) else {
+                self.config
+                    .pending
+                    .push((BuildError::RuleName(rule_name), app.at));
+                continue;
+            };
+            apps.push(PresetApp {
+                command: app.command,
+                rule: Rule {
+                    name: rule_name,
+                    when,
+                    then: app.rule.then,
+                    examples,
+                },
+            });
+            origins.push(app.at);
+        }
+        if let Some((mods, key, key_at)) = preset.key {
+            let action = Action::RunPreset(name.clone());
+            self.push_binding(Binding::new(mods, key, action), key_at);
+        }
+        self.config.wm.presets.push(PresetDef {
+            name,
+            at_start: preset.at_start,
+            apps,
+        });
+        self.config.origins.presets.push(at);
+        self.config.origins.preset_apps.push(origins);
+        self
+    }
+
+    /// How long a launched preset app waits for its window before the
+    /// next one is launched; 10 s by default.
+    pub fn preset_timeout(mut self, timeout: Duration) -> Self {
+        self.config.wm.preset_timeout = timeout;
         self
     }
 
@@ -525,6 +607,144 @@ impl Scratchpad {
     /// Shown by the bar instead of the name's first letter.
     pub fn label(mut self, label: impl Into<String>) -> Self {
         self.label = Some(label.into());
+        self
+    }
+}
+
+/// A named set of apps for [`ConfigBuilder::preset`], opened one at a
+/// time by [`RunPreset`](Action::RunPreset): at start with
+/// [`Preset::at_start`], by its key or by `locusctl action run-preset`.
+#[derive(Debug)]
+#[must_use]
+pub struct Preset {
+    name: Option<PresetName>,
+    at_start: bool,
+    apps: Vec<App>,
+    key: Option<(Modifiers, Key, Loc)>,
+    pending: Pending,
+}
+
+impl Preset {
+    /// `name` must be non-empty without whitespace or control characters.
+    #[track_caller]
+    pub fn new(name: &str) -> Self {
+        let at = Location::caller();
+        let mut pending = Vec::new();
+        let name = PresetName::new(name)
+            .map_err(|_| pending.push((BuildError::PresetName(name.to_owned()), at)))
+            .ok();
+        Self {
+            name,
+            at_start: false,
+            apps: Vec::new(),
+            key: None,
+            pending,
+        }
+    }
+
+    /// Runs the preset once at startup, after the autostart commands.
+    pub fn at_start(mut self, at_start: bool) -> Self {
+        self.at_start = at_start;
+        self
+    }
+
+    #[track_caller]
+    pub fn key(mut self, mods: Modifiers, key: Key) -> Self {
+        self.key = Some((mods, key, Location::caller()));
+        self
+    }
+
+    /// Launched after the apps added before it, once their windows mapped
+    /// or they gave up.
+    pub fn app(mut self, app: App) -> Self {
+        self.apps.push(app);
+        self
+    }
+}
+
+/// One app of a [`Preset`]: `command`, the window it is waited for by
+/// ([`App::app_id`] or [`App::when`]) and where that window goes. The
+/// first window that maps while the app waits, is no dialog and matches
+/// is the app's own; the app is launched again only once that window
+/// closed. Global rules place the window first, then the app's
+/// placement overrides them; it always becomes a tile. The placement
+/// must set at least one field.
+#[derive(Debug)]
+#[must_use]
+pub struct App {
+    command: Command,
+    when: Option<Matcher>,
+    rule: RuleBuilder,
+    at: Loc,
+}
+
+impl App {
+    #[track_caller]
+    pub fn new(command: Command) -> Self {
+        Self {
+            command,
+            when: None,
+            rule: RuleBuilder::when(Matcher::all(Vec::new())),
+            at: Location::caller(),
+        }
+    }
+
+    /// A bare string is an exact match and needs no example; see
+    /// [`Pattern`] for globs and regexes.
+    pub fn app_id(self, pattern: impl Into<Pattern>) -> Self {
+        self.when(Matcher::app_id(pattern))
+    }
+
+    /// Any matcher; it needs an [`App::example_match`] unless it is an
+    /// exact app id.
+    pub fn when(mut self, matcher: Matcher) -> Self {
+        self.when = Some(matcher);
+        self
+    }
+
+    /// A window the app's matcher must match.
+    pub fn example_match(mut self, example: impl Into<Example>) -> Self {
+        self.rule = self.rule.example_match(example);
+        self
+    }
+
+    /// A window the app's matcher must not match.
+    pub fn example_reject(mut self, example: impl Into<Example>) -> Self {
+        self.rule = self.rule.example_reject(example);
+        self
+    }
+
+    #[track_caller]
+    pub fn workspace(mut self, workspace: u8) -> Self {
+        self.rule = self.rule.workspace(workspace);
+        self
+    }
+
+    #[track_caller]
+    pub fn output(mut self, name: &str) -> Self {
+        self.rule = self.rule.output(name);
+        self
+    }
+
+    #[track_caller]
+    pub fn width(mut self, width: impl Into<Width>) -> Self {
+        self.rule = self.rule.width(width);
+        self
+    }
+
+    pub fn layout(mut self, kind: LayoutKind) -> Self {
+        self.rule = self.rule.layout(kind);
+        self
+    }
+
+    /// The window's position in its track; see [`RuleBuilder::slot`].
+    pub fn slot(mut self, slot: u8) -> Self {
+        self.rule = self.rule.slot(slot);
+        self
+    }
+
+    pub fn focus(mut self, focus: bool) -> Self {
+        self.rule = self.rule.focus(focus);
         self
     }
 }

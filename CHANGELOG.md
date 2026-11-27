@@ -7,6 +7,16 @@ pins one release through its `tag`; `locus-bar`, `locus-wallpaper` and
 `locus-polkit` must come from the same one. Every change has its own version; versions marked
 `(untagged)` have no tag and are reached only through a branch or commit.
 
+## [0.6.5] - 2026-11-27 (untagged)
+
+### Added
+
+- App presets: a named set of apps with workspace and order, opened one
+  at a time at start or with `run-preset`; each takes the first matching
+  window it opens and is opened again only once that window is closed.
+  An app that shows no window within `preset_timeout` (10 s by default)
+  is skipped with a warning and the next one opens.
+
 ## [0.6.4] - 2026-11-27 (untagged)
 
 ### Added

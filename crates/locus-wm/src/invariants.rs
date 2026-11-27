@@ -1,7 +1,7 @@
 use std::collections::HashSet;
 
 use crate::State;
-use crate::model::{Location, Owner, PadState};
+use crate::model::{AppRef, AppState, Location, Owner, PadState};
 
 /// The model's invariants; `Err` names the first one broken.
 pub(crate) fn check(state: &State) -> Result<(), String> {
@@ -10,6 +10,7 @@ pub(crate) fn check(state: &State) -> Result<(), String> {
     check_tracks(state, &mut placed)?;
     check_dialogs(state, &mut placed)?;
     check_pads(state, &mut placed)?;
+    check_presets(state)?;
     if placed.len() != state.windows.len() {
         return Err(format!(
             "{} window entries but {} placed windows",
@@ -220,6 +221,46 @@ fn check_pads(state: &State, placed: &mut HashSet<locus_core::WindowId>) -> Resu
                 "scratchpad {i} holds window {window}, whose entry says {location:?}"
             ));
         }
+    }
+    Ok(())
+}
+
+fn check_presets(state: &State) -> Result<(), String> {
+    let mut waiting = 0;
+    for (preset, p) in state.presets.iter().enumerate() {
+        if p.apps.len() != p.def.apps.len() {
+            return Err(format!("preset {} has a stale app list", p.def.name));
+        }
+        for (app, slot) in p.apps.iter().enumerate() {
+            let queued = state
+                .queue
+                .iter()
+                .filter(|&&r| r == AppRef { preset, app })
+                .count();
+            let expected = usize::from(slot.state == AppState::Queued);
+            if queued != expected {
+                return Err(format!(
+                    "preset {} app {app} is {:?} but queued {queued} times",
+                    p.def.name, slot.state
+                ));
+            }
+            match slot.state {
+                AppState::Waiting { .. } => waiting += 1,
+                AppState::Claimed { window } if !state.windows.contains_key(&window) => {
+                    return Err(format!(
+                        "preset {} app {app} claims unmapped window {window}",
+                        p.def.name
+                    ));
+                }
+                AppState::Idle | AppState::Queued | AppState::Claimed { .. } => {}
+            }
+        }
+    }
+    if waiting > 1 {
+        return Err(format!("{waiting} preset apps wait at once"));
+    }
+    if waiting == 0 && !state.queue.is_empty() {
+        return Err("preset apps queued but none waits".to_owned());
     }
     Ok(())
 }

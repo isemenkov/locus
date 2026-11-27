@@ -2,8 +2,9 @@ use std::num::{NonZeroU32, NonZeroU64};
 
 use clap::{CommandFactory, Parser};
 use locus_core::{
-    Action, ColumnWidth, Command, Direction, LayoutKind, OutputName, OutputRef, Proportion,
-    ScratchpadName, TrackDirection, WidthDelta, WindowId, WorkspaceNumber, WorkspaceRef,
+    Action, ColumnWidth, Command, Direction, LayoutKind, OutputName, OutputRef, PresetName,
+    Proportion, ScratchpadName, TrackDirection, WidthDelta, WindowId, WorkspaceNumber,
+    WorkspaceRef,
 };
 
 use super::{Cli, Cmd, DebugCmd};
@@ -80,6 +81,7 @@ fn spelling(action: &Action) -> Vec<String> {
             words
         }
         Action::ToggleScratchpad(name) => vec!["toggle-scratchpad".into(), name.to_string()],
+        Action::RunPreset(name) => vec!["run-preset".into(), name.to_string()],
         Action::Close => vec!["close".into()],
         Action::Spawn(command) => {
             let mut words = vec!["spawn".into(), "--".into(), command.program().into()];
@@ -168,6 +170,7 @@ fn every_action() -> Vec<Action> {
             follow: false,
         },
         Action::ToggleScratchpad(ScratchpadName::new("term").unwrap()),
+        Action::RunPreset(PresetName::new("claude").unwrap()),
         Action::Close,
         Action::Spawn(Command::new(["foot", "-e", "htop"]).unwrap()),
         Action::Spawn(Command::new(["true"]).unwrap()),
@@ -224,6 +227,7 @@ fn bad_values_are_usage_errors() {
         &["action", "set-column-width", "150%"],
         &["action", "set-column-width", "0px"],
         &["action", "toggle-scratchpad", "my term"],
+        &["action", "run-preset", "my apps"],
         &["action", "move-column", "up"],
         &["action", "focus-window", "0"],
         &["action", "focus-window", "w3"],

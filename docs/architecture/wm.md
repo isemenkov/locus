@@ -56,6 +56,8 @@ pub struct WmConfig {
     pub animation: AnimationConfig,
     pub scratchpads: Vec<ScratchpadDef>, // { name, command, output: Option<OutputName> }
     pub scratchpad_timeout: Duration,    // `scratchpad_timeout_ms`, default 10 s
+    pub presets: Vec<PresetDef>,         // { name, at_start, apps: [{ command, rule }] }
+    pub preset_timeout: Duration,        // `preset_timeout_ms`, default 10 s
     pub border_width: f64,               // not serialized; copied from appearance.border.width
 }
 
@@ -81,7 +83,8 @@ impl State {
   view is equal.
   Every `Configure`, `SetKeyboardFocus`, `StartAnimation`, `Broadcast` and
   `Redraw` comes from that diff, so no handler can forget one. Effect
-  order within one `handle`: `RequestClose`/`Spawn`/`OutputPower`/`Exit`, `Configure`
+  order within one `handle`: `RequestClose`/`Spawn`/`OutputPower`/`Exit`,
+  then `PresetGaveUp` and the next preset app's `Spawn`, `Configure`
   (outputs in connection order, each by workspace then track order; then
   dialogs in map order; then scratchpads in config order),
   `SetKeyboardFocus`, `StartAnimation` (same order as `Configure`),
@@ -153,7 +156,10 @@ impl State {
   dropped in `settle` once the focus moved on or the origin left; it is
   not in snapshots, replay rebuilds it from the events.
 - **Placement at map only.** Rules resolve once on `WindowMapped`, in this
-  order: a `scratchpad` naming a defined pad without a window claims it; a
+  order: a window that is no dialog (rule `as_dialog`, else role, parent
+  or fixed size) and matches the waiting preset app's rule is that app's
+  (its rule's effects override the global ones; always a tile); a
+  `scratchpad` naming a defined pad without a window claims it; a
   dialog joins the overlays; anything else joins the target track: rule
   `output` if connected, else the focused output; rule `workspace` there,
   else its active one. A tile with rule `slot` is inserted before the
@@ -231,6 +237,24 @@ impl State {
   focused one and focuses that output; hides a pad open on the focused
   output; moves a global pad open elsewhere to the focused output. One open
   pad per output, filling its area. Unmapping the window closes the pad.
+- **Presets** (change 052): each app of each preset is `Idle`,
+  `Queued`, `Waiting { since }` or `Claimed { window }`. `RunPreset`
+  queues the preset's idle apps in order (unknown name: no-op) on one
+  global queue; at most one app waits at a time, across presets. At the
+  end of every `handle`: claimed apps whose window is gone become idle;
+  a waiting app gives up (`Effect::PresetGaveUp`, which the compositor
+  logs as a warning; back to idle) on the first event after
+  `preset_timeout` at which no pending window would claim it; then, if
+  none waits, the queue's head is spawned and waits. The next
+  non-dialog window that maps and matches the waiting app's rule
+  (compiled alone into its own `RuleSet`) is claimed by it, as above;
+  the pending prediction maps on a copy, so it includes the claim. A
+  window opened by hand while an app waits and matching it is claimed
+  too; one mapped while nothing waits never counts as an app's. The
+  compositor's `autostart` spawns the plain commands, then dispatches
+  `RunPreset` for every `at_start` preset in config order. Preset state
+  is in no snapshot or IPC reply; replay rebuilds it from actions, maps
+  and ticks.
 - **Output hotplug:** `OutputRemoved` appends each workspace's columns, in
   order with their widths, to the same-index workspace of the primary
   output (an empty target takes the source's focus); workspace-owned

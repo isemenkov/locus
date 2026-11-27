@@ -4,6 +4,8 @@ pub enum CoreError {
     InvalidProportion(f32),
     #[error("scratchpad name {0:?} must be non-empty without whitespace or control characters")]
     InvalidScratchpadName(String),
+    #[error("preset name {0:?} must be non-empty without whitespace or control characters")]
+    InvalidPresetName(String),
     #[error("output name must be non-empty")]
     EmptyOutputName,
     #[error("command must have at least a program")]
@@ -19,6 +21,7 @@ impl CoreError {
         match self {
             Self::InvalidProportion(_) => "invalid_proportion",
             Self::InvalidScratchpadName(_) => "invalid_scratchpad_name",
+            Self::InvalidPresetName(_) => "invalid_preset_name",
             Self::EmptyOutputName => "empty_output_name",
             Self::EmptyCommand => "empty_command",
             Self::IdsExhausted => "ids_exhausted",
@@ -37,6 +40,7 @@ mod tests {
         let all = [
             CoreError::InvalidProportion(0.0),
             CoreError::InvalidScratchpadName(String::new()),
+            CoreError::InvalidPresetName(String::new()),
             CoreError::EmptyOutputName,
             CoreError::EmptyCommand,
             CoreError::IdsExhausted,
@@ -45,6 +49,7 @@ mod tests {
             match e {
                 CoreError::InvalidProportion(_)
                 | CoreError::InvalidScratchpadName(_)
+                | CoreError::InvalidPresetName(_)
                 | CoreError::EmptyOutputName
                 | CoreError::EmptyCommand
                 | CoreError::IdsExhausted => {}

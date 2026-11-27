@@ -5,9 +5,9 @@ use std::num::{NonZeroU8, NonZeroU32, NonZeroU64};
 
 use locus_core::{
     Action, ColumnInfo, ColumnWidth, Command, Direction, LayoutKind, OutputId, OutputInfo,
-    OutputName, OutputRef, Point, Proportion, Rect, ScratchpadName, ScratchpadStatus, ScrollOffset,
-    Size, StateChange, TrackDirection, TrackSnapshot, WidthDelta, WindowId, WorkspaceId,
-    WorkspaceNumber, WorkspaceRef,
+    OutputName, OutputRef, Point, PresetName, Proportion, Rect, ScratchpadName, ScratchpadStatus,
+    ScrollOffset, Size, StateChange, TrackDirection, TrackSnapshot, WidthDelta, WindowId,
+    WorkspaceId, WorkspaceNumber, WorkspaceRef,
 };
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -60,6 +60,7 @@ fn action_fixture(witness: &Action) -> Action {
             follow: false,
         },
         Action::ToggleScratchpad(_) => Action::ToggleScratchpad(scratchpad()),
+        Action::RunPreset(_) => Action::RunPreset(PresetName::new("claude").unwrap()),
         Action::Close => Action::Close,
         Action::Spawn(_) => Action::Spawn(Command::new(["foot", "-e", "htop"]).unwrap()),
         Action::PowerOutputs(_) => Action::PowerOutputs(false),
@@ -142,6 +143,7 @@ fn all_actions() -> Vec<Action> {
             follow: false,
         },
         Action::ToggleScratchpad(scratchpad()),
+        Action::RunPreset(PresetName::new("claude").unwrap()),
         Action::Close,
         Action::Spawn(Command::new(["true"]).unwrap()),
         Action::PowerOutputs(true),

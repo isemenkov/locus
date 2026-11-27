@@ -3,7 +3,7 @@ use std::collections::{HashMap, HashSet};
 use locus_core::{Logical, OutputId, Size, WindowId};
 use locus_wm::{Effect, SceneKind};
 use smithay::reexports::wayland_protocols::xdg::shell::server::xdg_toplevel;
-use tracing::trace;
+use tracing::{trace, warn};
 
 use crate::state::LocusState;
 use crate::{convert, spawn};
@@ -54,6 +54,11 @@ impl LocusState {
                     }
                 }
                 Effect::Spawn(command) => self.spawn(&command),
+                Effect::PresetGaveUp { preset, command } => warn!(
+                    %preset,
+                    program = command.program(),
+                    "preset app showed no matching window in time; opening the next one"
+                ),
                 Effect::OutputPower { on } => self.set_power(on),
                 Effect::SwitchKeyboardLayout { forward } => self.switch_keyboard_layout(forward),
                 Effect::Broadcast(change) => {

@@ -19,7 +19,7 @@ pub use error::CoreError;
 pub use geometry::{Logical, Physical, Point, Rect, Scale, Size, Vector};
 pub use id::{FromRawId, IdSequence, OutputId, WindowId, WorkspaceId, WorkspaceNumber};
 pub use layout::{ColumnWidth, LayoutKind, Proportion, ScrollOffset, WidthDelta};
-pub use names::{OutputName, ScratchpadName};
+pub use names::{OutputName, PresetName, ScratchpadName};
 pub use snapshot::{
     ColumnSnapshot, OutputSnapshot, OverlaySnapshot, OwnerSnapshot, ScratchpadSnapshot,
     StateSnapshot, WorkspaceSnapshot,

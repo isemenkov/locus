@@ -65,6 +65,7 @@ pub mod log;
 mod model;
 mod output;
 mod place;
+mod preset;
 mod reconcile;
 mod scene;
 mod scratchpad;
@@ -77,7 +78,7 @@ pub use locus_anim as anim;
 pub use locus_layout as layout;
 pub use locus_rules as rules;
 
-pub use config::{ScratchpadDef, WmConfig};
+pub use config::{PresetApp, PresetDef, ScratchpadDef, WmConfig};
 pub use effect::{AnimationRequest, Effect};
 pub use event::Event;
 pub use scene::{Scene, SceneItem, SceneKind};

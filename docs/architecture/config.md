@@ -65,6 +65,20 @@ fn config_is_valid() {
   `Scratchpad::icon(..)` and `label(..)` (`ScratchpadDef.icon` /
   `.label`, `None` by default) are what the bar shows for the pad
   instead of its name's first letter; the icon wins.
+- **Presets** (change 052). `WmConfig::presets: Vec<PresetDef { name:
+  PresetName, at_start, apps: Vec<PresetApp { command, rule: Rule }> }>`
+  and `preset_timeout` (`preset_timeout_ms`, default 10 s). Builder
+  `.preset(Preset::new("claude").at_start(true).key(mods, key)
+  .app(App::new(cmd([..])).app_id("firefox").workspace(6).slot(1)))` and
+  `.preset_timeout(Duration)`. `App` takes a matcher (`.app_id(..)`, or
+  `.when(..)` with `.example_match` / `.example_reject`) and placement
+  (`.workspace`, `.output`, `.width`, `.layout`, `.slot`, `.focus`); each
+  app becomes a rule `preset:<name>/<n>` (from 1) kept in the preset, not
+  in `Config::rules`, and an exact `.app_id` with no positive example is
+  its own example. The key is an ordinary `RunPreset` binding; at start
+  the compositor spawns the autostart commands, then runs every
+  `at_start` preset in config order. How the WM claims windows:
+  [wm](wm.md).
 - **Wheel bindings.** `wheel_bindings: Vec<WheelBinding { mods, wheel:
   Wheel (up, down, left, right), action }>`, builder
   `.bind_wheel(SUPER, Wheel::Down, Action::FocusNext)`, a list beside the
@@ -119,13 +133,18 @@ fn config_is_valid() {
   builder call's `#[track_caller]` location and reported first by
   `validate`. `cmd([])` yields an empty program that `validate` rejects.
 - **Validation** collects every problem, in this order: builder inputs;
-  animation duration ≤ 1 s and scratchpad timeout in 1 ms..=60 s;
+  animation duration ≤ 1 s, scratchpad and preset timeouts in
+  1 ms..=60 s;
   workspace definitions in range and unique; bindings (duplicate chord,
-  workspace numbers in range, pads defined, non-empty spawn commands;
+  workspace numbers in range, pads and presets defined, non-empty spawn
+  commands;
   then wheel bindings the same, `duplicate_wheel_binding` on the same
   modifiers and direction);
   autostart commands; scratchpads (unique, non-empty command, claimed by
-  some rule's `scratchpad` effect); rules (`RuleSet::compile`, then
+  some rule's `scratchpad` effect); presets (`duplicate_preset`,
+  `empty_preset`, `preset_app_without_matcher`, non-empty commands,
+  each app's rule through `RuleSet::compile` alone, so placement must
+  set a field, and workspace range; errors point at `App::new`); rules (`RuleSet::compile`, then
   workspace range and pads defined); appearance (finite, ≥ 0); bar
   (height ≥ 1, fonts when enabled, script commands; each listed
   widget's options, errors naming it as `right[3] (cpu)`; at most one

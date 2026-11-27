@@ -95,5 +95,10 @@ impl RuleSet {
   Kept on the `WindowEntry` for later inserts to compare; columns
   without a slot are skipped. Dialogs and scratchpad windows ignore it;
   moves after map do not re-sort (see [wm.md](wm.md)).
+- **Preset matchers** (change 052) are rules too, `preset:<name>/<n>`,
+  but each is compiled alone and kept by its preset, not in the global
+  `RuleSet`: it only picks the window a launched preset app claims and
+  never places other windows. Its effects override the global rules'
+  for that window (see [wm.md](wm.md)).
 - The `regex` crate (linear time, no backtracking) is the only regex
   engine. Look-around is intentionally unavailable.
