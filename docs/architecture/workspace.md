@@ -4,7 +4,7 @@
 locus/
   Cargo.toml                  workspace root: members, [workspace.dependencies], [workspace.lints]
   rust-toolchain.toml         pinned stable toolchain (same version as docker/dev)
-  LICENSE-MIT, LICENSE-APACHE dual license
+  LICENSE                     MIT license
   deny.toml                   cargo-deny: license allowlist, advisories, duplicate versions
   crates/
     locus-core/               domain model shared by every crate (no I/O, no Smithay)

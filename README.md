@@ -80,5 +80,5 @@ wraps it: `make build`, `make test`, `make lint`, `make ci`, and
 
 ## License
 
-MIT or Apache-2.0, at your option ([LICENSE-MIT](LICENSE-MIT),
-[LICENSE-APACHE](LICENSE-APACHE)).
+MIT ([LICENSE](LICENSE)). Versions before 0.6.7 were released as MIT or
+Apache-2.0, at your option.

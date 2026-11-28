@@ -222,7 +222,7 @@ is added with status `planned` and updated when the change lands.
 | 051 | Rule effect `slot`: windows with a slot keep their order in the track whatever order they open in | [051-rule-slot](plans/changes/051-rule-slot.md) | done |
 | 052 | App presets: a named set of apps with workspace and order, opened one at a time at start or with `run-preset`; each claims the first matching window it opens, re-opened only once that window closes | [052-presets](plans/changes/052-presets.md) | implemented, live check pending |
 | 053 | Preset apps on hidden workspaces: pending windows are never suspended, a pending window holds a waiting app for at most one more timeout, an app that gave up still claims its window for 60 s | [053-preset-hidden-launch](plans/changes/053-preset-hidden-launch.md) | implemented, live check pending |
-| 054 | MIT license only: the workspace, license file and installed license are MIT; earlier versions stay `MIT OR Apache-2.0` | [054-mit-license](plans/changes/054-mit-license.md) | planned |
+| 054 | MIT license only: the workspace, license file and installed license are MIT; earlier versions stay `MIT OR Apache-2.0` | [054-mit-license](plans/changes/054-mit-license.md) | done |
 
 ## Dependency notes
 Steps 1-7 are pure crates: build and test without GPU, seat or Wayland

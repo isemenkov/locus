@@ -48,16 +48,7 @@ pub(crate) fn items(root: &Path, release: &Path) -> Vec<Item> {
             "share/xdg-desktop-portal/locus-portals.conf",
             0o644,
         ),
-        item(
-            root.join("LICENSE-MIT"),
-            "share/licenses/locus/LICENSE-MIT",
-            0o644,
-        ),
-        item(
-            root.join("LICENSE-APACHE"),
-            "share/licenses/locus/LICENSE-APACHE",
-            0o644,
-        ),
+        item(root.join("LICENSE"), "share/licenses/locus/LICENSE", 0o644),
     ]);
     items
 }
@@ -191,8 +182,7 @@ mod tests {
         assert_eq!(
             tree,
             [
-                "644 usr/share/licenses/locus/LICENSE-APACHE",
-                "644 usr/share/licenses/locus/LICENSE-MIT",
+                "644 usr/share/licenses/locus/LICENSE",
                 "644 usr/share/wayland-sessions/locus.desktop",
                 "644 usr/share/xdg-desktop-portal/locus-portals.conf",
                 "755 usr/bin/locus",

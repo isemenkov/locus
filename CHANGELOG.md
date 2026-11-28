@@ -7,6 +7,14 @@ pins one release through its `tag`; `locus-bar`, `locus-wallpaper` and
 `locus-polkit` must come from the same one. Every change has its own version; versions marked
 `(untagged)` have no tag and are reached only through a branch or commit.
 
+## [0.6.7] - 2026-11-28 (untagged)
+
+### Changed
+
+- Locus is MIT-licensed from this version; the license file is
+  `LICENSE`, installed as `share/licenses/locus/LICENSE`. Earlier
+  versions stay `MIT OR Apache-2.0`.
+
 ## [0.6.6] - 2026-11-28 (untagged)
 
 ### Fixed

@@ -62,13 +62,13 @@ All of the above in one step.
 
 ## Definition of done
 
-- [ ] Phase A implemented; `make ci` green.
-- [ ] Root `Cargo.toml` version `0.6.7`; `CHANGELOG.md` has
+- [x] Phase A implemented; `make ci` green.
+- [x] Root `Cargo.toml` version `0.6.7`; `CHANGELOG.md` has
   `## [0.6.7] - YYYY-MM-DD (untagged)` with a `### Changed` entry:
   Locus is MIT-licensed from this version; earlier versions stay
   `MIT OR Apache-2.0`.
-- [ ] README, `workspace.md` and the roadmap row updated.
-- [ ] Incremental cache cleared.
+- [x] README, `workspace.md` and the roadmap row updated.
+- [x] Incremental cache cleared.
 
 ## Open risks to watch during implementation
 
@@ -82,7 +82,7 @@ All of the above in one step.
 
 ## Status
 
-Planned.
+Done. Relicensed to MIT as `0.6.7` (untagged); `make ci` green.
 
 | Deferred | Why | Where it would go |
 |---|---|---|
