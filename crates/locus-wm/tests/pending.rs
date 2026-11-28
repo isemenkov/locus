@@ -63,7 +63,7 @@ fn a_pending_window_follows_layout_changes() {
 }
 
 #[test]
-fn a_rule_elsewhere_predicts_hidden_and_props_changes_re_predict() {
+fn props_changes_re_predict_a_pending_window() {
     let mut s = grid(rules(vec![rule(
         "mail",
         "mail",
@@ -76,9 +76,9 @@ fn a_rule_elsewhere_predicts_hidden_and_props_changes_re_predict() {
         [&configure(x, 960.0, 1080.0, true)]
     );
     let effects = s.change_props(x, WindowProps::toplevel("mail"));
-    assert_eq!(effects, [configure(x, 1920.0, 1080.0, false)]);
+    assert_eq!(effects, [configure(x, 1920.0, 1080.0, true)]);
     let effects = s.map_pending(x);
-    assert!(configures(&effects).is_empty(), "{effects:?}");
+    assert_eq!(configures(&effects), [&configure(x, 1920.0, 1080.0, false)]);
     assert_eq!(s.columns(2), [x]);
 }
 
@@ -92,9 +92,68 @@ fn a_window_bound_for_a_hidden_workspace_lands_on_its_output() {
     let x = s.pend("mail");
     assert_eq!(
         configures(s.effects()),
-        [&configure(x, 1920.0, 1080.0, false)]
+        [&configure(x, 1920.0, 1080.0, true)]
     );
     assert_eq!(s.state.pending_output(x), Some(output_id(1)));
+}
+
+#[test]
+fn a_pending_window_on_a_hidden_workspace_is_configured_visible() {
+    let mut s = grid(rules(vec![rule(
+        "mail",
+        "mail",
+        RuleEffects::default().with_workspace(num(5)),
+    )]));
+    s.map("a");
+    let x = s.pend("mail");
+    assert_eq!(
+        configures(s.effects()),
+        [&configure(x, 1920.0, 1080.0, true)]
+    );
+    let effects = s.map_pending(x);
+    assert_eq!(configures(&effects), [&configure(x, 1920.0, 1080.0, false)]);
+    assert_eq!(s.columns(5), [x]);
+}
+
+#[test]
+fn a_pending_window_on_the_active_workspace_gets_no_second_configure() {
+    let mut s = grid(RuleSet::empty());
+    let x = s.pend("x");
+    assert_eq!(
+        configures(s.effects()),
+        [&configure(x, 1920.0, 1080.0, true)]
+    );
+    let effects = s.map_pending(x);
+    assert!(configures(&effects).is_empty(), "{effects:?}");
+}
+
+#[test]
+fn a_pending_window_for_a_hidden_pad_is_configured_visible() {
+    let config = WmConfig {
+        scratchpads: vec![pad_def("term", None)],
+        ..WmConfig::default()
+    };
+    let mut s = Scenario::new(
+        &config,
+        rules(vec![rule(
+            "term",
+            "term",
+            RuleEffects::default().with_scratchpad(pad_name("term")),
+        )]),
+    );
+    s.output(1920.0, 1080.0);
+    let t = s.pend("term");
+    let [Effect::Configure { visible, .. }] = s.effects() else {
+        panic!("{:?}", s.effects());
+    };
+    assert!(*visible);
+    let effects = s.map_pending(t);
+    assert!(
+        configures(&effects)
+            .iter()
+            .any(|e| matches!(e, Effect::Configure { id, visible: false, .. } if *id == t)),
+        "{effects:?}"
+    );
 }
 
 #[test]

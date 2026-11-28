@@ -157,8 +157,8 @@ impl State {
   not in snapshots, replay rebuilds it from the events.
 - **Placement at map only.** Rules resolve once on `WindowMapped`, in this
   order: a window that is no dialog (rule `as_dialog`, else role, parent
-  or fixed size) and matches the waiting preset app's rule is that app's
-  (its rule's effects override the global ones; always a tile); a
+  or fixed size) and matches the waiting preset app's rule, else the
+  first late app's in preset and app order, is that app's (its rule's effects override the global ones; always a tile); a
   `scratchpad` naming a defined pad without a window claims it; a
   dialog joins the overlays; anything else joins the target track: rule
   `output` if connected, else the focused output; rule `workspace` there,
@@ -174,9 +174,13 @@ impl State {
 - **Pending windows.** `WindowPending` (initial commit, no buffer yet)
   records the window apart from the model. After every settle, each
   pending window is mapped alone on a copy of the model, and the copy's
-  configured size and visibility are what the window gets
-  (`Configure`), so the first configure is the mapped one by
-  construction; `State::pending_output` names the output it would be
+  configured size and fullscreen state are what the window gets
+  (`Configure`), always with `visible: true` (change 053): `visible:
+  false` is sent as `xdg_toplevel.suspended`, and Qt and Chromium draw
+  nothing while suspended, so a window landing hidden would never get
+  its first buffer and never map. One that maps where it is not drawn
+  then gets a `visible: false` configure at the same size; any other
+  first configure is the mapped one by construction; `State::pending_output` names the output it would be
   drawn on. Nothing else changes: no layout, scene, focus, broadcast or
   animation. The prediction follows layout and output changes and
   `WindowPropsChanged` while pending. `WindowMapped` then places it as
@@ -237,17 +241,21 @@ impl State {
   focused one and focuses that output; hides a pad open on the focused
   output; moves a global pad open elsewhere to the focused output. One open
   pad per output, filling its area. Unmapping the window closes the pad.
-- **Presets** (change 052): each app of each preset is `Idle`,
-  `Queued`, `Waiting { since }` or `Claimed { window }`. `RunPreset`
-  queues the preset's idle apps in order (unknown name: no-op) on one
+- **Presets** (changes 052, 053): each app of each preset is `Idle`,
+  `Queued`, `Waiting { since }`, `Claimed { window }` or `Late { since
+  }`. `RunPreset` queues the preset's idle and late apps in order (unknown name: no-op) on one
   global queue; at most one app waits at a time, across presets. At the
-  end of every `handle`: claimed apps whose window is gone become idle;
-  a waiting app gives up (`Effect::PresetGaveUp`, which the compositor
-  logs as a warning; back to idle) on the first event after
-  `preset_timeout` at which no pending window would claim it; then, if
-  none waits, the queue's head is spawned and waits. The next
-  non-dialog window that maps and matches the waiting app's rule
-  (compiled alone into its own `RuleSet`) is claimed by it, as above;
+  end of every `handle`: claimed apps whose window is gone and late
+  apps older than `PRESET_LATE_CLAIM` (60 s) become idle; a waiting app
+  gives up (`Effect::PresetGaveUp`, which the compositor logs as a
+  warning) and becomes late on the first event after `preset_timeout`
+  at which no pending window would claim it, or after twice that
+  whatever is pending, so a window that never draws cannot stall the
+  queue; then, if none waits, the queue's head is spawned and waits.
+  The next non-dialog window that maps and matches the waiting app's
+  rule (compiled alone into its own `RuleSet`), else a late app's, is
+  claimed by it, as above, so a slow app still lands where the preset
+  says;
   the pending prediction maps on a copy, so it includes the claim. A
   window opened by hand while an app waits and matching it is claimed
   too; one mapped while nothing waits never counts as an app's. The

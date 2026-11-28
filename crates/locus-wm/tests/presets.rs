@@ -223,18 +223,96 @@ fn an_app_without_a_window_gives_up_after_the_timeout() {
 }
 
 #[test]
-fn a_pending_window_that_would_claim_holds_off_the_timeout() {
+fn a_pending_window_holds_off_the_timeout_once() {
     let mut s = desk(vec![claude()], Vec::new());
     run(&mut s, "claude");
+    s.advance(Duration::from_secs(1));
     let first = s.pend("firefox");
-    s.advance(Duration::from_secs(30));
-    let effects = s.tick();
-    assert_eq!(spawns(&effects), []);
+    s.advance(Duration::from_millis(18_999));
+    assert_eq!(spawns(&s.tick()), []);
     assert_eq!(s.fake.gave_up, [] as [Command; 0]);
 
-    let effects = s.map_pending(first);
-    assert_eq!(spawns(&effects), [command(PRIVATE)]);
+    s.advance(Duration::from_millis(1));
+    assert_eq!(spawns(&s.tick()), [command(PRIVATE)]);
+    assert_eq!(s.fake.gave_up, [command(NEW)]);
+
+    s.map_pending(first);
     assert_eq!(s.columns(6), [first]);
+    assert_eq!(s.columns(1), []);
+}
+
+/// Telegram on workspace 4, then Spotify on workspace 9.
+fn chat() -> PresetDef {
+    PresetDef {
+        name: PresetName::new("chat").unwrap(),
+        at_start: false,
+        apps: vec![
+            app("chat", 1, &["telegram"], "telegram", on(4, 1)),
+            app("chat", 2, &["spotify"], "spotify", on(9, 1)),
+        ],
+    }
+}
+
+fn give_up_on_telegram(s: &mut Scenario) {
+    run(s, "chat");
+    s.advance(Duration::from_secs(10));
+    assert_eq!(spawns(&s.tick()), [command(&["spotify"])]);
+    assert_eq!(s.fake.gave_up, [command(&["telegram"])]);
+}
+
+#[test]
+fn a_late_window_lands_where_the_preset_says() {
+    let mut s = desk(vec![chat()], Vec::new());
+    give_up_on_telegram(&mut s);
+    s.advance(Duration::from_secs(5));
+    s.tick();
+    let telegram = s.map("telegram");
+    assert_eq!(s.columns(4), [telegram]);
+    assert_eq!(s.columns(1), []);
+    assert_eq!(spawns(s.effects()), []);
+
+    let other = s.map("telegram");
+    assert_eq!(s.columns(1), [other]);
+}
+
+#[test]
+fn a_late_app_stops_claiming_after_the_late_period() {
+    let mut s = desk(vec![chat()], Vec::new());
+    give_up_on_telegram(&mut s);
+    s.advance(Duration::from_millis(59_999));
+    s.tick();
+    let telegram = s.map("telegram");
+    assert_eq!(s.columns(4), [telegram]);
+
+    let mut s = desk(vec![chat()], Vec::new());
+    give_up_on_telegram(&mut s);
+    s.advance(Duration::from_secs(60));
+    s.tick();
+    let telegram = s.map("telegram");
+    assert_eq!(s.columns(4), []);
+    assert_eq!(s.columns(1), [telegram]);
+}
+
+#[test]
+fn the_waiting_app_claims_before_a_late_one() {
+    let mut s = desk(vec![claude()], Vec::new());
+    run(&mut s, "claude");
+    s.advance(Duration::from_secs(10));
+    assert_eq!(spawns(&s.tick()), [command(PRIVATE)]);
+    let private = s.map("firefox");
+    let new = s.map("firefox");
+    assert_eq!(s.columns(6), [new, private]);
+    assert_eq!(s.columns(1), []);
+}
+
+#[test]
+fn running_again_relaunches_a_late_app() {
+    let mut s = desk(vec![chat()], Vec::new());
+    give_up_on_telegram(&mut s);
+    s.map("spotify");
+    assert_eq!(run(&mut s, "chat"), [command(&["telegram"])]);
+    let telegram = s.map("telegram");
+    assert_eq!(s.columns(4), [telegram]);
 }
 
 #[test]
@@ -244,14 +322,12 @@ fn a_pending_claiming_window_is_configured_where_it_will_map() {
     let first = s.pend("firefox");
     assert_eq!(
         configures(s.effects()),
-        [&configure(first, 1920.0, 1080.0, false)]
+        [&configure(first, 1920.0, 1080.0, true)]
     );
     let effects = s.map_pending(first);
-    assert!(
-        !configures(&effects)
-            .iter()
-            .any(|e| matches!(e, Effect::Configure { id, .. } if *id == first)),
-        "{effects:?}"
+    assert_eq!(
+        configures(&effects),
+        [&configure(first, 1920.0, 1080.0, false)]
     );
     assert_eq!(s.columns(6), [first]);
 }

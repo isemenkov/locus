@@ -7,6 +7,19 @@ pins one release through its `tag`; `locus-bar`, `locus-wallpaper` and
 `locus-polkit` must come from the same one. Every change has its own version; versions marked
 `(untagged)` have no tag and are reached only through a branch or commit.
 
+## [0.6.6] - 2026-11-28 (untagged)
+
+### Fixed
+
+- A window opening on a hidden workspace is no longer told it is hidden
+  before it first draws. Qt and Chromium apps (KeePassXC, Spotify)
+  showed no window there until their workspace was opened.
+- A preset app whose window has not drawn yet no longer holds back the
+  apps after it forever: the next one opens after twice
+  `preset_timeout` at most.
+- A preset app slower than `preset_timeout` still lands where the preset
+  says: its window is its own for a minute after the next app opened.
+
 ## [0.6.5] - 2026-11-27 (untagged)
 
 ### Added

@@ -252,7 +252,10 @@ fn check_presets(state: &State) -> Result<(), String> {
                         p.def.name
                     ));
                 }
-                AppState::Idle | AppState::Queued | AppState::Claimed { .. } => {}
+                AppState::Idle
+                | AppState::Queued
+                | AppState::Claimed { .. }
+                | AppState::Late { .. } => {}
             }
         }
     }

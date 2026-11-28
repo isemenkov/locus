@@ -6,7 +6,8 @@ use locus_layout::{Column, LayoutStyle};
 
 use crate::State;
 use crate::model::{
-    AppState, Home, Landing, Location, Owner, PadState, PendingWindow, WindowEntry, Workspace,
+    AppRef, AppState, Configured, Home, Landing, Location, Owner, PadState, PendingWindow,
+    WindowEntry, Workspace,
 };
 
 impl State {
@@ -62,7 +63,6 @@ impl State {
             pending: BTreeMap::new(),
             observed: None,
         };
-        let app = self.waiting_app();
         model.map_window(id, props, fullscreen);
         model.settle();
         let Some(entry) = model.windows.get(&id) else {
@@ -79,21 +79,25 @@ impl State {
                     _ => None,
                 });
         Landing {
-            configured: entry.configured,
+            configured: entry.configured.map(|c| Configured { visible: true, ..c }),
             output: pool.and_then(|p| Some(model.pools[p].output.as_ref()?.id)),
             pad: match entry.location {
                 Location::Scratchpad { pad } => Some(pad),
                 Location::Track { .. } | Location::Overlay { .. } => None,
             },
-            app: app.filter(|a| {
-                model.presets[a.preset].apps[a.app].state == AppState::Claimed { window: id }
+            app: model.presets.iter().enumerate().find_map(|(preset, p)| {
+                let app = p
+                    .apps
+                    .iter()
+                    .position(|slot| slot.state == AppState::Claimed { window: id })?;
+                Some(AppRef { preset, app })
             }),
         }
     }
 
     /// Resolves rules once and places the window, in this order: a window
-    /// that is no dialog and matches the waiting preset app's rule is that
-    /// app's, and its rule's effects override the global ones as a tile; a
+    /// that is no dialog and matches the rule of the waiting preset app, else
+    /// of the first late one, is that app's, and its rule's effects override the global ones as a tile; a
     /// rule `scratchpad` naming a defined pad without a window claims it; a
     /// dialog (rule `as_dialog`, else role, parent or fixed size) joins the
     /// overlays; anything else joins its target track: with a rule `slot`

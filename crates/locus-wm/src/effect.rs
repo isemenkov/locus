@@ -22,6 +22,9 @@ pub enum Effect {
     /// shown on. Dialogs get `0×0` ("client chooses") until they report a
     /// size, then that size shrunk to the output area less the border.
     /// A fullscreen window gets the whole output and `fullscreen: true`.
+    /// A pending window is always configured `visible: true`, at the size
+    /// it will map with; one that maps where it is not drawn then gets a
+    /// `visible: false` configure.
     Configure {
         id: WindowId,
         size: Size<Logical>,
@@ -39,8 +42,10 @@ pub enum Effect {
     RequestClose(WindowId),
     Spawn(Command),
     /// A preset app launched with `command` showed no matching window
-    /// within the preset timeout; the next queued app is launched. The
-    /// model already counts the app as not open.
+    /// within the preset timeout (twice that while a window that has not
+    /// drawn would be its own); the next queued app is launched. For a
+    /// minute more the app still claims the next matching window no
+    /// waiting app takes.
     PresetGaveUp {
         preset: PresetName,
         command: Command,

@@ -210,11 +210,13 @@ pub(crate) struct PendingWindow {
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub(crate) struct Landing {
+    /// Always drawn: a client told it is suspended before its first buffer
+    /// may never draw, so it never maps.
     pub(crate) configured: Option<Configured>,
     pub(crate) output: Option<OutputId>,
     /// The scratchpad it would claim.
     pub(crate) pad: Option<usize>,
-    /// The waiting preset app it would claim.
+    /// The waiting or late preset app it would claim.
     pub(crate) app: Option<AppRef>,
 }
 
@@ -315,6 +317,11 @@ pub(crate) enum AppState {
     },
     Claimed {
         window: WindowId,
+    },
+    /// Gave up at `since`; for [`PRESET_LATE_CLAIM`](crate::preset::PRESET_LATE_CLAIM)
+    /// the next matching window no waiting app takes is still its own.
+    Late {
+        since: Instant,
     },
 }
 

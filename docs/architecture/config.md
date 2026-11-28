@@ -67,7 +67,10 @@ fn config_is_valid() {
   instead of its name's first letter; the icon wins.
 - **Presets** (change 052). `WmConfig::presets: Vec<PresetDef { name:
   PresetName, at_start, apps: Vec<PresetApp { command, rule: Rule }> }>`
-  and `preset_timeout` (`preset_timeout_ms`, default 10 s). Builder
+  and `preset_timeout` (`preset_timeout_ms`, default 10 s: how long an
+  app waits for its window before the next one launches; a window it
+  shows within a minute after that still lands where the preset says).
+  Builder
   `.preset(Preset::new("claude").at_start(true).key(mods, key)
   .app(App::new(cmd([..])).app_id("firefox").workspace(6).slot(1)))` and
   `.preset_timeout(Duration)`. `App` takes a matcher (`.app_id(..)`, or

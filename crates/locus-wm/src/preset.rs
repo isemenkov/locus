@@ -1,5 +1,5 @@
 use std::sync::Arc;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use locus_core::{PresetName, WindowProps};
 use locus_rules::RuleSet;
@@ -8,6 +8,9 @@ use crate::config::PresetDef;
 use crate::model::{AppRef, AppState, Preset, PresetSlot};
 use crate::reconcile::Outbox;
 use crate::{Effect, State};
+
+/// How long an app that gave up still claims its window.
+pub(crate) const PRESET_LATE_CLAIM: Duration = Duration::from_secs(60);
 
 pub(crate) fn build(defs: &[PresetDef]) -> Vec<Preset> {
     let mut presets: Vec<Preset> = Vec::new();
@@ -39,14 +42,14 @@ pub(crate) fn build(defs: &[PresetDef]) -> Vec<Preset> {
 }
 
 impl State {
-    /// Queues every app of the preset that is idle: not queued, waiting
-    /// or holding a mapped window.
+    /// Queues every app of the preset that is idle or late: not queued,
+    /// waiting or holding a mapped window.
     pub(crate) fn run_preset(&mut self, name: &PresetName) {
         let Some(preset) = self.presets.iter().position(|p| &p.def.name == name) else {
             return;
         };
         for (app, slot) in self.presets[preset].apps.iter_mut().enumerate() {
-            if slot.state == AppState::Idle {
+            if matches!(slot.state, AppState::Idle | AppState::Late { .. }) {
                 slot.state = AppState::Queued;
                 self.queue.push_back(AppRef { preset, app });
             }
@@ -64,32 +67,61 @@ impl State {
         })
     }
 
-    /// The waiting app whose rule matches `props`.
+    /// The waiting app whose rule matches `props`, else the first late one
+    /// in preset and app order.
     pub(crate) fn preset_claim(&self, props: &WindowProps) -> Option<AppRef> {
-        let app = self.waiting_app()?;
-        let slot = &self.presets[app.preset].apps[app.app];
-        (!slot.matcher.resolve(props).matched.is_empty()).then_some(app)
+        let matches = |app: &AppRef| {
+            let slot = &self.presets[app.preset].apps[app.app];
+            !slot.matcher.resolve(props).matched.is_empty()
+        };
+        self.waiting_app().filter(matches).or_else(|| {
+            self.presets
+                .iter()
+                .enumerate()
+                .flat_map(|(preset, p)| {
+                    p.apps
+                        .iter()
+                        .enumerate()
+                        .filter(|(_, slot)| matches!(slot.state, AppState::Late { .. }))
+                        .map(move |(app, _)| AppRef { preset, app })
+                })
+                .find(matches)
+        })
     }
 
-    /// Frees apps whose window unmapped; gives up on a waiting app after
-    /// `preset_timeout` unless a pending window would claim it; then
-    /// launches the next queued app if none waits. Returns whether the
-    /// waiting app changed.
+    /// Frees apps whose window unmapped and late apps past
+    /// [`PRESET_LATE_CLAIM`]; makes a waiting app late after
+    /// `preset_timeout`, or after twice that while a pending window would
+    /// claim it; then launches the next queued app if none waits. Returns
+    /// whether any app's claim changed.
     pub(crate) fn advance_presets(&mut self, now: Instant, outbox: &mut Outbox) -> bool {
+        let mut changed = false;
         for slot in self.presets.iter_mut().flat_map(|p| &mut p.apps) {
-            if let AppState::Claimed { window } = slot.state
-                && !self.windows.contains_key(&window)
-            {
-                slot.state = AppState::Idle;
+            match slot.state {
+                AppState::Claimed { window } if !self.windows.contains_key(&window) => {
+                    slot.state = AppState::Idle;
+                }
+                AppState::Late { since }
+                    if now.saturating_duration_since(since) >= PRESET_LATE_CLAIM =>
+                {
+                    slot.state = AppState::Idle;
+                    changed = true;
+                }
+                _ => {}
             }
         }
-        let mut changed = false;
+        let timeout = self.config.preset_timeout;
+        let held = |app| self.pending.values().any(|p| p.landing.app == Some(app));
         if let Some(app) = self.waiting_app()
             && let AppState::Waiting { since } = self.presets[app.preset].apps[app.app].state
-            && now.saturating_duration_since(since) >= self.config.preset_timeout
-            && !self.pending.values().any(|p| p.landing.app == Some(app))
+            && now.saturating_duration_since(since)
+                >= if held(app) {
+                    timeout.saturating_mul(2)
+                } else {
+                    timeout
+                }
         {
-            self.presets[app.preset].apps[app.app].state = AppState::Idle;
+            self.presets[app.preset].apps[app.app].state = AppState::Late { since: now };
             let preset = &self.presets[app.preset].def;
             outbox.commands.push(Effect::PresetGaveUp {
                 preset: preset.name.clone(),

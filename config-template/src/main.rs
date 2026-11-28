@@ -277,9 +277,13 @@ fn terminal(workspace: u8) -> App {
 }
 
 fn claude(window: &str, slot: u8) -> App {
-    app(cmd(["firefox", window, "https://claude.ai/new"]), "firefox", 6)
-        .slot(slot)
-        .width(0.5_f32)
+    app(
+        cmd(["firefox", window, "https://claude.ai/new"]),
+        "firefox",
+        6,
+    )
+    .slot(slot)
+    .width(0.5_f32)
 }
 
 // Workspace by workspace: Glyph; an empty Firefox window; three terminals;
