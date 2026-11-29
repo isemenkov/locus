@@ -204,14 +204,14 @@ on the server (it is ours and deleted after), then compares.
 | Scope `changed`: `--file 'crates/<c>/**'` | `-p` of the changed crates only, in place of the seven | Same mutants; `--file` with all seven `-p` still builds and baselines the unchanged ones |
 | `profile --all`, `--hot` | Also `--timings` (divan run without perf); every recording keeps `.folded` | perf sampling skews divan times; `compare` and `--hot` need the collapsed stacks |
 | Dev image cache `type=gha` | Two scopes: `locus-dev` (Ubicloud CI) and `locus-dev-hetzner` (Hetzner runs) | Ubicloud serves the Actions cache from its own storage, which Hetzner runners do not reach |
+| Phase A measures `standard-2` against `standard-4` and keeps the cheaper per run | `standard-2` kept, not measured | Maintainer: the current runner is fine |
 | `ci.yml` as in Phase A | First step deletes the runner image's preinstalled toolchains (.NET, Android, GHC, Swift, PowerShell, hosted tool cache) | The first run on `standard-2` left 6.8 GiB of 82 GiB free; a full disk kills the linker |
 | `make ci` green locally; rules: "`make ci` stays the local check" | Not run locally; the `CI` workflow is the check and `make ci` is optional locally, run by the agent only on request (`CLAUDE.md`, `process.md`) | Maintainer: CI runs on the cloud servers, not locally |
 
 ## Status
 
-Implemented; cloud checks pending: the secrets and the Ubicloud app,
-the first `CI` run (and the `standard-2` against `standard-4`
-measurement), one dispatch of each Hetzner workflow, a reaper dry run.
+Implemented; `CI` green on Ubicloud. Pending: the Hetzner secrets, one
+dispatch of each Hetzner workflow, a reaper dry run.
 
 | Deferred | Why | Where it would go |
 |---|---|---|
