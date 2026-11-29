@@ -14,11 +14,9 @@ on:
       server-type:
         description: "Hetzner server type; auto: lowest price per vCPU-hour"
         default: auto
-      hours:
-        description: Hours the run may take (the server is billed per started hour)
-        type: choice
-        options: ["1", "2", "3", "4", "6", "8"]
-        default: "3"
+      max-price:
+        description: Most the server may cost, EUR per hour net (Hetzner bills started hours)
+        default: "0.05"
 
 concurrency:
   group: mutants
@@ -33,7 +31,7 @@ env:
 jobs:
   up:
     runs-on: ubuntu-slim
-    timeout-minutes: 15
+    timeout-minutes: 20
     outputs:
       server-type: ${{ steps.up.outputs.server-type }}
     steps:
@@ -47,13 +45,15 @@ jobs:
           HCLOUD_TOKEN: ${{ secrets.HCLOUD_TOKEN }}
           GH_TOKEN: ${{ secrets.RUNNER_TOKEN }}
           KIND: ${{ inputs.server-type == 'auto' && 'mutants' || inputs.server-type }}
-          HOURS: ${{ inputs.hours }}
-        run: ci/hetzner.sh up "$SERVER" "$KIND" "$HOURS"
+          MAX_PRICE: ${{ inputs.max-price }}
+        run: ci/hetzner.sh up "$SERVER" "$KIND" 1
 
   mutants:
     needs: up
     runs-on: [self-hosted, "locus-ci-${{ github.run_id }}-${{ github.run_attempt }}"]
-    timeout-minutes: ${{ fromJSON('{"1":50,"2":110,"3":170,"4":230,"6":350,"8":470}')[inputs.hours] }}
+    # One billed hour: boot and runner start take about 2 minutes,
+    # this job 50 at most, down 1.
+    timeout-minutes: 50
     steps:
       - uses: actions/checkout@v7
         with:
@@ -79,7 +79,7 @@ jobs:
           tags: locus-dev
           load: true
           cache-from: type=gha,scope=locus-dev-hetzner
-          cache-to: type=gha,scope=locus-dev-hetzner,mode=max
+          cache-to: type=gha,scope=locus-dev-hetzner,mode=max,ignore-error=true
       - name: Mutation run
         env:
           SCOPE: ${{ inputs.scope }}

@@ -16,17 +16,23 @@ usage() {
 usage: ci/hetzner.sh <command>
 
   install                     download the pinned hcloud CLI into ~/.local/bin
-  types <kind> [min-cores]    list matching server types, cheapest first
+  types <kind>                list matching server types and locations,
+                              best first, with the ones over MAX_PRICE
   up <name> <kind|type> <hours> [--perf]
                               create a server running one just-in-time
-                              GitHub runner labelled <name>, wait until it
-                              is online
+                              GitHub runner labelled <name>, wait up to 5
+                              minutes until it is online
   down <name>                 delete the server and its runner registration
   reap [--dry-run]            delete locus-ci servers past their deadline
 
 kind: mutants (lowest price per vCPU-hour, at least 1 GiB per vCPU, 8 or
 more vCPUs) or profile (dedicated vCPUs, 4 of them, cheapest); any other
 value is a server type name.
+
+MAX_PRICE caps the net EUR per hour of the server (default: 0.05 for
+mutants, 0.10 for profile, none for a named type). When every type and
+location under it is sold out, up waits a minute and tries again, 5
+times, then fails without creating anything.
 
 up and down read HCLOUD_TOKEN, GH_TOKEN (Administration: write on the
 repository) and GITHUB_REPOSITORY.
@@ -74,36 +80,58 @@ cmd_install() {
 	"$dir/hcloud" version
 }
 
-# Prints "<type> <location> <net price per hour> <vCPUs>" per orderable
-# combination, best first.
+default_max_price() {
+	case $1 in
+	mutants) echo 0.05 ;;
+	profile) echo 0.10 ;;
+	*) echo 1000 ;;
+	esac
+}
+
+# Prints "<type> <location> <net EUR per hour> <vCPUs>" for every type of
+# the kind in every location that orders it, best first; with "over",
+# only the ones above max instead.
 candidates() {
-	local kind=$1 min_cores=${2:-8}
+	local kind=$1 max=$2 which=${3:-within}
 	need hcloud jq
-	hcloud server-type list -o json | jq -r --arg kind "$kind" --argjson min "$min_cores" '
+	hcloud server-type list -o json | rank "$kind" "$max" "$which"
+}
+
+rank() {
+	jq -r --arg kind "$1" --argjson max "$2" --arg which "$3" '
 		map(select(.architecture == "x86"
 			and ((.deprecated // false) | not)
 			and (.deprecation == null)))
 		| (if $kind == "mutants" then
-			map(select(.memory >= .cores and .cores >= $min))
+			map(select(.memory >= .cores and .cores >= 8))
 		elif $kind == "profile" then
 			map(select(.cpu_type == "dedicated" and .cores == 4))
 		else
 			map(select(.name == $kind))
 		end)
-		| [.[] as $t | $t.prices[] | {
-			name: $t.name,
-			location: .location,
-			cores: $t.cores,
-			hourly: (.price_hourly.net | tonumber)
-		}]
-		| (if $kind == "mutants" then sort_by(.hourly / .cores, -.cores) else sort_by(.hourly) end)
+		| [.[] as $t
+			| ([$t.locations // [] | .[] | select(.deprecation == null) | .name]) as $orderable
+			| $t.prices[]
+			| select(($t.locations == null) or (.location as $l | $orderable | any(. == $l)))
+			| {
+				name: $t.name,
+				location: .location,
+				cores: $t.cores,
+				hourly: (.price_hourly.net | tonumber)
+			}]
+		| map(select(if $which == "over" then .hourly > $max else .hourly <= $max end))
+		| (if $kind == "mutants" then sort_by(.hourly / .cores, -.cores, .hourly) else sort_by(.hourly) end)
 		| .[] | "\(.name) \(.location) \(.hourly) \(.cores)"'
 }
 
 cmd_types() {
-	[ $# -ge 1 ] || die "types needs a kind"
+	[ $# -eq 1 ] || die "types needs a kind"
 	need_env HCLOUD_TOKEN
-	candidates "$@"
+	local max=${MAX_PRICE:-$(default_max_price "$1")}
+	echo "at most $max EUR/h net:"
+	candidates "$1" "$max"
+	echo "over $max EUR/h net:"
+	candidates "$1" "$max" over
 }
 
 ensure_resources() {
@@ -162,9 +190,14 @@ cmd_up() {
 	need_env HCLOUD_TOKEN GH_TOKEN GITHUB_REPOSITORY
 	need hcloud gh jq
 
-	local list
-	list=$(candidates "$kind")
-	[ -n "$list" ] || die "no x86 server type matches $kind"
+	local max list over
+	max=${MAX_PRICE:-$(default_max_price "$kind")}
+	[[ $max =~ ^[0-9]+(\.[0-9]+)?$ ]] || die "MAX_PRICE must be a number of EUR per hour, not $max"
+	list=$(candidates "$kind" "$max")
+	over=$(candidates "$kind" "$max" over | awk '{ printf " %s/%s %s", $1, $2, $3 }')
+	[ -n "$list" ] || die "no x86 server type of $kind orders at $max EUR/h net or less; over it:$over"
+	echo "at most $max EUR/h net, best first:"
+	echo "$list"
 	ensure_resources
 
 	local jit runner_id encoded
@@ -179,24 +212,30 @@ cmd_up() {
 	data=$(mktemp)
 	chmod 600 "$data"
 	user_data "$encoded" "$perf" >"$data"
-	deadline=$(($(date +%s) + hours * 3600 + 900))
+	# Hetzner bills each started hour: the reaper may delete the server
+	# two minutes before its last paid hour ends, never after.
+	deadline=$(($(date +%s) + hours * 3600 - 120))
 
-	local created="" type location hourly cores
-	while read -r type location hourly cores; do
-		echo "creating $name: $type in $location, $hourly EUR/h net, $cores vCPUs"
-		if hcloud server create --name "$name" --type "$type" --image docker-ce \
-			--location "$location" --ssh-key "$LABEL" --firewall "$LABEL" \
-			--label "$LABEL=true" --label "run=${GITHUB_RUN_ID:-local}" --label "deadline=$deadline" \
-			--user-data-from-file "$data" >/dev/null; then
-			created=1
-			break
-		fi
-		delete_server "$name"
-	done <<<"$list"
+	local created="" type location hourly cores round
+	for round in 1 2 3 4 5; do
+		while read -r type location hourly cores; do
+			echo "creating $name: $type in $location, $hourly EUR/h net, $cores vCPUs"
+			if hcloud server create --name "$name" --type "$type" --image docker-ce \
+				--location "$location" --ssh-key "$LABEL" --firewall "$LABEL" \
+				--label "$LABEL=true" --label "run=${GITHUB_RUN_ID:-local}" --label "deadline=$deadline" \
+				--user-data-from-file "$data" >/dev/null; then
+				created=1
+				break
+			fi
+			delete_server "$name"
+		done <<<"$list"
+		[ -n "$created" ] && break
+		[ "$round" -lt 5 ] && echo "nothing at $max EUR/h net or less is available; trying again in a minute" && sleep 60
+	done
 	rm -f "$data"
 	if [ -z "$created" ]; then
 		delete_runner "$name"
-		die "no matching server type could be created in any location"
+		die "no server type at $max EUR/h net or less could be created in 5 tries; over it:$over"
 	fi
 	output server-type "$type"
 	output location "$location"
@@ -204,7 +243,7 @@ cmd_up() {
 	output runner-id "$runner_id"
 
 	local status=""
-	for _ in $(seq 60); do
+	for _ in $(seq 30); do
 		status=$(gh api "repos/$GITHUB_REPOSITORY/actions/runners/$runner_id" --jq .status 2>/dev/null || true)
 		[ "$status" = online ] && break
 		sleep 10
@@ -212,7 +251,7 @@ cmd_up() {
 	if [ "$status" != online ]; then
 		delete_server "$name"
 		delete_runner "$name"
-		die "runner $name did not come online within 10 minutes"
+		die "runner $name did not come online within 5 minutes"
 	fi
 	trap - ERR INT TERM
 	echo "runner $name online"

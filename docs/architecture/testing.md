@@ -86,14 +86,15 @@ Change 055 moved the checks back to the cloud; releases stay local.
   after it by `ci/hetzner.sh` with the pinned `hcloud` CLI, from
   GitHub-hosted `ubuntu-slim` control jobs (`up`, `down`): a server from
   Hetzner's `docker-ce` image, labelled `locus-ci=true`, `run=<run id>`
-  and `deadline=<epoch>` (the run's hours plus 15 minutes), behind the
+  and `deadline=<epoch>` (two minutes before its first billed hour
+  ends), behind the
   `locus-ci` firewall (no inbound rules, so nothing reaches it) and
   with the `locus-ci` SSH key, whose private half nobody holds, so
   Hetzner mails no root password. Its cloud-init user data starts one
   pinned GitHub Actions runner from a just-in-time config (one job,
   labelled with the server's name, useless after it), as a `runner`
   user with UID 1001 like Ubicloud's, so image layers match. `up` waits
-  up to 10 minutes for the runner to come online, else deletes the
+  up to 5 minutes for the runner to come online, else deletes the
   server; `down` runs after the job whatever its result and deletes
   the server and the runner registration. The `Hetzner reaper`
   workflow, every 3 hours, deletes `locus-ci` servers past their
@@ -104,13 +105,21 @@ Change 055 moved the checks back to the cloud; releases stay local.
   type with the lowest net price per vCPU-hour, at least 1 GiB per
   vCPU and 8 or more vCPUs (more vCPUs first on a tie); `profile`
   takes the cheapest x86 type with 4 dedicated vCPUs, so timings do
-  not share cores. Each candidate is tried in each location that
-  prices it, cheapest first, until one is created. Hetzner bills
-  every started hour, so the job timeouts sit 10 minutes under an hour
-  boundary.
+  not share cores. Only types and locations at or under the
+  workflow's `max-price` (EUR per hour net; 0.05 for mutants, 0.10 for
+  profiling) are tried, best first, in each location the type is
+  orderable in. When all of them are sold out, `up` waits a minute and
+  tries again, 5 times, then fails without creating a server; it never
+  falls back to a dearer type. The first run (2026-11-29) found `cx53`
+  and `cx43` sold out everywhere and, without a cap, took `cpx62` at
+  0.177 EUR/h, 3.7 times `cx53`.
+- **One billed hour per run.** Hetzner bills every started hour: the
+  server lives at most about 56 minutes (runner start up to 5, the job
+  timeout 50, `down` 1), and the reaper deadline sits two minutes
+  before the hour ends.
 - **Mutants** (`mutants.yml`, manual dispatch): scope `changed`
   (`--changed-since last`), `full` or `diff` (`--in-diff` against
-  `base`), server type (`auto` or a name) and hours. The job runs
+  `base`), server type (`auto` or a name) and `max-price`. The job runs
   `make mutants`, so the memory cap and disk checks apply unchanged,
   uploads `mutants.out/` and puts `cargo xtask mutants-summary` (per
   crate: missed, timed out, caught, unviable, then the missed ones) in
