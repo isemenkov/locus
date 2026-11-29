@@ -33,7 +33,16 @@ profile much sooner (below).
 it with `perf record -F 999 --all-user --call-graph dwarf
 --user-callchains` and divan's `--min-time 1`, and writes
 `profile/<bench>[-<filter>].svg` with `inferno`, keeping `.data` (for
-`perf report`) and the `perf script -F +srcline` output beside it.
+`perf report`), the `perf script -F +srcline` output and the collapsed
+stacks (`.folded`) beside it. `--all` in place of the bench profiles
+every bench; `--hot` adds `<stem>.hot.md`, the 15 functions with the
+most self time and their share (source lines dropped, so a function's
+samples add up); `--timings` first runs the bench without perf into
+`<stem>.divan.txt`, so sampling does not skew its divan times.
+`cargo xtask profile compare <base-dir> <head-dir> [--out dir]` writes
+a differential flamegraph (`inferno-diff-folded`) per bench recorded in
+both and a Markdown report: divan medians base against head with the
+change, then head's hot functions.
 xtask demangles the frames (perf leaves Rust's v0 names mangled) and
 names each one `function @ file.rs:line`; for a caller that is the
 line of the call. `profile/` is git-ignored and swept by hand.
@@ -59,9 +68,80 @@ line of the call. `profile/` is git-ignored and swept by hand.
   --user-callchains -p <pid>` with the host's `perf`;
   `locusctl debug frames` for frame times.
 
+## Cloud runs
+
+Change 055 moved the checks back to the cloud; releases stay local.
+
+- **CI** (`.github/workflows/ci.yml`), on every push to `master` and
+  every pull request, on an Ubicloud `ubicloud-standard-2` runner:
+  builds the dev image with buildx (layer cache in the Actions cache,
+  scope `locus-dev`, written on `master` pushes), then runs `cargo xtask
+  ci` with the nextest `ci` profile in it. `ci/compose.yml` swaps the
+  named volumes for bind mounts under `~/locus-ci`, which the workflow
+  restores from the Actions cache and, on `master` pushes, saves
+  without the incremental dirs. A newer push cancels a pull request's
+  run, never a `master` one. No secrets.
+- **Hetzner servers** for the heavy runs, created per run and deleted
+  after it by `ci/hetzner.sh` with the pinned `hcloud` CLI, from
+  GitHub-hosted `ubuntu-slim` control jobs (`up`, `down`): a server from
+  Hetzner's `docker-ce` image, labelled `locus-ci=true`, `run=<run id>`
+  and `deadline=<epoch>` (the run's hours plus 15 minutes), behind the
+  `locus-ci` firewall (no inbound rules, so nothing reaches it) and
+  with the `locus-ci` SSH key, whose private half nobody holds, so
+  Hetzner mails no root password. Its cloud-init user data starts one
+  pinned GitHub Actions runner from a just-in-time config (one job,
+  labelled with the server's name, useless after it), as a `runner`
+  user with UID 1001 like Ubicloud's, so image layers match. `up` waits
+  up to 10 minutes for the runner to come online, else deletes the
+  server; `down` runs after the job whatever its result and deletes
+  the server and the runner registration. The `Hetzner reaper`
+  workflow, every 3 hours, deletes `locus-ci` servers past their
+  deadline (`dry-run` input to list only). The image layer cache of
+  these runs is the Actions cache scope `locus-dev-hetzner`.
+- **Server types** are chosen from live prices when a run starts
+  (`ci/hetzner.sh types <kind>` lists them): `mutants` takes the x86
+  type with the lowest net price per vCPU-hour, at least 1 GiB per
+  vCPU and 8 or more vCPUs (more vCPUs first on a tie); `profile`
+  takes the cheapest x86 type with 4 dedicated vCPUs, so timings do
+  not share cores. Each candidate is tried in each location that
+  prices it, cheapest first, until one is created. Hetzner bills
+  every started hour, so the job timeouts sit 10 minutes under an hour
+  boundary.
+- **Mutants** (`mutants.yml`, manual dispatch): scope `changed`
+  (`--changed-since last`), `full` or `diff` (`--in-diff` against
+  `base`), server type (`auto` or a name) and hours. The job runs
+  `make mutants`, so the memory cap and disk checks apply unchanged,
+  uploads `mutants.out/` and puts `cargo xtask mutants-summary` (per
+  crate: missed, timed out, caught, unviable, then the missed ones) in
+  the job summary with the `Last run:` line to record. One run at a
+  time.
+- **Due check** (`mutants-due.yml`, Mondays): `cargo xtask mutants-due`
+  on an `ubuntu-slim` runner; when a run is due it opens, or updates,
+  one issue "Mutation run due". It starts nothing.
+- **Profiling** (`profile.yml`, manual dispatch): base (default
+  `master`) and head checked out side by side on one server with
+  `kernel.perf_event_paranoid` set to 1, each profiled with `cargo
+  xtask profile --all --hot --timings` (or one bench) in its own
+  compose project, then `profile compare`; the report goes to the job
+  summary, the flamegraphs, differential flamegraphs, hot tables and
+  divan output to the artifact. It reports and never fails on a
+  slowdown: cloud timings are too noisy to gate on. Base must already
+  have `--hot` and `--timings`.
+- **Secrets**: `HCLOUD_TOKEN` (Hetzner project API token, read and
+  write) and `RUNNER_TOKEN` (fine-grained, Administration: write on
+  this repository only, for just-in-time configs and runner clean-up).
+  Only the `ubuntu-slim` control jobs see them, with no third-party
+  action; the Hetzner jobs see neither. CI needs the Ubicloud GitHub App
+  installed for the repository.
+
 ## Mutation testing
 
 Last run: 2026-10-31
+
+`Last run: YYYY-MM-DD (<commit>)` records the date and the commit of
+the last full or `changed` run; `cargo xtask mutants-due` and
+`--changed-since last` read it. A line without a commit (the one above,
+from before change 055) counts every pure crate as changed.
 
 `cargo-mutants` (pinned in the dev image) changes one piece of logic at
 a time (a comparison flipped, a branch dropped, a function returning a
@@ -88,6 +168,11 @@ to `cargo xtask mutants`):
 - Over a change: `git diff master > mutants.diff`, then
   `make mutants ARGS="--in-diff mutants.diff"`. Only functions the diff
   touches are mutated, so it takes minutes.
+- Changed crates: `make mutants ARGS="--changed-since <rev>"` mutates
+  every pure crate with a commit since `<rev>` in full (`last`: the
+  commit of `Last run:`); nothing runs when none changed.
+  `--in-diff` would miss mutants that a removed or weakened test now
+  lets through elsewhere in a crate.
 - Full: `make mutants`, or in parts with `--shard 1/4` ...
   `--shard 4/4`; each shard is a quarter of the mutants.
 - Narrower: `--file 'crates/locus-layout/**'` for one crate (not

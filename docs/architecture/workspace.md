@@ -23,7 +23,9 @@ locus/
     locusctl/                 CLI binary over locus-ipc
   config-template/            starter user-config crate (copied to ~/.config/locus); own [workspace],
                               tested by `cargo xtask template` against the checkout
-  xtask/                      dev automation: lint, test, deny, deps (DAG check), snap, template, ci, run-nested, release-check, dist, bench, profile, mutants
+  xtask/                      dev automation: lint, test, deny, deps (DAG check), snap, template, ci, run-nested, release-check, dist, bench, profile, mutants, mutants-due, mutants-summary
+  ci/                         hetzner.sh (per-run Hetzner servers with a just-in-time runner), compose.yml (CI's cache mounts)
+  .github/workflows/          CI on Ubicloud; mutants, mutants-due, profile and hetzner-reaper (testing.md#cloud-runs)
   docs/                       architecture/, plans/, research/, roadmap, process (docs/README.md)
 ```
 
@@ -200,7 +202,9 @@ nothing. It prints:
   `rust-toolchain.toml`, `rust-version`, the `rust:` base images, the
   `cargo binstall` tools and `cargo-binstall` itself, the
   `xwayland-satellite` and `libdisplay-info` tags in
-  `docker/dev/Dockerfile`. The newest version comes from `git ls-remote
+  `docker/dev/Dockerfile`, every `uses:` action in
+  `.github/workflows/`, and the `hcloud` CLI and GitHub Actions runner
+  versions in `ci/hetzner.sh`. The newest version comes from `git ls-remote
   --tags` (release tags only) or `cargo info`. Rust pins that disagree with the
   toolchain channel are listed as mismatches.
 - **Advisories**: `cargo deny check advisories` against a freshly

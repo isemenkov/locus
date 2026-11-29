@@ -56,24 +56,37 @@ When a task is finished, every time: clear the rebuildable cache,
 `docker compose run --rm dev sh -c 'rm -rf /home/dev/target/*/incremental'`
 (gigabytes per session; `deps/` stays so the next build is not cold).
 
-Config-only changes (see the plan exception above) run no `make ci`
-and no build: edit the values, report them as not built. Template
+The full check is the `CI` workflow (`cargo xtask ci` on Ubicloud, on
+every push to `master` and every pull request), not a local run. Never
+run `make ci` locally unless the maintainer asks; check a change
+locally only with narrow commands in the container (one crate's tests,
+`cargo clippy -p <crate>`), and report that the full check is left to
+CI.
+
+Config-only changes (see the plan exception above) run no build: edit
+the values, report them as not built. Template
 build (`docker compose run --rm dev cargo xtask template`) or user
 config build only on request.
 
-Before `make ci`, check free disk space (`df -h /`). Under 10 GiB:
-clear the incremental cache first; still under 10 GiB, stop and tell
+Before a local `make ci` (on request) or `make mutants`, check free
+disk space (`df -h /`). Under 10 GiB: clear the incremental cache
+first; still under 10 GiB, stop and tell
 the maintainer (a full disk kills the linker with `signal 7`).
 
 ## Mutation testing
 
 `make mutants` (`cargo xtask mutants` capped at 80% of host memory)
-runs on request, not after each change, and at least weekly. Every run, including the due ones below, starts only
-after explicit approval: say which run is due and why, then wait. At
-session start, if `Last run:` under `## Mutation testing` in
-`docs/architecture/testing.md` is 7 or more days old, say a full run is
-due; once approved, run it in the background, report missed mutants per
-crate, set the date (date-only edit, no plan). Also due: full run of the
+runs on request, not after each change. Every run, including the due
+ones below, starts only after explicit approval: say which run is due
+and why, then wait. A run is due when `Last run: YYYY-MM-DD (<commit>)`
+under `## Mutation testing` in `docs/architecture/testing.md` is 14 or
+more days old and a pure crate changed since that commit (`cargo xtask
+mutants-due`; a weekly workflow opens a "Mutation run due" issue). At
+session start, if one is due, say so; once approved, run it (the
+`Mutants` workflow, scope `changed`, on a Hetzner server, or `make
+mutants ARGS="--changed-since last"` in the background), report missed
+mutants per crate, and set the line to the run's date and commit (a
+record-only edit, no plan). Also due: full run of the
 changed crates before a tagged version and after a toolchain or
 `cargo-mutants` bump; a diff run (`git diff master > mutants.diff`,
 `make mutants ARGS="--in-diff mutants.diff"`) when a plan rewrites a large part of a pure
@@ -141,7 +154,8 @@ step from the current version by
 - A tagged version moves the `config-template/` tags (`tag = "vX.Y.Z"`,
   `--tag vX.Y.Z`) to itself and states `IPC protocol version N; event
   log format version M` in its section, in the same commit; untagged ones leave the template on the
-  last tag. No GitHub CI: `make ci` is the check; after pushing a
+  last tag. The `CI` workflow on Ubicloud is the check; `make ci` is
+  optional locally. Releases stay local: after pushing a
   tagged version, `make release` on that `master` commit tags, pushes
   and drafts the GitHub release (needs `gh` on the host).
 - Wire formats version separately and bump only when their format breaks:

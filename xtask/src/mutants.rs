@@ -1,11 +1,12 @@
 use std::env;
+use std::fmt::Write as _;
 use std::fs;
 use std::path::Path;
 use std::process::Command;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use anyhow::{Context, Result, bail};
 
@@ -36,11 +37,29 @@ const MAX_JOBS: usize = 8;
 const CPUS_PER_JOB: usize = 4;
 
 const NO_LIMIT_FLAG: &str = "--no-memory-limit";
+const CHANGED_FLAG: &str = "--changed-since";
 const CGROUP: &str = "/sys/fs/cgroup";
+const TESTING_MD: &str = "docs/architecture/testing.md";
+const DUE_DAYS: i64 = 14;
+/// Exit code of `mutants-due` when no run is due.
+const NOT_DUE: i32 = 2;
 
 pub(crate) fn run(extra: &[String]) -> Result<()> {
     require("mutants", "cargo-mutants")?;
     let (extra, no_limit) = strip_flag(extra, NO_LIMIT_FLAG);
+    let (extra, since) = strip_value(&extra, CHANGED_FLAG)?;
+    let packages = match since {
+        None => MUTATED.to_vec(),
+        Some(rev) => {
+            let (rev, changed) = changed_since(&rev)?;
+            if changed.is_empty() {
+                println!("no pure crate changed since {rev}; nothing to mutate");
+                return Ok(());
+            }
+            println!("changed since {rev}: {}", changed.join(", "));
+            changed
+        }
+    };
     let limit = read(&format!("{CGROUP}/memory.max")).and_then(|s| memory_limit(&s));
     let memory = match (limit, no_limit) {
         (Some(limit), _) => limit,
@@ -74,7 +93,7 @@ pub(crate) fn run(extra: &[String]) -> Result<()> {
     );
 
     let mut args: Vec<String> = vec!["mutants".into()];
-    for package in MUTATED {
+    for package in packages {
         args.extend(["-p".into(), package.into()]);
     }
     if user_jobs(&extra).is_none() {
@@ -119,6 +138,272 @@ pub(crate) fn run(extra: &[String]) -> Result<()> {
     }
 }
 
+/// `mutants-due`: a run is due when the last one is [`DUE_DAYS`] or more
+/// days old and a pure crate changed since its commit. Exits 0 when due,
+/// [`NOT_DUE`] when not.
+pub(crate) fn run_due(args: &[String]) -> Result<()> {
+    if let Some(arg) = args.first() {
+        bail!("usage: cargo xtask mutants-due (not {arg})");
+    }
+    let text = fs::read_to_string(TESTING_MD).with_context(|| format!("reading {TESTING_MD}"))?;
+    let last = last_run(&text)
+        .with_context(|| format!("{TESTING_MD} has no `Last run: YYYY-MM-DD (<commit>)` line"))?;
+    let ran = days_from_date(&last.date)
+        .with_context(|| format!("`{}` in {TESTING_MD} is not a date", last.date))?;
+    let age = today() - ran;
+    let changed = match &last.commit {
+        Some(commit) => changed_crates(&changed_paths(commit)?),
+        None => MUTATED.to_vec(),
+    };
+    let verdict = due(age, &last, &changed);
+    println!("last run: {} ({age} days ago)", last.describe());
+    println!("changed crates: {}", list_or_none(&changed));
+    println!("{}", verdict.reason);
+    if verdict.due {
+        Ok(())
+    } else {
+        std::process::exit(NOT_DUE)
+    }
+}
+
+/// `mutants-summary [dir]`: missed, timed out, caught and unviable
+/// mutants per crate from `mutants.out/`, as Markdown.
+pub(crate) fn run_summary(args: &[String]) -> Result<()> {
+    let dir = match args {
+        [] => Path::new("mutants.out"),
+        [dir] => Path::new(dir.as_str()),
+        _ => bail!("usage: cargo xtask mutants-summary [mutants.out]"),
+    };
+    let outcome = |name: &str| fs::read_to_string(dir.join(name)).unwrap_or_default();
+    print!(
+        "{}",
+        summary(
+            &outcome("missed.txt"),
+            &outcome("timeout.txt"),
+            &outcome("caught.txt"),
+            &outcome("unviable.txt"),
+        )
+    );
+    Ok(())
+}
+
+#[derive(Debug, PartialEq, Eq)]
+struct LastRun {
+    date: String,
+    commit: Option<String>,
+}
+
+impl LastRun {
+    fn describe(&self) -> String {
+        match &self.commit {
+            Some(commit) => format!("{} at {commit}", self.date),
+            None => format!("{}, commit not recorded", self.date),
+        }
+    }
+}
+
+fn last_run(testing_md: &str) -> Option<LastRun> {
+    let rest = testing_md
+        .lines()
+        .find_map(|line| line.trim().strip_prefix("Last run: "))?
+        .trim();
+    let (date, commit) = match rest.split_once(' ') {
+        Some((date, commit)) => (date, Some(commit.trim())),
+        None => (rest, None),
+    };
+    let commit = commit
+        .and_then(|c| c.strip_prefix('(')?.strip_suffix(')'))
+        .map(str::trim)
+        .filter(|c| !c.is_empty() && c.chars().all(|ch| ch.is_ascii_hexdigit()))
+        .map(String::from);
+    Some(LastRun {
+        date: date.to_owned(),
+        commit,
+    })
+}
+
+/// Days since 1970-01-01 of a `YYYY-MM-DD` date.
+fn days_from_date(date: &str) -> Option<i64> {
+    let mut parts = date.split('-');
+    let year: i64 = parts.next()?.parse().ok()?;
+    let month: i64 = parts.next()?.parse().ok()?;
+    let day: i64 = parts.next()?.parse().ok()?;
+    if parts.next().is_some() || !(1..=12).contains(&month) || !(1..=31).contains(&day) {
+        return None;
+    }
+    let y = if month <= 2 { year - 1 } else { year };
+    let era = y.div_euclid(400);
+    let yoe = y - era * 400;
+    let mp = (month + 9) % 12;
+    let doy = (153 * mp + 2) / 5 + day - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    Some(era * 146_097 + doe - 719_468)
+}
+
+fn today() -> i64 {
+    let secs = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs());
+    i64::try_from(secs / 86_400).unwrap_or(i64::MAX)
+}
+
+#[derive(Debug, PartialEq, Eq)]
+struct Due {
+    due: bool,
+    reason: String,
+}
+
+fn due(age: i64, last: &LastRun, changed: &[&str]) -> Due {
+    let (due, reason) = if age < DUE_DAYS {
+        (
+            false,
+            format!("not due: the last run is {age} days old, under {DUE_DAYS}"),
+        )
+    } else if changed.is_empty() {
+        (
+            false,
+            "not due: no pure crate changed since the last run".to_owned(),
+        )
+    } else if last.commit.is_none() {
+        (
+            true,
+            format!(
+                "due: the last run is {age} days old and its commit is not recorded, \
+                 so every pure crate counts as changed"
+            ),
+        )
+    } else {
+        (
+            true,
+            format!(
+                "due: the last run is {age} days old and {} changed since",
+                changed.join(", ")
+            ),
+        )
+    };
+    Due { due, reason }
+}
+
+fn list_or_none(crates: &[&str]) -> String {
+    if crates.is_empty() {
+        "none".to_owned()
+    } else {
+        crates.join(", ")
+    }
+}
+
+/// The pure crates with a file under `crates/<crate>/` among `paths`, in
+/// [`MUTATED`] order.
+fn changed_crates(paths: &[String]) -> Vec<&'static str> {
+    MUTATED
+        .into_iter()
+        .filter(|krate| {
+            let dir = format!("crates/{krate}/");
+            paths.iter().any(|path| path.starts_with(&dir))
+        })
+        .collect()
+}
+
+fn changed_paths(rev: &str) -> Result<Vec<String>> {
+    let range = format!("{rev}..HEAD");
+    let out = Command::new("git")
+        .args(["log", "--format=", "--name-only", &range, "--"])
+        .output()
+        .context("spawning git log")?;
+    if !out.status.success() {
+        bail!(
+            "git log {range} failed ({}): {}",
+            out.status,
+            String::from_utf8_lossy(&out.stderr).trim()
+        );
+    }
+    Ok(String::from_utf8_lossy(&out.stdout)
+        .lines()
+        .filter(|line| !line.is_empty())
+        .map(String::from)
+        .collect())
+}
+
+/// The revision and the pure crates changed since it; `last` stands for
+/// the last run's commit, and every pure crate when it is not recorded.
+fn changed_since(rev: &str) -> Result<(String, Vec<&'static str>)> {
+    if rev != "last" {
+        return Ok((rev.to_owned(), changed_crates(&changed_paths(rev)?)));
+    }
+    let text = fs::read_to_string(TESTING_MD).with_context(|| format!("reading {TESTING_MD}"))?;
+    let last = last_run(&text).with_context(|| format!("{TESTING_MD} has no `Last run:` line"))?;
+    match last.commit {
+        Some(commit) => {
+            let changed = changed_crates(&changed_paths(&commit)?);
+            Ok((format!("the last run ({commit})"), changed))
+        }
+        None => Ok((
+            "the last run (commit not recorded, so all)".to_owned(),
+            MUTATED.to_vec(),
+        )),
+    }
+}
+
+/// The crate of a `cargo-mutants` outcome line, `crates/<crate>/src/...`.
+fn crate_of(line: &str) -> &str {
+    line.strip_prefix("crates/")
+        .and_then(|rest| rest.split('/').next())
+        .unwrap_or("other")
+}
+
+fn summary(missed: &str, timeout: &str, caught: &str, unviable: &str) -> String {
+    let lines = |text: &str| -> Vec<String> {
+        text.lines()
+            .map(str::trim)
+            .filter(|l| !l.is_empty())
+            .map(String::from)
+            .collect()
+    };
+    let (missed, timeout, caught, unviable) = (
+        lines(missed),
+        lines(timeout),
+        lines(caught),
+        lines(unviable),
+    );
+    let mut crates: Vec<&str> = missed
+        .iter()
+        .chain(&timeout)
+        .chain(&caught)
+        .chain(&unviable)
+        .map(|l| crate_of(l))
+        .collect();
+    crates.sort_unstable();
+    crates.dedup();
+    let count = |set: &[String], krate: &str| set.iter().filter(|l| crate_of(l) == krate).count();
+    let mut out = String::from("## Mutants\n\n");
+    if crates.is_empty() {
+        out.push_str("No mutants were tested.\n");
+        return out;
+    }
+    out.push_str("| Crate | Missed | Timed out | Caught | Unviable |\n|---|---|---|---|---|\n");
+    for krate in &crates {
+        let _ = writeln!(
+            out,
+            "| {krate} | {} | {} | {} | {} |",
+            count(&missed, krate),
+            count(&timeout, krate),
+            count(&caught, krate),
+            count(&unviable, krate)
+        );
+    }
+    for krate in &crates {
+        let found: Vec<&String> = missed.iter().filter(|l| crate_of(l) == *krate).collect();
+        if found.is_empty() {
+            continue;
+        }
+        let _ = write!(out, "\n### Missed in {krate}\n\n");
+        for line in found {
+            let _ = writeln!(out, "- `{line}`");
+        }
+    }
+    out
+}
+
 fn read(path: &str) -> Option<String> {
     fs::read_to_string(path).ok()
 }
@@ -133,6 +418,28 @@ fn strip_flag(args: &[String], flag: &str) -> (Vec<String>, bool) {
     let kept: Vec<String> = args.iter().filter(|a| *a != flag).cloned().collect();
     let found = kept.len() != args.len();
     (kept, found)
+}
+
+/// Removes `flag <value>` or `flag=<value>` and returns the value.
+fn strip_value(args: &[String], flag: &str) -> Result<(Vec<String>, Option<String>)> {
+    let mut kept = Vec::new();
+    let mut value = None;
+    let mut iter = args.iter();
+    let prefix = format!("{flag}=");
+    while let Some(arg) = iter.next() {
+        if arg == flag {
+            value = Some(
+                iter.next()
+                    .with_context(|| format!("{flag} needs a revision"))?
+                    .clone(),
+            );
+        } else if let Some(v) = arg.strip_prefix(&prefix) {
+            value = Some(v.to_owned());
+        } else {
+            kept.push(arg.clone());
+        }
+    }
+    Ok((kept, value))
 }
 
 fn lists_only(args: &[String]) -> bool {
@@ -245,6 +552,8 @@ fn watch_disk(
 
 #[cfg(test)]
 mod tests {
+    #![allow(clippy::unwrap_used, reason = "tests")]
+
     use super::*;
 
     fn strings(args: &[&str]) -> Vec<String> {
@@ -321,6 +630,124 @@ mod tests {
         assert!(lists_only(&strings(&["--file", "x", "--list"])));
         assert!(lists_only(&strings(&["--list-files"])));
         assert!(!lists_only(&strings(&["--file", "x"])));
+    }
+
+    #[test]
+    fn strip_value_takes_both_spellings() {
+        let (kept, value) = strip_value(
+            &strings(&["--list", "--changed-since", "abc"]),
+            CHANGED_FLAG,
+        )
+        .unwrap();
+        assert_eq!(kept, strings(&["--list"]));
+        assert_eq!(value.as_deref(), Some("abc"));
+        let (kept, value) = strip_value(&strings(&["--changed-since=last"]), CHANGED_FLAG).unwrap();
+        assert_eq!(kept, Vec::<String>::new());
+        assert_eq!(value.as_deref(), Some("last"));
+        let (_, value) = strip_value(&strings(&["--list"]), CHANGED_FLAG).unwrap();
+        assert_eq!(value, None);
+        assert!(strip_value(&strings(&["--changed-since"]), CHANGED_FLAG).is_err());
+    }
+
+    #[test]
+    fn last_run_reads_date_and_commit() {
+        let text = "## Mutation testing\n\nLast run: 2026-11-29 (2c4d0b6)\n\nmore\n";
+        assert_eq!(
+            last_run(text),
+            Some(LastRun {
+                date: "2026-11-29".into(),
+                commit: Some("2c4d0b6".into()),
+            })
+        );
+        assert_eq!(
+            last_run("Last run: 2026-10-31\n"),
+            Some(LastRun {
+                date: "2026-10-31".into(),
+                commit: None,
+            })
+        );
+        assert_eq!(
+            last_run("Last run: 2026-10-31 (not a commit)\n")
+                .unwrap()
+                .commit,
+            None
+        );
+        assert_eq!(last_run("no record\n"), None);
+    }
+
+    #[test]
+    fn days_from_date_counts_from_the_epoch() {
+        assert_eq!(days_from_date("1970-01-01"), Some(0));
+        assert_eq!(days_from_date("2000-03-01"), Some(11_017));
+        assert_eq!(
+            days_from_date("2026-11-29").unwrap() - days_from_date("2026-10-31").unwrap(),
+            29
+        );
+        assert_eq!(
+            days_from_date("2024-03-01").unwrap() - days_from_date("2024-02-28").unwrap(),
+            2
+        );
+        assert_eq!(days_from_date("2026-13-01"), None);
+        assert_eq!(days_from_date("2026-11"), None);
+        assert_eq!(days_from_date("2026-11-29-1"), None);
+    }
+
+    #[test]
+    fn due_needs_age_and_a_changed_crate() {
+        let recorded = LastRun {
+            date: "2026-11-01".into(),
+            commit: Some("abc".into()),
+        };
+        let unrecorded = LastRun {
+            date: "2026-11-01".into(),
+            commit: None,
+        };
+        assert!(due(14, &recorded, &["locus-wm"]).due);
+        assert!(!due(13, &recorded, &["locus-wm"]).due);
+        assert!(!due(30, &recorded, &[]).due);
+        assert!(due(14, &unrecorded, &MUTATED).due);
+        assert!(!due(3, &unrecorded, &MUTATED).due);
+        assert_eq!(
+            due(20, &recorded, &["locus-core", "locus-wm"]).reason,
+            "due: the last run is 20 days old and locus-core, locus-wm changed since"
+        );
+    }
+
+    #[test]
+    fn changed_crates_maps_paths_to_pure_crates() {
+        let paths = strings(&[
+            "crates/locus-wm/src/state.rs",
+            "crates/locus-bar/src/main.rs",
+            "crates/locus-core/Cargo.toml",
+            "crates/locus-wm/tests/pending.rs",
+            "docs/roadmap.md",
+            "crates/locus-wmx/src/lib.rs",
+        ]);
+        assert_eq!(changed_crates(&paths), ["locus-core", "locus-wm"]);
+        assert_eq!(
+            changed_crates(&strings(&["Cargo.lock"])),
+            Vec::<&str>::new()
+        );
+    }
+
+    #[test]
+    fn summary_counts_per_crate_and_lists_missed() {
+        let missed = "crates/locus-wm/src/state.rs:10:5: replace State::x -> bool with true\n";
+        let caught = "crates/locus-wm/src/a.rs:1:1: m1\ncrates/locus-core/src/b.rs:2:2: m2\n";
+        let text = summary(missed, "", caught, "crates/locus-core/src/c.rs:3:3: m3\n");
+        assert_eq!(
+            text,
+            "## Mutants\n\n\
+             | Crate | Missed | Timed out | Caught | Unviable |\n|---|---|---|---|---|\n\
+             | locus-core | 0 | 0 | 1 | 1 |\n\
+             | locus-wm | 1 | 0 | 1 | 0 |\n\
+             \n### Missed in locus-wm\n\n\
+             - `crates/locus-wm/src/state.rs:10:5: replace State::x -> bool with true`\n"
+        );
+        assert_eq!(
+            summary("", "", "", ""),
+            "## Mutants\n\nNo mutants were tested.\n"
+        );
     }
 
     #[test]

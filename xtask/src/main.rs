@@ -21,7 +21,8 @@ usage: cargo xtask <command>
 commands:
   lint    rustfmt check, clippy (-D warnings, all features and locus-bar
           without its default ones), dependency DAG check, the session
-          entry and launcher (desktop-file-validate, shellcheck) when installed
+          entry, its launcher and ci/hetzner.sh (desktop-file-validate,
+          shellcheck) when installed
   test    cargo nextest run + doctests (profile from NEXTEST_PROFILE)
   deny    cargo deny check
   deps    dependency DAG check
@@ -48,12 +49,19 @@ commands:
   bench   divan benchmarks of the hot paths (rules, layout, wm, render and
           a headless frame)
           [args...] go to every bench binary; not part of ci
-  profile <bench> [filter] [--build-only] [-- perf args]
+  profile <bench> [filter] [--build-only] [--hot] [--timings] [-- perf args]
           build the bench with the profiling profile, record it with
-          perf and write profile/<bench>[-<filter>].svg beside its
-          perf.data; --build-only copies the binary to profile/bin/ and
-          prints the output name and perf record arguments;
+          perf and write profile/<bench>[-<filter>].svg and .folded
+          beside its perf.data; --all instead of <bench> profiles every
+          bench; --hot writes <stem>.hot.md, the functions with the most
+          self time; --timings first runs the bench without perf into
+          <stem>.divan.txt; --build-only copies the binary to profile/bin/
+          and prints the output name and perf record arguments;
           --flamegraph <file.perf> renders perf script output only
+  profile compare <base-dir> <head-dir> [--out profile/compare]
+          differential flamegraphs of the benches recorded in both, and
+          a Markdown report of divan medians (base against head) and
+          head's hot functions, printed and written to summary.md
   mutants [args...]
           cargo mutants over the pure crates (core, layout, rules, anim,
           wm, ipc, config), each mutant tested by its own crate's tests;
@@ -62,7 +70,17 @@ commands:
           memory limit (make mutants sets one) unless --no-memory-limit;
           --jobs defaults to the smallest of cpus/4, memory and free
           disk allow; refuses when the jobs' copies do not fit on disk
-          and stops when free space runs low
+          and stops when free space runs low; --changed-since <rev>
+          mutates only the pure crates with commits since <rev> (`last`:
+          the last run's commit in docs/architecture/testing.md, every
+          pure crate when it records none)
+  mutants-due
+          whether a mutation run is due: the last run is 14 or more days
+          old and a pure crate changed since its commit; exits 0 when
+          due, 2 when not
+  mutants-summary [dir]
+          missed, timed out, caught and unviable mutants per crate from
+          mutants.out/ (or dir), as Markdown
   replay <log> [--redact <out>]
           replay a LOCUS_RECORD event log against locus-wm; with --redact,
           also write a copy with window titles replaced
@@ -96,6 +114,8 @@ fn main() -> Result<()> {
         "bench" => bench(&rest),
         "profile" => profile::run(&rest),
         "mutants" => mutants::run(&rest),
+        "mutants-due" => mutants::run_due(&rest),
+        "mutants-summary" => mutants::run_summary(&rest),
         "install" => install::run(&rest),
         "release-check" => release::run(&rest),
         "dist" => release::run_dist(&rest),

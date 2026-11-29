@@ -112,9 +112,9 @@ pub(crate) fn run(args: &[String]) -> Result<()> {
 }
 
 /// `desktop-file-validate` on the session entry and `shellcheck` on the
-/// launcher, each when installed. The entry's `DesktopNames` is not in the
-/// desktop entry spec but is what display managers read the desktop name
-/// from, so that one complaint is expected.
+/// session launcher and `ci/hetzner.sh`, each when installed. The entry's
+/// `DesktopNames` is not in the desktop entry spec but is what display
+/// managers read the desktop name from, so that one complaint is expected.
 pub(crate) fn lint_dist() -> Result<()> {
     match Command::new("desktop-file-validate")
         .arg("dist/locus.desktop")
@@ -133,13 +133,12 @@ pub(crate) fn lint_dist() -> Result<()> {
         }
         Err(_) => println!("dist: desktop-file-validate not installed; locus.desktop not checked"),
     }
-    match Command::new("shellcheck")
-        .arg("dist/locus-session")
-        .status()
-    {
-        Ok(status) if status.success() => println!("dist: locus-session passes shellcheck"),
-        Ok(status) => bail!("shellcheck dist/locus-session failed ({status})"),
-        Err(_) => println!("dist: shellcheck not installed; locus-session not checked"),
+    for script in ["dist/locus-session", "ci/hetzner.sh"] {
+        match Command::new("shellcheck").arg(script).status() {
+            Ok(status) if status.success() => println!("{script} passes shellcheck"),
+            Ok(status) => bail!("shellcheck {script} failed ({status})"),
+            Err(_) => println!("shellcheck not installed; {script} not checked"),
+        }
     }
     Ok(())
 }

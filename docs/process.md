@@ -38,8 +38,13 @@ Every build, test, lint and `cargo` command runs in the dev container,
 never on the host: `make build`, `make test`, `make lint`, `make fmt`,
 `make ci`, or `docker compose run --rm dev <command>` for anything else
 (one test binary, one crate). The container pins the toolchain and
-system libraries. Nothing runs on GitHub: `make ci` is the only check,
-run before pushing.
+system libraries. The full check is the `CI` workflow: `cargo xtask ci`
+in the dev image on an Ubicloud runner for every push to `master` and
+every pull request ([cloud runs](architecture/testing.md#cloud-runs)).
+`make ci` is optional locally and the agent runs it only when the
+maintainer asks; a change is checked locally with narrow commands in
+the container (one crate's tests, `cargo clippy -p <crate>`), and the
+report says the full check is left to CI. Releases stay local.
 
 After building a new `locus-dev` or `locus-gui` image, remove the
 project's old containers and the images the build replaced:
@@ -54,13 +59,12 @@ caches grow by gigabytes per session and only speed up the next edit;
 compiled dependencies in `deps/` stay, so the next build does not start
 from scratch. Do it every time, also when the disk is not full.
 
-Config-only changes (exempt from plans above) run no `make ci` and
-no build: the values are edited and reported as not built. Building
+Config-only changes (exempt from plans above) run no build: the values are edited and reported as not built. Building
 the template (`docker compose run --rm dev cargo xtask template`) or
 the maintainer's config happens only on request.
 
-Before `make ci`, check free space on the disk holding the target
-volume (`df -h /`). Under 10 GiB free, clear the incremental cache as
+Before a local `make ci` (on request) or `make mutants`, check free
+space on the disk holding the target volume (`df -h /`). Under 10 GiB free, clear the incremental cache as
 above first; still under 10 GiB, stop and tell the maintainer instead
 of running it. A full disk makes the linker die with a bus error
 (`signal 7`), which reads like a toolchain bug.
@@ -72,11 +76,12 @@ of running it. A full disk makes the linker die with a bus error
 `locus-config`) and checks that their own tests notice. How to run it
 and read its output: [testing](architecture/testing.md#mutation-testing).
 
-It runs on request, not after each change, and at least once a week.
-Every run, the ones the table below calls for included, starts only
-after the maintainer approves it: name the run (diff, crates or full)
-and why it is due, then wait. Runs go through `make mutants`, which
-caps their memory. A diff run (`git diff master > mutants.diff`, then
+It runs on request, not after each change. Every run, the ones the
+table below calls for included, starts only after the maintainer
+approves it: name the run (diff, crates or full) and why it is due,
+then wait. Runs go through `make mutants`, which caps their memory,
+locally or in the `Mutants` workflow on a Hetzner server created for
+the run ([cloud runs](architecture/testing.md#cloud-runs)). A diff run (`git diff master > mutants.diff`, then
 `make mutants ARGS="--in-diff mutants.diff"`) takes minutes; a full run
 with one worker took 2.3 hours, parallel workers are meant to bring it
 well under one.
@@ -84,7 +89,7 @@ well under one.
 | When | Run |
 |---|---|
 | On request | What was asked: diff, one crate (`--file 'crates/<crate>/**'`) or full |
-| `Last run:` under `## Mutation testing` in [testing](architecture/testing.md#mutation-testing) is 7 or more days old, at the start of a session | Say a full run is due; once approved, run it in the background, then set the date (a date-only edit needs no plan) |
+| `Last run: YYYY-MM-DD (<commit>)` under `## Mutation testing` in [testing](architecture/testing.md#mutation-testing) is 14 or more days old and a pure crate changed since that commit (`cargo xtask mutants-due`; the weekly `Mutation run due` workflow opens an issue), at the start of a session | Say a run of the changed crates is due; once approved, start the `Mutants` workflow with scope `changed` (or `make mutants ARGS="--changed-since last"` in the background), then set the line to the run's date and commit (a record-only edit needs no plan) |
 | Before a tagged version (`make release`) | Full run of the crates changed since the last tag |
 | A plan rewrites a large part of one of those crates or adds a module there | Diff run of that change, named in the plan's Tests |
 | A toolchain or `cargo-mutants` bump | Full run, to check the numbers did not shift |

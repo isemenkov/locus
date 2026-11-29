@@ -7,6 +7,33 @@ pins one release through its `tag`; `locus-bar`, `locus-wallpaper` and
 `locus-polkit` must come from the same one. Every change has its own version; versions marked
 `(untagged)` have no tag and are reached only through a branch or commit.
 
+## [0.6.8] - 2026-11-29 (untagged)
+
+### Added
+
+- Cloud CI: every push to `master` and every pull request runs
+  `cargo xtask ci` in the dev image on an Ubicloud runner.
+- Manual mutation runs (`changed`, `full` or `diff` scope) and
+  profiling runs (base against head) on Hetzner Cloud servers created
+  for the run and deleted after it, a weekly check that opens an issue
+  when a mutation run is due, and a reaper for stray servers.
+- `cargo xtask mutants --changed-since <rev|last>`, `mutants-due` and
+  `mutants-summary`; `cargo xtask profile --all`, `--hot`, `--timings`
+  and `profile compare` (differential flamegraphs, divan medians base
+  against head, hot functions).
+
+### Changed
+
+- The `CI` workflow is the full check; `make ci` is optional locally.
+- A mutation run is due every 14 days when a pure crate changed since
+  the last run's commit, instead of weekly; `Last run:` records the
+  commit beside the date.
+- `cargo xtask deps-check` reports the pinned GitHub Actions again,
+  and the `hcloud` CLI and Actions runner versions of the Hetzner
+  launcher.
+- `cargo xtask profile` keeps the collapsed stacks (`.folded`) beside
+  each flamegraph.
+
 ## [0.6.7] - 2026-11-28 (untagged)
 
 ### Changed

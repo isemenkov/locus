@@ -1,3 +1,4 @@
+use std::fmt::Write as _;
 use std::fs::{self, File};
 use std::io::{self, BufRead, BufReader, BufWriter, Write};
 use std::path::{Path, PathBuf};
@@ -34,35 +35,59 @@ const SEPARATE_CODE: &str = "-Clink-arg=-Wl,-z,separate-code";
 /// `make profile` knows to record on the host instead.
 const NO_PERF_EVENTS: i32 = 3;
 
+const HOT_ROWS: usize = 15;
+const HOT_NAME_CHARS: usize = 160;
+
 #[derive(Debug, PartialEq, Eq)]
 enum Request {
     Record {
-        bench: String,
+        bench: Option<String>,
         filter: Option<String>,
         perf: Vec<String>,
         build_only: bool,
+        hot: bool,
+        timings: bool,
     },
     Flamegraph(PathBuf),
+    Compare {
+        base: PathBuf,
+        head: PathBuf,
+        out: PathBuf,
+    },
+}
+
+#[derive(Debug, Clone, Copy)]
+struct Extras {
+    hot: bool,
+    timings: bool,
 }
 
 pub(crate) fn run(args: &[String]) -> Result<()> {
     match parse(args)? {
         Request::Flamegraph(perf) => flamegraph(&perf),
+        Request::Compare { base, head, out } => compare(&base, &head, &out),
         Request::Record {
             bench,
             filter,
             perf,
             build_only,
+            hot,
+            timings,
         } => {
             let benches = benches()?;
-            let package = package_of(&benches, &bench)?;
-            let stem = stem(&bench, filter.as_deref());
             fs::create_dir_all(OUT).with_context(|| format!("creating {OUT}/"))?;
-            if !build_only {
+            let extras = Extras { hot, timings };
+            let Some(bench) = bench else {
                 probe()?;
-            }
-            let exe = build(package, &bench)?;
+                for (bench, package) in &benches {
+                    record(package, bench, None, &perf, extras)?;
+                }
+                return Ok(());
+            };
+            let package = package_of(&benches, &bench)?;
             if build_only {
+                let stem = stem(&bench, filter.as_deref());
+                let exe = build(package, &bench)?;
                 let bin = Path::new(OUT).join("bin");
                 fs::create_dir_all(&bin).with_context(|| format!("creating {}", bin.display()))?;
                 let copy = bin.join(&bench);
@@ -73,37 +98,93 @@ pub(crate) fn run(args: &[String]) -> Result<()> {
                 );
                 return Ok(());
             }
-            let args = record_args(&stem, &perf, &exe, filter.as_deref());
-            println!("$ perf {}", args.join(" "));
-            let status = Command::new("perf")
-                .args(&args)
-                .status()
-                .context("spawning perf record")?;
-            if !status.success() {
-                bail!("perf record failed ({status})");
-            }
-            let data = out(&stem, "data");
-            let script = out(&stem, "perf");
-            let file =
-                File::create(&script).with_context(|| format!("creating {}", script.display()))?;
-            let status = Command::new("perf")
-                .args(["script", "-F", "+srcline", "-i"])
-                .arg(&data)
-                .stdout(file)
-                .status()
-                .context("spawning perf script")?;
-            if !status.success() {
-                bail!("perf script failed ({status})");
-            }
-            flamegraph(&script)
+            probe()?;
+            record(package, &bench, filter.as_deref(), &perf, extras)
         }
     }
 }
 
+fn record(
+    package: &str,
+    bench: &str,
+    filter: Option<&str>,
+    perf: &[String],
+    extras: Extras,
+) -> Result<()> {
+    let stem = stem(bench, filter);
+    let exe = build(package, bench)?;
+    if extras.timings {
+        timings(&stem, &exe, filter)?;
+    }
+    let args = record_args(&stem, perf, &exe, filter);
+    println!("$ perf {}", args.join(" "));
+    let status = Command::new("perf")
+        .args(&args)
+        .status()
+        .context("spawning perf record")?;
+    if !status.success() {
+        bail!("perf record failed ({status})");
+    }
+    let data = out(&stem, "data");
+    let script = out(&stem, "perf");
+    let file = File::create(&script).with_context(|| format!("creating {}", script.display()))?;
+    let status = Command::new("perf")
+        .args(["script", "-F", "+srcline", "-i"])
+        .arg(&data)
+        .stdout(file)
+        .status()
+        .context("spawning perf script")?;
+    if !status.success() {
+        bail!("perf script failed ({status})");
+    }
+    flamegraph(&script)?;
+    if extras.hot {
+        let folded = out(&stem, "folded");
+        let text =
+            fs::read_to_string(&folded).with_context(|| format!("reading {}", folded.display()))?;
+        let table = hot_table(&stem, &text, HOT_ROWS);
+        let path = out(&stem, "hot.md");
+        fs::write(&path, &table).with_context(|| format!("writing {}", path.display()))?;
+        print!("{table}");
+    }
+    Ok(())
+}
+
+/// Runs the bench once without perf, so its divan timings are not
+/// skewed by sampling, into `<stem>.divan.txt`.
+fn timings(stem: &str, exe: &Path, filter: Option<&str>) -> Result<()> {
+    let mut args = vec!["--bench", "--color", "never"];
+    args.extend(filter);
+    println!("$ {} {}", exe.display(), args.join(" "));
+    let output = Command::new(exe)
+        .args(&args)
+        .stderr(Stdio::inherit())
+        .output()
+        .with_context(|| format!("spawning {}", exe.display()))?;
+    if !output.status.success() {
+        bail!("{} failed ({})", exe.display(), output.status);
+    }
+    let path = out(stem, "divan.txt");
+    fs::write(&path, &output.stdout).with_context(|| format!("writing {}", path.display()))?;
+    print!("{}", String::from_utf8_lossy(&output.stdout));
+    Ok(())
+}
+
+const USAGE: &str = "usage: cargo xtask profile <bench> [filter] [--build-only] [--hot] \
+                     [--timings] [-- perf args], profile --all [--hot] [--timings] \
+                     [-- perf args], profile --flamegraph <file.perf> or profile compare \
+                     <base-dir> <head-dir> [--out <dir>]";
+
 fn parse(args: &[String]) -> Result<Request> {
+    if args.first().is_some_and(|a| a == "compare") {
+        return parse_compare(&args[1..]);
+    }
     let mut positional = Vec::new();
     let mut perf = Vec::new();
     let mut build_only = false;
+    let mut all = false;
+    let mut hot = false;
+    let mut timings = false;
     let mut flamegraph = None;
     let mut iter = args.iter();
     while let Some(arg) = iter.next() {
@@ -112,6 +193,9 @@ fn parse(args: &[String]) -> Result<Request> {
                 perf.extend(iter.by_ref().cloned());
             }
             "--build-only" => build_only = true,
+            "--all" => all = true,
+            "--hot" => hot = true,
+            "--timings" => timings = true,
             "--flamegraph" => {
                 let file = iter
                     .next()
@@ -123,24 +207,66 @@ fn parse(args: &[String]) -> Result<Request> {
         }
     }
     if let Some(file) = flamegraph {
-        if !positional.is_empty() || !perf.is_empty() || build_only {
+        if !positional.is_empty() || !perf.is_empty() || build_only || all || hot || timings {
             bail!("--flamegraph takes only its file");
         }
         return Ok(Request::Flamegraph(file));
     }
+    if all {
+        if let Some(extra) = positional.first() {
+            bail!("--all profiles every bench; unexpected argument `{extra}`");
+        }
+        if build_only {
+            bail!("--build-only takes one bench, not --all");
+        }
+        return Ok(Request::Record {
+            bench: None,
+            filter: None,
+            perf,
+            build_only,
+            hot,
+            timings,
+        });
+    }
     let mut positional = positional.into_iter();
-    let bench = positional
-        .next()
-        .context("usage: cargo xtask profile <bench> [filter] [--build-only] [-- perf args]")?;
+    let bench = positional.next().context(USAGE)?;
     let filter = positional.next();
     if let Some(extra) = positional.next() {
         bail!("unexpected argument `{extra}`; perf arguments go after `--`");
     }
+    if build_only && (hot || timings) {
+        bail!("--build-only only builds; --hot and --timings need a recording");
+    }
     Ok(Request::Record {
-        bench,
+        bench: Some(bench),
         filter,
         perf,
         build_only,
+        hot,
+        timings,
+    })
+}
+
+fn parse_compare(args: &[String]) -> Result<Request> {
+    let mut positional = Vec::new();
+    let mut out = None;
+    let mut iter = args.iter();
+    while let Some(arg) = iter.next() {
+        match arg.as_str() {
+            "--out" => {
+                out = Some(PathBuf::from(
+                    iter.next().context("--out needs a directory")?,
+                ));
+            }
+            flag if flag.starts_with("--") => bail!("unknown flag `{flag}`"),
+            _ => positional.push(PathBuf::from(arg)),
+        }
+    }
+    let [base, head] = <[PathBuf; 2]>::try_from(positional).ok().context(USAGE)?;
+    Ok(Request::Compare {
+        base,
+        head,
+        out: out.unwrap_or_else(|| Path::new(OUT).join("compare")),
     })
 }
 
@@ -276,25 +402,18 @@ fn build(package: &str, bench: &str) -> Result<PathBuf> {
     exe.with_context(|| format!("cargo built no executable for bench `{bench}`"))
 }
 
-/// Renders `perf script -F +srcline` output into an SVG beside it.
+/// Renders `perf script -F +srcline` output into an SVG beside it,
+/// keeping the collapsed stacks as `.folded`.
 fn flamegraph(perf: &Path) -> Result<()> {
     let svg = perf.with_extension("svg");
+    let folded = perf.with_extension("folded");
     let input = File::open(perf).with_context(|| format!("opening {}", perf.display()))?;
+    let file = File::create(&folded).with_context(|| format!("creating {}", folded.display()))?;
     let mut collapse = Command::new("inferno-collapse-perf")
         .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .spawn()
-        .context("spawning inferno-collapse-perf; install it with `cargo install inferno`")?;
-    let folded = collapse
-        .stdout
-        .take()
-        .context("inferno-collapse-perf stdout")?;
-    let file = File::create(&svg).with_context(|| format!("creating {}", svg.display()))?;
-    let mut render = Command::new("inferno-flamegraph")
-        .stdin(folded)
         .stdout(file)
         .spawn()
-        .context("spawning inferno-flamegraph")?;
+        .context("spawning inferno-collapse-perf; install it with `cargo install inferno`")?;
     let stdin = collapse
         .stdin
         .take()
@@ -304,15 +423,233 @@ fn flamegraph(perf: &Path) -> Result<()> {
     let collapsed = collapse
         .wait()
         .context("waiting for inferno-collapse-perf")?;
-    let rendered = render.wait().context("waiting for inferno-flamegraph")?;
     if !collapsed.success() {
         bail!("inferno-collapse-perf failed ({collapsed})");
     }
-    if !rendered.success() {
-        bail!("inferno-flamegraph failed ({rendered})");
-    }
+    render(&folded, &svg, &[])?;
     println!("{}", svg.display());
     Ok(())
+}
+
+fn render(folded: &Path, svg: &Path, flags: &[&str]) -> Result<()> {
+    let input = File::open(folded).with_context(|| format!("opening {}", folded.display()))?;
+    let file = File::create(svg).with_context(|| format!("creating {}", svg.display()))?;
+    let status = Command::new("inferno-flamegraph")
+        .args(flags)
+        .stdin(input)
+        .stdout(file)
+        .status()
+        .context("spawning inferno-flamegraph")?;
+    if !status.success() {
+        bail!("inferno-flamegraph failed ({status})");
+    }
+    Ok(())
+}
+
+/// For every bench recorded in both `base` and `head`: a differential
+/// flamegraph (`inferno-diff-folded`, red where head spends more) into
+/// `out`, and a Markdown report of divan medians, base against head, and
+/// head's hot functions, printed and written to `out/summary.md`.
+fn compare(base: &Path, head: &Path, out: &Path) -> Result<()> {
+    fs::create_dir_all(out).with_context(|| format!("creating {}", out.display()))?;
+    let mut report = String::from("## Benchmarks, base against head\n");
+    let mut timed = false;
+    for stem in stems(head, ".divan.txt")? {
+        let head_text = fs::read_to_string(head.join(format!("{stem}.divan.txt")))?;
+        let base_text =
+            fs::read_to_string(base.join(format!("{stem}.divan.txt"))).unwrap_or_default();
+        report.push_str(&timing_table(
+            &stem,
+            &divan_medians(&base_text),
+            &divan_medians(&head_text),
+        ));
+        timed = true;
+    }
+    if !timed {
+        report.push_str("\nNo divan timings in head.\n");
+    }
+    for stem in stems(head, ".folded")? {
+        let base_folded = base.join(format!("{stem}.folded"));
+        if !base_folded.exists() {
+            continue;
+        }
+        let diff = out.join(format!("{stem}.diff.folded"));
+        let file = File::create(&diff).with_context(|| format!("creating {}", diff.display()))?;
+        let status = Command::new("inferno-diff-folded")
+            .arg(&base_folded)
+            .arg(head.join(format!("{stem}.folded")))
+            .stdout(file)
+            .status()
+            .context("spawning inferno-diff-folded")?;
+        if !status.success() {
+            bail!("inferno-diff-folded failed ({status})");
+        }
+        let svg = out.join(format!("{stem}.diff.svg"));
+        render(&diff, &svg, &["--title", &format!("{stem}: base to head")])?;
+        println!("{}", svg.display());
+    }
+    for stem in stems(head, ".hot.md")? {
+        report.push('\n');
+        report.push_str(&fs::read_to_string(head.join(format!("{stem}.hot.md")))?);
+    }
+    let summary = out.join("summary.md");
+    fs::write(&summary, &report).with_context(|| format!("writing {}", summary.display()))?;
+    print!("{report}");
+    Ok(())
+}
+
+/// The stems of the files in `dir` ending in `suffix`, sorted.
+fn stems(dir: &Path, suffix: &str) -> Result<Vec<String>> {
+    let mut found: Vec<String> = fs::read_dir(dir)
+        .with_context(|| format!("reading {}", dir.display()))?
+        .filter_map(|entry| {
+            let name = entry.ok()?.file_name().into_string().ok()?;
+            name.strip_suffix(suffix).map(String::from)
+        })
+        .collect();
+    found.sort();
+    Ok(found)
+}
+
+/// Median per benchmark, `group/case`, in nanoseconds, from divan's
+/// table. Its columns line up with the `│` of the header row; tree
+/// branches in the first column give the depth, three characters per
+/// level. Throughput rows (`/s`) are skipped.
+fn divan_medians(text: &str) -> Vec<(String, f64)> {
+    let mut found = Vec::new();
+    let mut lines = text.lines();
+    let Some(header) = lines
+        .by_ref()
+        .find(|line| line.contains("fastest") && line.contains("median"))
+    else {
+        return found;
+    };
+    let bars: Vec<usize> = header
+        .chars()
+        .enumerate()
+        .filter(|(_, c)| *c == '│')
+        .map(|(i, _)| i)
+        .collect();
+    let (Some(&first), Some(&second), Some(&third)) = (bars.first(), bars.get(1), bars.get(2))
+    else {
+        return found;
+    };
+    let mut path: Vec<String> = Vec::new();
+    for line in lines {
+        let chars: Vec<char> = line.chars().collect();
+        if chars.len() <= third {
+            continue;
+        }
+        let cell: String = chars[..first].iter().collect();
+        let median: String = chars[second + 1..third].iter().collect();
+        let median = median.trim();
+        let name_at = cell
+            .chars()
+            .position(|c| !matches!(c, '│' | '├' | '╰' | '─' | ' '))
+            .unwrap_or(cell.chars().count());
+        let rest: String = cell.chars().skip(name_at).collect();
+        let name = rest.split("  ").next().unwrap_or("").trim();
+        if name.is_empty() || median.ends_with("/s") || name_at == 0 {
+            continue;
+        }
+        let depth = (name_at / 3).max(1);
+        path.truncate(depth - 1);
+        path.push(name.to_owned());
+        if let Some(ns) = divan_duration(median) {
+            found.push((path.join("/"), ns));
+        }
+    }
+    found
+}
+
+/// A divan duration, `46.3 ns`, in nanoseconds.
+fn divan_duration(text: &str) -> Option<f64> {
+    let (value, unit) = text.trim().split_once(' ')?;
+    let value: f64 = value.parse().ok()?;
+    let scale = match unit.trim() {
+        "ps" => 1e-3,
+        "ns" => 1.0,
+        "µs" | "us" => 1e3,
+        "ms" => 1e6,
+        "s" => 1e9,
+        _ => return None,
+    };
+    Some(value * scale)
+}
+
+fn format_ns(ns: f64) -> String {
+    let (value, unit) = if ns >= 1e9 {
+        (ns / 1e9, "s")
+    } else if ns >= 1e6 {
+        (ns / 1e6, "ms")
+    } else if ns >= 1e3 {
+        (ns / 1e3, "µs")
+    } else {
+        (ns, "ns")
+    };
+    format!("{value:.3} {unit}")
+}
+
+fn timing_table(stem: &str, base: &[(String, f64)], head: &[(String, f64)]) -> String {
+    let mut table = format!(
+        "\n### {stem}: divan median\n\n| Benchmark | Base | Head | Change |\n|---|---|---|---|\n"
+    );
+    for (name, ns) in head {
+        let before = base.iter().find(|(n, _)| n == name).map(|(_, v)| *v);
+        let (base_cell, change) = match before {
+            Some(before) if before > 0.0 => (
+                format_ns(before),
+                format!("{:+.1}%", (ns - before) / before * 100.0),
+            ),
+            _ => ("–".to_owned(), "–".to_owned()),
+        };
+        let _ = writeln!(
+            table,
+            "| `{name}` | {base_cell} | {} | {change} |",
+            format_ns(*ns)
+        );
+    }
+    table
+}
+
+/// The functions with the most self time (the weight of the stacks
+/// where they are the innermost frame: cycles, or nanoseconds of
+/// `cpu-clock` where perf has no hardware counters) in collapsed stacks,
+/// top `rows`, as Markdown. The source line [`rewrite`] adds after ` @ `
+/// is dropped so a function's samples add up.
+fn hot_table(stem: &str, folded: &str, rows: usize) -> String {
+    let mut by_function: Vec<(String, u64)> = Vec::new();
+    let mut total = 0u64;
+    for line in folded.lines() {
+        let Some((stack, count)) = line.rsplit_once(' ') else {
+            continue;
+        };
+        let Ok(count) = count.parse::<u64>() else {
+            continue;
+        };
+        let leaf = stack.rsplit(';').next().unwrap_or(stack);
+        let function = leaf.split(" @ ").next().unwrap_or(leaf).trim();
+        total += count;
+        match by_function.iter_mut().find(|(f, _)| f == function) {
+            Some((_, n)) => *n += count,
+            None => by_function.push((function.to_owned(), count)),
+        }
+    }
+    by_function.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+    let mut table = format!(
+        "### {stem}: hot functions by self time\n\n| Share | Self | Function |\n|---|---|---|\n"
+    );
+    for (function, count) in by_function.into_iter().take(rows) {
+        #[allow(clippy::cast_precision_loss, reason = "display only")]
+        let share = count as f64 / total as f64 * 100.0;
+        let mut function = function.replace('|', "\\|").replace('`', "'");
+        if let Some((cut, _)) = function.char_indices().nth(HOT_NAME_CHARS) {
+            function.truncate(cut);
+            function.push('…');
+        }
+        let _ = writeln!(table, "| {share:.1}% | {count} | `{function}` |");
+    }
+    table
 }
 
 /// Demangles each stack frame's symbol (perf leaves Rust's v0 names
@@ -447,10 +784,12 @@ mod tests {
 
     fn record(bench: &str, filter: Option<&str>, perf: &[&str], build_only: bool) -> Request {
         Request::Record {
-            bench: bench.into(),
+            bench: Some(bench.into()),
             filter: filter.map(String::from),
             perf: perf.iter().map(|s| (*s).to_owned()).collect(),
             build_only,
+            hot: false,
+            timings: false,
         }
     }
 
@@ -479,6 +818,44 @@ mod tests {
                 "--flamegraph profile/resolve.perf",
                 Request::Flamegraph("profile/resolve.perf".into()),
             ),
+            (
+                "--all --hot --timings",
+                Request::Record {
+                    bench: None,
+                    filter: None,
+                    perf: vec![],
+                    build_only: false,
+                    hot: true,
+                    timings: true,
+                },
+            ),
+            (
+                "resolve app_id --hot -- -F 99",
+                Request::Record {
+                    bench: Some("resolve".into()),
+                    filter: Some("app_id".into()),
+                    perf: vec!["-F".into(), "99".into()],
+                    build_only: false,
+                    hot: true,
+                    timings: false,
+                },
+            ),
+            (
+                "compare base/profile head/profile",
+                Request::Compare {
+                    base: "base/profile".into(),
+                    head: "head/profile".into(),
+                    out: "profile/compare".into(),
+                },
+            ),
+            (
+                "compare a b --out c",
+                Request::Compare {
+                    base: "a".into(),
+                    head: "b".into(),
+                    out: "c".into(),
+                },
+            ),
         ];
         for (line, expected) in cases {
             assert_eq!(parse(&args(line)).unwrap(), expected, "{line}");
@@ -494,6 +871,13 @@ mod tests {
             "--flamegraph a.perf resolve",
             "--flamegraph a.perf --build-only",
             "resolve --frequency 99",
+            "--all resolve",
+            "--all --build-only",
+            "--flamegraph a.perf --all",
+            "resolve --build-only --hot",
+            "compare a",
+            "compare a b c",
+            "compare a b --out",
         ] {
             assert!(parse(&args(line)).is_err(), "{line}");
         }
@@ -559,6 +943,72 @@ mod tests {
             String::from_utf8(out).unwrap().lines().collect::<Vec<_>>(),
             expected
         );
+    }
+
+    const ARRANGE: &str = "\
+Timer precision: 20 ns
+arrange    fastest       │ slowest       │ median        │ mean          │ samples │ iters
+├─ grid                  │               │               │               │         │
+│  ├─ 1    139.6 ns      │ 12.02 µs      │ 203.6 ns      │ 323.2 ns      │ 100     │ 100
+│  ╰─ 500  10.84 µs      │ 34.93 µs      │ 13.24 µs      │ 13.36 µs      │ 100     │ 100
+╰─ stack                 │               │               │               │         │
+   ├─ 1    47.43 ns      │ 85.33 ns      │ 55.93 ns      │ 55.96 ns      │ 100     │ 3200
+   │       22.1 Mitem/s  │ 11.7 Mitem/s  │ 17.8 Mitem/s  │ 17.8 Mitem/s  │         │
+   ╰─ 500  1.461 µs      │ 6.069 µs      │ 1.613 ms      │ 1.672 µs      │ 100     │ 200
+";
+
+    #[test]
+    fn divan_medians_follow_the_tree() {
+        let medians = divan_medians(ARRANGE);
+        let names: Vec<&str> = medians.iter().map(|(n, _)| n.as_str()).collect();
+        assert_eq!(names, ["grid/1", "grid/500", "stack/1", "stack/500"]);
+        for ((_, got), want) in medians.iter().zip([203.6, 13_240.0, 55.93, 1_613_000.0]) {
+            assert!((got - want).abs() < 1e-6, "{got} != {want}");
+        }
+        assert_eq!(divan_medians("no table\n"), Vec::new());
+    }
+
+    #[test]
+    fn divan_durations_scale_to_nanoseconds() {
+        assert_eq!(divan_duration("46.3 ns"), Some(46.3));
+        assert_eq!(divan_duration("2 µs"), Some(2000.0));
+        assert_eq!(divan_duration("3 ms"), Some(3e6));
+        assert_eq!(divan_duration("17.8 Mitem/s"), None);
+        assert_eq!(divan_duration(""), None);
+    }
+
+    #[test]
+    fn timing_table_compares_medians() {
+        let base = vec![("grid/1".to_owned(), 200.0)];
+        let head = vec![("grid/1".to_owned(), 250.0), ("grid/9".to_owned(), 2_500.0)];
+        assert_eq!(
+            timing_table("arrange", &base, &head),
+            "\n### arrange: divan median\n\n| Benchmark | Base | Head | Change |\n\
+             |---|---|---|---|\n\
+             | `grid/1` | 200.000 ns | 250.000 ns | +25.0% |\n\
+             | `grid/9` | – | 2.500 µs | – |\n"
+        );
+    }
+
+    #[test]
+    fn hot_table_adds_self_time_per_function() {
+        let folded = "\
+main;run;layout @ a.rs:3 30
+main;run;layout @ a.rs:9 20
+main;run 10
+main;alloc|grow 40
+junk
+";
+        assert_eq!(
+            hot_table("arrange", folded, 2),
+            "### arrange: hot functions by self time\n\n| Share | Self | Function |\n\
+             |---|---|---|\n\
+             | 50.0% | 50 | `layout` |\n\
+             | 40.0% | 40 | `alloc\\|grow` |\n"
+        );
+        let long = format!("{} 7\n", "x".repeat(HOT_NAME_CHARS + 5));
+        let row = format!("| 100.0% | 7 | `{}…` |\n", "x".repeat(HOT_NAME_CHARS));
+        assert!(hot_table("big", &long, 1).ends_with(&row));
     }
 
     #[test]
