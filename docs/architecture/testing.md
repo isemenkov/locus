@@ -74,7 +74,8 @@ Change 055 moved the checks back to the cloud; releases stay local.
 
 - **CI** (`.github/workflows/ci.yml`), on every push to `master` and
   every pull request, on an Ubicloud `ubicloud-standard-2` runner:
-  builds the dev image with buildx (layer cache in the Actions cache,
+  deletes the runner image's unused toolchains (the first run left
+  6.8 GiB of 82 GiB free without that), builds the dev image with buildx (layer cache in the Actions cache,
   scope `locus-dev`, written on `master` pushes), then runs `cargo xtask
   ci` with the nextest `ci` profile in it. `ci/compose.yml` swaps the
   named volumes for bind mounts under `~/locus-ci`, which the workflow
