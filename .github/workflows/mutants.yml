@@ -9,7 +9,7 @@ on:
         options: [changed, full, diff]
         default: changed
       base:
-        description: Base ref for the diff scope
+        description: Base branch or commit for the diff scope
         default: master
       server-type:
         description: "Hetzner server type; auto: lowest price per vCPU-hour"
@@ -89,7 +89,9 @@ jobs:
             changed) args="--changed-since last" ;;
             full) args="" ;;
             diff)
-              git diff "origin/$BASE...HEAD" > mutants.diff
+              base=$(git rev-parse --verify -q "origin/$BASE^{commit}" || git rev-parse --verify "$BASE^{commit}")
+              git diff "$base...HEAD" > mutants.diff
+              wc -l mutants.diff
               args="--in-diff mutants.diff"
               ;;
           esac
