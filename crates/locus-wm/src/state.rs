@@ -86,21 +86,24 @@ impl State {
     pub fn handle(&mut self, event: Event, clock: &dyn Clock) -> Vec<Effect> {
         let before = match self.observed.take() {
             Some(kept) => {
-                debug_assert!(kept == self.observe(), "kept observation is stale");
+                debug_assert!(
+                    kept == self.observe(&self.settled()),
+                    "kept observation is stale"
+                );
                 kept
             }
-            None => self.observe(),
+            None => self.observe(&self.settled()),
         };
         let kind = event.kind();
         let mut outbox = Outbox::default();
         let now = clock.now();
         self.dispatch(event, now, &mut outbox);
-        self.settle();
+        let settled = self.settle();
         let expired = self.expire_pending(now);
         if self.advance_presets(now, &mut outbox) || expired {
             self.predict();
         }
-        let (effects, after) = self.diff(&before, outbox);
+        let (effects, after) = self.diff(&before, outbox, &settled);
         self.observed = Some(after);
         #[cfg(debug_assertions)]
         if let Err(violation) = invariants::check(self) {
@@ -184,6 +187,9 @@ impl State {
             }
             Event::WindowPropsChanged { id, props } => {
                 if let Some(entry) = self.windows.get_mut(&id) {
+                    if entry.props.title != props.title {
+                        outbox.retitled.push(id);
+                    }
                     entry.props = props;
                 } else if let Some(pending) = self.pending.get_mut(&id) {
                     pending.props = props;

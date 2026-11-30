@@ -156,13 +156,30 @@ impl State {
     /// one pass in map order sees every owner first. A dialog's content is
     /// placed inside the area less the border, so its frame fits the area.
     pub(crate) fn frame(&self) -> Frame {
-        let mut frame = Frame::default();
+        self.build_frame(|pool, area| {
+            self.pools[pool]
+                .active()
+                .arrange(&self.config.style, area)
+                .tiles
+        })
+    }
+
+    /// [`State::frame`] with `active_tiles(pool, area)` giving the tiles of
+    /// each output's active workspace.
+    pub(crate) fn build_frame(
+        &self,
+        mut active_tiles: impl FnMut(usize, Rect<Logical>) -> Vec<Tile>,
+    ) -> Frame {
+        let mut frame = Frame {
+            drawn: FastMap::default(),
+            tiles: Vec::with_capacity(self.pools.len()),
+        };
         for (i, pool) in self.pools.iter().enumerate() {
             let Some(area) = pool.area() else {
                 frame.tiles.push(Vec::new());
                 continue;
             };
-            let tiles = pool.active().arrange(&self.config.style, area).tiles;
+            let tiles = active_tiles(i, area);
             match (pool.active().fullscreen, pool.bounds()) {
                 (Some(window), Some(bounds)) => {
                     frame.drawn.insert(window, (i, bounds));

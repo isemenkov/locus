@@ -226,6 +226,7 @@ is added with status `planned` and updated when the change lands.
 | 055 | Cloud CI on Ubicloud runners; manual mutation and profiling runs on Hetzner servers created per run; mutation run due every 14 days when a pure crate changed | [055-cloud-ci](plans/changes/055-cloud-ci.md) | implemented, cloud checks pending |
 | 056 | Mutation runs go on until done, capped by cost per run (`max-cost`, EUR net) instead of one hour; the job summary shows the run's cost | [056-mutants-budget](plans/changes/056-mutants-budget.md) | implemented, cloud check pending |
 | 057 | Tests for the 12 mutants the 2026-11-30 run missed in `locus-config`, `locus-core` and `locus-wm` | [057-missed-mutants](plans/changes/057-missed-mutants.md) | implemented, mutants diff run pending |
+| 058 | Arrange each workspace once per wm event, no per-event title clones, linear compositor leave pass; from the 2026-11-30 profile run | [058-settle-once](plans/changes/058-settle-once.md) | implemented, profile run and mutants diff run pending |
 | 059 | Profiling run's default `max-price` rises from 0.10 to 0.15 EUR/h net, above the cheapest 4-dedicated-vCPU type | [059-profile-price-cap](plans/changes/059-profile-price-cap.md) | implemented, cloud check pending |
 
 ## Dependency notes

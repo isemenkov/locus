@@ -5,6 +5,7 @@ use std::process::Child;
 use std::time::{Duration, Instant};
 
 use locus_config::{Appearance, InputConfig, KeyboardConfig, OutputConfig};
+use locus_core::hash::FastSet;
 use locus_core::{
     Action, Clock, IdSequence, Logical, OutputId, OutputName, Point, Rect, Scale, Size, WindowId,
 };
@@ -811,9 +812,10 @@ impl LocusState {
                 damaged,
                 "frame rendered"
             );
+            let planned: FastSet<WindowId> = frame.plan.windows.iter().copied().collect();
             for entry in self.windows.mapped_mut() {
                 if entry.has_buffer
-                    && entry.id.is_some_and(|w| !frame.plan.windows.contains(&w))
+                    && entry.id.is_some_and(|w| !planned.contains(&w))
                     && entry.outputs.remove(&id)
                     && let Some(toplevel) = entry.window.toplevel()
                 {

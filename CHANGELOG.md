@@ -7,6 +7,16 @@ pins one release through its `tag`; `locus-bar`, `locus-wallpaper` and
 `locus-polkit` must come from the same one. Every change has its own version; versions marked
 `(untagged)` have no tag and are reached only through a branch or commit.
 
+## [0.6.12] - 2026-11-30 (untagged)
+
+### Changed
+
+- The window manager arranges each workspace and builds the drawn frame
+  once per event instead of up to four times, and no longer copies every
+  window title on each event; effects are unchanged.
+- The compositor checks which windows left an output with a set lookup
+  instead of a scan per window.
+
 ## [0.6.11] - 2026-11-30 (untagged)
 
 ### Fixed

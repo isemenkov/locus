@@ -75,12 +75,17 @@ impl State {
   `handle`, one pass re-arranges each workspace, stores the clamped
   scroll, and diffs an observed view (configured size + visibility per
   window, keyboard focus, focused workspace, layouts, track snapshots,
-  titles, outputs, scratchpad status, each output's `Scene`, the rects of
+  outputs, scratchpad status, each output's `Scene`, the rects of
   each active workspace's tiles) against the one taken before the event.
+  The pass arranges each workspace once and builds the drawn frame once
+  (`Settled`); configures, focus and the observation all read that, not
+  a fresh arrange. Titles are not observed: `WindowPropsChanged` that
+  changes a mapped window's title queues its `TitleChanged`.
   `handle` is the only way to change a `State`, so the view observed at
   the end of one event is kept as the next one's `before`: one
-  observation per event. Debug builds observe again and assert the kept
-  view is equal.
+  observation per event. Debug builds observe again from a fresh arrange
+  and assert the kept view is equal, and assert that each arrangement
+  stays the same once its scroll is stored.
   Every `Configure`, `SetKeyboardFocus`, `StartAnimation`, `Broadcast` and
   `Redraw` comes from that diff, so no handler can forget one. Effect
   order within one `handle`: `RequestClose`/`Spawn`/`OutputPower`/`Exit`,

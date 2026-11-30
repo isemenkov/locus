@@ -1,15 +1,15 @@
 use std::collections::{BTreeMap, BTreeSet};
 
-use locus_core::hash::FastMap;
+use locus_core::hash::{FastBuildHasher, FastMap};
 use locus_core::{
     LayoutKind, Logical, OutputId, OutputInfo, Rect, ScratchpadStatus, Size, StateChange,
     TrackSnapshot, WindowId, WorkspaceId,
 };
-use locus_layout::{border_content, place_scratchpad};
+use locus_layout::{Arrangement, border_content, place_scratchpad};
 
 use crate::effect::AnimationRequest;
 use crate::model::{Configured, Home, Location};
-use crate::scene::Scene;
+use crate::scene::{Frame, Scene};
 use crate::{Effect, State};
 
 /// Effects a handler asks for directly rather than through a state diff.
@@ -17,6 +17,18 @@ use crate::{Effect, State};
 pub(crate) struct Outbox {
     pub(crate) commands: Vec<Effect>,
     pub(crate) urgent: Option<WindowId>,
+    /// Mapped windows whose title changed.
+    pub(crate) retitled: Vec<WindowId>,
+}
+
+/// The layout of settled state, computed once per event and read by
+/// [`State::observe`].
+#[derive(Debug)]
+pub(crate) struct Settled {
+    /// Per pool, every workspace's arrangement at its stored scroll; empty
+    /// for a parked pool.
+    arrangements: Vec<Vec<Arrangement>>,
+    pub(crate) frame: Frame,
 }
 
 /// Everything the compositor or an IPC subscriber can see, read from
@@ -28,7 +40,6 @@ pub(crate) struct Observed {
     focused_workspace: Option<WorkspaceId>,
     layouts: BTreeMap<WorkspaceId, LayoutKind>,
     tracks: BTreeMap<WorkspaceId, Option<TrackSnapshot>>,
-    titles: BTreeMap<WindowId, Option<String>>,
     outputs: Vec<OutputInfo>,
     scenes: BTreeMap<OutputId, Scene>,
     /// Every tile of each output's active workspace, drawn or not, with
@@ -52,33 +63,77 @@ impl State {
     /// for windows that lost the track focus. While no output
     /// is connected, configured state stays as it was. Pending windows are
     /// predicted last, against the settled model.
-    pub(crate) fn settle(&mut self) {
-        self.settle_mapped();
+    pub(crate) fn settle(&mut self) -> Settled {
+        let settled = self.settle_mapped();
         self.predict();
+        settled
     }
 
-    fn settle_mapped(&mut self) {
-        if let Some(focus) = self.keyboard_focus() {
+    /// The layout of the current state, without settling it.
+    pub(crate) fn settled(&self) -> Settled {
+        let style = &self.config.style;
+        let arrangements = self
+            .pools
+            .iter()
+            .map(|pool| match (pool.area(), pool.bounds()) {
+                (Some(area), Some(_)) => pool
+                    .workspaces
+                    .iter()
+                    .map(|workspace| workspace.arrange(style, area))
+                    .collect(),
+                _ => Vec::new(),
+            })
+            .collect();
+        self.settled_from(arrangements)
+    }
+
+    fn settled_from(&self, arrangements: Vec<Vec<Arrangement>>) -> Settled {
+        let frame = self.build_frame(|pool, _| {
+            arrangements[pool]
+                .get(self.pools[pool].active)
+                .map_or_else(Vec::new, |arrangement| arrangement.tiles.clone())
+        });
+        Settled {
+            arrangements,
+            frame,
+        }
+    }
+
+    fn settle_mapped(&mut self) -> Settled {
+        let settled = self.arrange_mapped();
+        if let Some(focus) = self.top(self.focused, &settled.frame) {
             self.urgent.remove(&focus);
         }
+        settled
+    }
+
+    fn arrange_mapped(&mut self) -> Settled {
         for workspace in self.pools.iter_mut().flat_map(|pool| &mut pool.workspaces) {
             workspace.forget_stale_origin();
             workspace.forget_stale_fullscreen();
         }
         let Some(fallback) = self.pools[self.focused].area() else {
-            return;
+            return self.settled();
         };
         let style = self.config.style;
         let width = self.config.border_width;
+        let mut arrangements = Vec::with_capacity(self.pools.len());
         for pool in &mut self.pools {
             let (Some(area), Some(bounds)) = (pool.area(), pool.bounds()) else {
+                arrangements.push(Vec::new());
                 continue;
             };
             let active = pool.active;
+            let mut arranged = Vec::with_capacity(pool.workspaces.len());
             for (i, workspace) in pool.workspaces.iter_mut().enumerate() {
                 let arrangement = workspace.arrange(&style, area);
                 workspace.scroll = arrangement.scroll;
-                for tile in arrangement.tiles {
+                debug_assert_eq!(
+                    arrangement,
+                    workspace.arrange(&style, area),
+                    "arrangement changes once its scroll is stored"
+                );
+                for tile in &arrangement.tiles {
                     if let Some(entry) = self.windows.get_mut(&tile.window) {
                         entry.configured = Some(if workspace.fullscreen == Some(tile.window) {
                             Configured {
@@ -94,10 +149,13 @@ impl State {
                         });
                     }
                 }
+                arranged.push(arrangement);
             }
+            arrangements.push(arranged);
         }
 
-        let frame = self.frame();
+        let settled = self.settled_from(arrangements);
+        let frame = &settled.frame;
         let mut configured = Vec::new();
         for &id in &self.dialogs {
             let Some(Location::Overlay { size, .. }) = self.windows.get(&id).map(|e| e.location)
@@ -131,16 +189,21 @@ impl State {
                 entry.configured = Some(state);
             }
         }
+        settled
     }
 
-    pub(crate) fn observe(&self) -> Observed {
+    /// `settled` must be the layout of the current state.
+    pub(crate) fn observe(&self, settled: &Settled) -> Observed {
         let style = &self.config.style;
-        let frame = self.frame();
-        let keyboard_focus = self.top(self.focused, &frame);
+        let frame = &settled.frame;
+        let keyboard_focus = self.top(self.focused, frame);
         let mut layouts = BTreeMap::new();
         let mut tracks = BTreeMap::new();
         let mut scenes = BTreeMap::new();
-        let mut tiles = FastMap::default();
+        let mut tiles = FastMap::with_capacity_and_hasher(
+            frame.tiles.iter().map(Vec::len).sum(),
+            FastBuildHasher::default(),
+        );
         for (p, pool) in self.pools.iter().enumerate() {
             let Some(output) = &pool.output else {
                 continue;
@@ -149,7 +212,7 @@ impl State {
                 let Some(id) = pool.workspace_id(i) else {
                     continue;
                 };
-                let arrangement = workspace.arrange(style, output.area);
+                let arrangement = &settled.arrangements[p][i];
                 layouts.insert(id, workspace.layout);
                 tracks.insert(
                     id,
@@ -159,7 +222,7 @@ impl State {
             for tile in &frame.tiles[p] {
                 tiles.insert(tile.window, (output.id, pool.active, tile.rect));
             }
-            if let Some(scene) = self.scene_at(p, &frame, keyboard_focus) {
+            if let Some(scene) = self.scene_at(p, frame, keyboard_focus) {
                 scenes.insert(output.id, scene);
             }
         }
@@ -177,26 +240,26 @@ impl State {
             })
             .collect();
         let focused = &self.pools[self.focused];
-        Observed {
-            configured: self
-                .windows
+        let mut configured = FastMap::with_capacity_and_hasher(
+            self.windows.len() + self.pending.len(),
+            FastBuildHasher::default(),
+        );
+        configured.extend(
+            self.windows
                 .iter()
                 .filter_map(|(&id, entry)| Some((id, entry.configured?)))
                 .chain(
                     self.pending
                         .iter()
                         .filter_map(|(&id, pending)| Some((id, pending.landing.configured?))),
-                )
-                .collect(),
+                ),
+        );
+        Observed {
+            configured,
             keyboard_focus,
             focused_workspace: focused.workspace_id(focused.active),
             layouts,
             tracks,
-            titles: self
-                .windows
-                .iter()
-                .map(|(&id, entry)| (id, entry.props.title.clone()))
-                .collect(),
             outputs: self.outputs(),
             scenes,
             tiles,
@@ -209,8 +272,13 @@ impl State {
     /// disappear are announced by `OutputsChanged`, configures and focus,
     /// not by layout, track or title broadcasts. Also returns the current
     /// observation, the next event's `before`.
-    pub(crate) fn diff(&self, before: &Observed, outbox: Outbox) -> (Vec<Effect>, Observed) {
-        let after = self.observe();
+    pub(crate) fn diff(
+        &self,
+        before: &Observed,
+        outbox: Outbox,
+        settled: &Settled,
+    ) -> (Vec<Effect>, Observed) {
+        let after = self.observe(settled);
         let mut effects = outbox.commands;
 
         for id in self.configure_order() {
@@ -271,11 +339,11 @@ impl State {
                 window: after.keyboard_focus,
             });
         }
-        for (&window, title) in &after.titles {
-            if before.titles.get(&window).is_some_and(|old| old != title) {
+        for window in outbox.retitled {
+            if let Some(entry) = self.windows.get(&window) {
                 broadcast(StateChange::TitleChanged {
                     window,
-                    title: title.clone(),
+                    title: entry.props.title.clone(),
                 });
             }
         }

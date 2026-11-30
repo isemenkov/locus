@@ -64,13 +64,13 @@ impl State {
             observed: None,
         };
         model.map_window(id, props, fullscreen);
-        model.settle();
+        let settled = model.settle();
         let Some(entry) = model.windows.get(&id) else {
             return Landing::default();
         };
         let pool =
-            model
-                .frame()
+            settled
+                .frame
                 .drawn
                 .get(&id)
                 .map(|&(pool, _)| pool)
