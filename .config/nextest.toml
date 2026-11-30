@@ -7,9 +7,16 @@ slow-timeout = { period = "60s", terminate-after = 5 }
 fail-fast = false
 failure-output = "immediate-final"
 
+# cargo xtask ci reads it to check pure-crate tests against the mutants
+# limits below.
+[profile.ci.junit]
+path = "junit.xml"
+
 # cargo xtask mutants. Limits are about 3x the slowest baseline test
 # (2026-10-31: 1.3 s, the wm invariants proptest 19 s): a mutant that
 # hangs a test fails it in seconds instead of waiting out the run timeout.
+# cargo xtask slow-tests fails CI when a pure-crate test takes over half
+# its limit, and reads only package(..) & binary(..) override filters.
 [profile.mutants]
 fail-fast = true
 slow-timeout = { period = "5s", terminate-after = 1 }

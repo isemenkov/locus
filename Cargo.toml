@@ -3,7 +3,7 @@ resolver = "3"
 members = ["crates/*", "xtask"]
 
 [workspace.package]
-version = "0.6.12"
+version = "0.6.13"
 edition = "2024"
 rust-version = "1.100"
 license = "MIT"
@@ -23,6 +23,8 @@ locus-compositor = { path = "crates/locus-compositor", default-features = false 
 anyhow = "1.0.105"
 cargo_metadata = "0.23.1"
 rustc-demangle = "0.1.28"
+roxmltree = "0.21.2"
+toml = "1.2.2"
 euclid = { version = "0.22.14", default-features = false, features = ["std", "serde"] }
 serde = { version = "1.0.229", features = ["derive"] }
 thiserror = "2.0.21"

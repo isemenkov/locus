@@ -12,7 +12,7 @@ use anyhow::{Context, Result, bail};
 
 use crate::{cargo_bin, require};
 
-const MUTATED: [&str; 7] = [
+pub(crate) const MUTATED: [&str; 7] = [
     "locus-core",
     "locus-layout",
     "locus-rules",

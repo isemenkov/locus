@@ -23,7 +23,7 @@ locus/
     locusctl/                 CLI binary over locus-ipc
   config-template/            starter user-config crate (copied to ~/.config/locus); own [workspace],
                               tested by `cargo xtask template` against the checkout
-  xtask/                      dev automation: lint, test, deny, deps (DAG check), snap, template, ci, run-nested, release-check, dist, bench, profile, mutants, mutants-due, mutants-summary
+  xtask/                      dev automation: lint, test, deny, deps (DAG check), snap, template, ci, run-nested, release-check, dist, bench, profile, mutants, mutants-due, mutants-summary, slow-tests
   ci/                         hetzner.sh (per-run Hetzner servers with a just-in-time runner), compose.yml (CI's cache mounts)
   .github/workflows/          CI on Ubicloud; mutants, mutants-due, profile and hetzner-reaper (testing.md#cloud-runs)
   docs/                       architecture/, plans/, research/, roadmap, process (docs/README.md)
@@ -166,9 +166,15 @@ expect_used = "warn"
   profile` builds with it ([testing](testing.md#profiling)).
 - Image tools for profiling: `linux-perf` (Debian) and `inferno`
   (`cargo binstall`, pinned beside the other tools). `rustc-demangle`
-  is xtask's only addition to `[workspace.dependencies]`: perf 6.12
+  is an xtask-only entry in `[workspace.dependencies]`: perf 6.12
   in the image cannot demangle Rust's v0 symbols, and no tool in the
   image can.
+- `toml` and `roxmltree`, also xtask-only, are the parsers of
+  `cargo xtask slow-tests` (change 060): it reads the `mutants` limits
+  from `.config/nextest.toml` and the test times from nextest's JUnit
+  report, both formats the check must not misread, and std has neither
+  parser. Both were already in `Cargo.lock` through other crates, at
+  the same versions.
 
 ## Release builds
 

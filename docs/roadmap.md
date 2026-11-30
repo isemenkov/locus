@@ -228,6 +228,7 @@ is added with status `planned` and updated when the change lands.
 | 057 | Tests for the 12 mutants the 2026-11-30 run missed in `locus-config`, `locus-core` and `locus-wm` | [057-missed-mutants](plans/changes/057-missed-mutants.md) | implemented, mutants diff run pending |
 | 058 | Arrange each workspace once per wm event, no per-event title clones, linear compositor leave pass; from the 2026-11-30 profile run | [058-settle-once](plans/changes/058-settle-once.md) | implemented, profile run and mutants diff run pending |
 | 059 | Profiling run's default `max-price` rises from 0.10 to 0.15 EUR/h net, above the cheapest 4-dedicated-vCPU type | [059-profile-price-cap](plans/changes/059-profile-price-cap.md) | implemented, cloud check pending |
+| 060 | Mutation runs start a Hetzner server only for a commit whose `CI` succeeded (waiting for a running one); `CI` fails when a pure-crate test takes over half its mutants time limit | [060-mutants-baseline-gate](plans/changes/060-mutants-baseline-gate.md) | implemented, cloud check pending |
 
 ## Dependency notes
 Steps 1-7 are pure crates: build and test without GPU, seat or Wayland

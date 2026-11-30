@@ -32,7 +32,26 @@ env:
   SERVER: locus-ci-${{ github.run_id }}-${{ github.run_attempt }}
 
 jobs:
+  # A commit whose tests fail also fails cargo-mutants' baseline: no
+  # server is created until its CI run succeeded.
+  ci-passed:
+    runs-on: ubuntu-slim
+    timeout-minutes: 50
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          sparse-checkout: ci
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ github.sha }}
+        run: ci/hetzner.sh ci-passed "$SHA" 45
+
   up:
+    needs: ci-passed
     runs-on: ubuntu-slim
     timeout-minutes: 20
     outputs:
@@ -129,7 +148,7 @@ jobs:
 
   down:
     needs: [up, mutants]
-    if: always()
+    if: always() && needs.up.result != 'skipped'
     runs-on: ubuntu-slim
     timeout-minutes: 10
     steps:

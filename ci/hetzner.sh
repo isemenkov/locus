@@ -16,6 +16,11 @@ usage() {
 usage: ci/hetzner.sh <command>
 
   install                     download the pinned hcloud CLI into ~/.local/bin
+  ci-passed <commit> [<minutes>]
+                              succeed when the newest CI run of the commit
+                              succeeded; wait while it is queued or running,
+                              up to <minutes> (default 45); fail when it
+                              failed, was cancelled or does not exist
   types <kind>                list matching server types and locations,
                               best first, with the ones over MAX_PRICE
   up <name> <kind|type> [<hours>] [--perf]
@@ -42,6 +47,7 @@ that cannot afford one hour is skipped; <hours> is then not needed.
 Without MAX_COST the server lives <hours> started hours. up outputs the
 hours and job-minutes (hours * 60 - 10) for the job timeout.
 
+ci-passed reads GH_TOKEN (Actions: read) and GITHUB_REPOSITORY.
 up and down read HCLOUD_TOKEN, GH_TOKEN (Administration: write on the
 repository) and GITHUB_REPOSITORY.
 EOF
@@ -86,6 +92,31 @@ cmd_install() {
 		echo "$dir" >>"$GITHUB_PATH"
 	fi
 	"$dir/hcloud" version
+}
+
+cmd_ci_passed() {
+	[ $# -ge 1 ] || die "ci-passed needs a commit"
+	local sha=$1 minutes=${2:-45} deadline run status conclusion url
+	[[ $minutes =~ ^[1-9][0-9]*$ ]] || die "minutes must be a positive whole number, not $minutes"
+	need_env GH_TOKEN GITHUB_REPOSITORY
+	need gh
+	deadline=$(($(date +%s) + minutes * 60))
+	while :; do
+		run=$(gh run list -R "$GITHUB_REPOSITORY" --workflow ci.yml --commit "$sha" --limit 1 \
+			--json status,conclusion,url --jq '.[0] | select(.) | "\(.status) \(.url) \(.conclusion)"')
+		[ -n "$run" ] || die "commit $sha has no CI run; a mutation run needs one that succeeded"
+		read -r status url conclusion <<<"$run"
+		if [ "$status" = completed ]; then
+			[ "$conclusion" = success ] ||
+				die "CI run $url of commit $sha ended $conclusion; a mutation run needs one that succeeded"
+			echo "CI run $url of commit $sha succeeded"
+			return
+		fi
+		[ "$(date +%s)" -lt "$deadline" ] ||
+			die "CI run $url of commit $sha is still $status after $minutes minutes"
+		echo "CI run $url of commit $sha is $status; checking again in 30 s"
+		sleep 30
+	done
 }
 
 default_max_price() {
@@ -343,6 +374,7 @@ command=$1
 shift
 case $command in
 install) cmd_install "$@" ;;
+ci-passed) cmd_ci_passed "$@" ;;
 types) cmd_types "$@" ;;
 up) cmd_up "$@" ;;
 cost) cmd_cost "$@" ;;

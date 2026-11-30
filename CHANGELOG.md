@@ -7,6 +7,18 @@ pins one release through its `tag`; `locus-bar`, `locus-wallpaper` and
 `locus-polkit` must come from the same one. Every change has its own version; versions marked
 `(untagged)` have no tag and are reached only through a branch or commit.
 
+## [0.6.13] - 2026-11-30 (untagged)
+
+### Fixed
+
+- A Hetzner mutation run creates its server only for a commit whose `CI`
+  run succeeded, waiting up to 45 minutes for one still running; before,
+  a commit whose tests fail or are too slow rented a server that stopped
+  in cargo-mutants' baseline.
+- `CI` fails when a test of a pure crate takes over half its time limit
+  in the nextest `mutants` profile (`cargo xtask slow-tests`), so a
+  slow test is caught before a mutation run's baseline trips on it.
+
 ## [0.6.12] - 2026-11-30 (untagged)
 
 ### Changed

@@ -5,6 +5,7 @@ mod mutants;
 mod profile;
 mod release;
 mod replay;
+mod slow_tests;
 mod sweep;
 mod template;
 
@@ -84,7 +85,11 @@ commands:
   replay <log> [--redact <out>]
           replay a LOCUS_RECORD event log against locus-wm; with --redact,
           also write a copy with window titles replaced
-  ci      lint, test, deny, template
+  slow-tests <junit.xml>
+          fail when a test of a pure crate took over half its time limit in
+          the nextest `mutants` profile (.config/nextest.toml)
+  ci      lint, test, deny, template; with NEXTEST_PROFILE=ci also
+          slow-tests on the ci profile's JUnit report
 
 lint, test and ci first empty the target dir when it holds artifacts of
 another Rust release";
@@ -116,6 +121,7 @@ fn main() -> Result<()> {
         "mutants" => mutants::run(&rest),
         "mutants-due" => mutants::run_due(&rest),
         "mutants-summary" => mutants::run_summary(&rest),
+        "slow-tests" => slow_tests::run(&rest),
         "install" => install::run(&rest),
         "release-check" => release::run(&rest),
         "dist" => release::run_dist(&rest),
@@ -131,6 +137,12 @@ fn main() -> Result<()> {
 pub(crate) fn ci() -> Result<()> {
     lint()?;
     test()?;
+    if env::var_os("NEXTEST_PROFILE").is_some_and(|p| p == "ci") {
+        slow_tests::check(
+            Path::new(slow_tests::NEXTEST_CONFIG),
+            Path::new(slow_tests::CI_JUNIT),
+        )?;
+    }
     deny()?;
     template::run()?;
     release::warn_tag_due(&workspace_root())

@@ -77,7 +77,12 @@ Change 055 moved the checks back to the cloud; releases stay local.
   deletes the runner image's unused toolchains (the first run left
   6.8 GiB of 82 GiB free without that), builds the dev image with buildx (layer cache in the Actions cache,
   scope `locus-dev`, written on `master` pushes), then runs `cargo xtask
-  ci` with the nextest `ci` profile in it. `ci/compose.yml` swaps the
+  ci` with the nextest `ci` profile in it. That profile writes a JUnit
+  report (`target/nextest/ci/junit.xml`), and `cargo xtask slow-tests`
+  then fails the run when a pure-crate test took over half its limit
+  in the `mutants` profile (see Hung tests below): cloud servers run
+  tests slower than Ubicloud, and one over the limit stops a mutation
+  run in its baseline. `ci/compose.yml` swaps the
   named volumes for bind mounts under `~/locus-ci`, which the workflow
   restores from the Actions cache and, on `master` pushes, saves
   without the incremental dirs. A newer push cancels a pull request's
@@ -126,7 +131,14 @@ Change 055 moved the checks back to the cloud; releases stay local.
   P EUR/h = C EUR net` (server type only, not the IPv4 address) to the
   job summary (`ci/hetzner.sh cost`). Profiling runs keep one billed
   hour (`up <name> profile 1`).
-- **Mutants** (`mutants.yml`, manual dispatch): scope `changed`
+- **Mutants** (`mutants.yml`, manual dispatch). A `ci-passed` job
+  runs first (`ci/hetzner.sh ci-passed <commit> 45`, the workflow token
+  with `actions: read`): it goes on when the newest `CI` run of the
+  dispatched commit succeeded, waits while it is queued or running (up
+  to 45 minutes, polled every 30 s, job timeout 50), and fails when it
+  failed, was cancelled or does not exist, so no server is created for
+  a commit that would fail cargo-mutants' baseline. `up` needs it;
+  `down` is skipped when `up` never ran. Scope `changed`
   (`--changed-since last`), `full` or `diff` (`--in-diff` against
   `base`), server type (`auto` or a name), `max-price` and `max-cost`. The job runs
   `make mutants`, so the memory cap and disk checks apply unchanged,
@@ -225,7 +237,11 @@ Limits, so a runaway mutant cannot take the host down:
   invariants proptest: 60 s) is terminated and fails, so its mutant is
   caught in seconds. The limits are about 3x the slowest baseline test
   (1.3 s; the proptest 19 s). cargo-mutants' own timeout, 5x the
-  baseline run (about 110 s), stays as the backstop.
+  baseline run (about 110 s), stays as the backstop. A test over its
+  limit in the baseline stops the whole run, so `CI` keeps every
+  pure-crate test within half of it (`cargo xtask slow-tests`, which
+  reads the limits from `.config/nextest.toml` and accepts only
+  `package(..)` and `binary(..)` override filters joined by `&`).
 
 Measured on the 20-core, 31 GiB host (2026-10-31): one worker over
 `locus-ipc` peaked at 17.4 GiB, from a test loop that collected lines
