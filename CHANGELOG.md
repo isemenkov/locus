@@ -7,6 +7,14 @@ pins one release through its `tag`; `locus-bar`, `locus-wallpaper` and
 `locus-polkit` must come from the same one. Every change has its own version; versions marked
 `(untagged)` have no tag and are reached only through a branch or commit.
 
+## [0.6.11] - 2026-11-30 (untagged)
+
+### Fixed
+
+- A Hetzner profiling run with default inputs starts again: its
+  `max-price` default rises from 0.10 to 0.15 EUR per hour net, above
+  the cheapest type with 4 dedicated vCPUs.
+
 ## [0.6.10] - 2026-11-30 (untagged)
 
 ### Changed

@@ -17,7 +17,7 @@ on:
         default: auto
       max-price:
         description: Most the server may cost, EUR per hour net (Hetzner bills started hours)
-        default: "0.10"
+        default: "0.15"
 
 concurrency:
   group: profile

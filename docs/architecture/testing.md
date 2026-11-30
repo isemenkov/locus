@@ -106,7 +106,7 @@ Change 055 moved the checks back to the cloud; releases stay local.
   vCPU and 8 or more vCPUs (more vCPUs first on a tie); `profile`
   takes the cheapest x86 type with 4 dedicated vCPUs, so timings do
   not share cores. Only types and locations at or under the
-  workflow's `max-price` (EUR per hour net; 0.05 for mutants, 0.10 for
+  workflow's `max-price` (EUR per hour net; 0.05 for mutants, 0.15 for
   profiling) are tried, best first, in each location the type is
   orderable in. When all of them are sold out, `up` waits a minute and
   tries again, 5 times, then fails without creating a server; it never
