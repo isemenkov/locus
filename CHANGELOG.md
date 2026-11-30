@@ -7,6 +7,14 @@ pins one release through its `tag`; `locus-bar`, `locus-wallpaper` and
 `locus-polkit` must come from the same one. Every change has its own version; versions marked
 `(untagged)` have no tag and are reached only through a branch or commit.
 
+## [0.6.9] - 2026-11-30 (untagged)
+
+### Changed
+
+- A Hetzner mutation run goes on until it is done instead of stopping
+  after one hour; the new `max-cost` input (default 0.80 EUR net) caps
+  what one run may cost, and the job summary shows the run's cost.
+
 ## [0.6.8] - 2026-11-29 (untagged)
 
 ### Added

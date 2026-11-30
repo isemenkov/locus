@@ -113,13 +113,22 @@ Change 055 moved the checks back to the cloud; releases stay local.
   falls back to a dearer type. The first run (2026-11-29) found `cx53`
   and `cx43` sold out everywhere and, without a cap, took `cpx62` at
   0.177 EUR/h, 3.7 times `cx53`.
-- **One billed hour per run.** Hetzner bills every started hour: the
-  server lives at most about 56 minutes (runner start up to 5, the job
-  timeout 50, `down` 1), and the reaper deadline sits two minutes
-  before the hour ends.
+- **Cost cap per run.** Hetzner bills every started hour. A mutation
+  run goes on until it is done; `max-cost` (EUR net per run, default
+  0.80, under $1 with VAT) bounds it instead of a fixed time: `up`
+  gives each candidate type `floor(max-cost / hourly)` started hours,
+  at most 24, and skips a type that cannot afford one. The job timeout
+  is those hours × 60 − 10 minutes (runner start up to 5, `down` 1),
+  a guard against a hung run; the reaper deadline sits two minutes
+  before the last paid hour ends, and the reaper runs every 3 hours,
+  so a stray server can cost up to 3 more hours. `down` deletes the
+  server as soon as the job ends and first writes `Server cost: N h ×
+  P EUR/h = C EUR net` (server type only, not the IPv4 address) to the
+  job summary (`ci/hetzner.sh cost`). Profiling runs keep one billed
+  hour (`up <name> profile 1`).
 - **Mutants** (`mutants.yml`, manual dispatch): scope `changed`
   (`--changed-since last`), `full` or `diff` (`--in-diff` against
-  `base`), server type (`auto` or a name) and `max-price`. The job runs
+  `base`), server type (`auto` or a name), `max-price` and `max-cost`. The job runs
   `make mutants`, so the memory cap and disk checks apply unchanged,
   uploads `mutants.out/` and puts `cargo xtask mutants-summary` (per
   crate: missed, timed out, caught, unviable, then the missed ones) in

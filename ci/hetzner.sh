@@ -18,10 +18,12 @@ usage: ci/hetzner.sh <command>
   install                     download the pinned hcloud CLI into ~/.local/bin
   types <kind>                list matching server types and locations,
                               best first, with the ones over MAX_PRICE
-  up <name> <kind|type> <hours> [--perf]
+  up <name> <kind|type> [<hours>] [--perf]
                               create a server running one just-in-time
                               GitHub runner labelled <name>, wait up to 5
                               minutes until it is online
+  cost <name> <hourly>        print the billed hours and net EUR of the
+                              server so far
   down <name>                 delete the server and its runner registration
   reap [--dry-run]            delete locus-ci servers past their deadline
 
@@ -33,6 +35,12 @@ MAX_PRICE caps the net EUR per hour of the server (default: 0.05 for
 mutants, 0.10 for profile, none for a named type). When every type and
 location under it is sold out, up waits a minute and tries again, 5
 times, then fails without creating anything.
+
+MAX_COST caps the net EUR of one run: each type may live
+floor(MAX_COST / its hourly price) started hours, at most 24, and a type
+that cannot afford one hour is skipped; <hours> is then not needed.
+Without MAX_COST the server lives <hours> started hours. up outputs the
+hours and job-minutes (hours * 60 - 10) for the job timeout.
 
 up and down read HCLOUD_TOKEN, GH_TOKEN (Administration: write on the
 repository) and GITHUB_REPOSITORY.
@@ -182,11 +190,32 @@ delete_server() {
 	fi
 }
 
+# Appends the started hours each candidate may live: <hours> as given,
+# or what MAX_COST affords at its price (at most 24), dropping the ones
+# that cannot afford one.
+with_hours() {
+	awk -v fixed="$1" -v budget="${MAX_COST:-}" '{
+		if (budget == "") h = fixed
+		else { h = int(budget / $3 + 1e-9); if (h > 24) h = 24 }
+		if (h >= 1) print $0, h
+	}'
+}
+
 cmd_up() {
-	[ $# -ge 3 ] || die "up needs a name, a kind or type, and hours"
-	local name=$1 kind=$2 hours=$3 perf=0
-	[ "${4:-}" = --perf ] && perf=1
-	[[ $hours =~ ^[1-9][0-9]*$ ]] || die "hours must be a positive whole number, not $hours"
+	[ $# -ge 2 ] || die "up needs a name and a kind or type"
+	local name=$1 kind=$2 hours="" perf=0 arg
+	shift 2
+	for arg in "$@"; do
+		case $arg in
+		--perf) perf=1 ;;
+		*) hours=$arg ;;
+		esac
+	done
+	if [ -n "${MAX_COST:-}" ]; then
+		[[ $MAX_COST =~ ^[0-9]+(\.[0-9]+)?$ ]] || die "MAX_COST must be a number of EUR, not $MAX_COST"
+	else
+		[[ $hours =~ ^[1-9][0-9]*$ ]] || die "hours must be a positive whole number, not ${hours:-none}"
+	fi
 	need_env HCLOUD_TOKEN GH_TOKEN GITHUB_REPOSITORY
 	need hcloud gh jq
 
@@ -196,7 +225,9 @@ cmd_up() {
 	list=$(candidates "$kind" "$max")
 	over=$(candidates "$kind" "$max" over | awk '{ printf " %s/%s %s", $1, $2, $3 }')
 	[ -n "$list" ] || die "no x86 server type of $kind orders at $max EUR/h net or less; over it:$over"
-	echo "at most $max EUR/h net, best first:"
+	list=$(with_hours "$hours" <<<"$list")
+	[ -n "$list" ] || die "no x86 server type of $kind at $max EUR/h net or less runs one hour for $MAX_COST EUR"
+	echo "at most $max EUR/h net, best first, with the hours each may run:"
 	echo "$list"
 	ensure_resources
 
@@ -212,14 +243,14 @@ cmd_up() {
 	data=$(mktemp)
 	chmod 600 "$data"
 	user_data "$encoded" "$perf" >"$data"
-	# Hetzner bills each started hour: the reaper may delete the server
-	# two minutes before its last paid hour ends, never after.
-	deadline=$(($(date +%s) + hours * 3600 - 120))
 
 	local created="" type location hourly cores round
 	for round in 1 2 3 4 5; do
-		while read -r type location hourly cores; do
-			echo "creating $name: $type in $location, $hourly EUR/h net, $cores vCPUs"
+		while read -r type location hourly cores hours; do
+			# Hetzner bills each started hour: the reaper may delete the
+			# server two minutes before its last paid hour ends, never after.
+			deadline=$(($(date +%s) + hours * 3600 - 120))
+			echo "creating $name: $type in $location, $hourly EUR/h net, $cores vCPUs, up to $hours h"
 			if hcloud server create --name "$name" --type "$type" --image docker-ce \
 				--location "$location" --ssh-key "$LABEL" --firewall "$LABEL" \
 				--label "$LABEL=true" --label "run=${GITHUB_RUN_ID:-local}" --label "deadline=$deadline" \
@@ -240,6 +271,8 @@ cmd_up() {
 	output server-type "$type"
 	output location "$location"
 	output price-hourly "$hourly"
+	output hours "$hours"
+	output job-minutes "$((hours * 60 - 10))"
 	output runner-id "$runner_id"
 
 	local status=""
@@ -255,6 +288,21 @@ cmd_up() {
 	fi
 	trap - ERR INT TERM
 	echo "runner $name online"
+}
+
+cmd_cost() {
+	[ $# -eq 2 ] || die "cost needs the name and the hourly price"
+	local name=$1 hourly=$2 created
+	[[ $hourly =~ ^[0-9]+(\.[0-9]+)?$ ]] || die "the hourly price must be a number of EUR, not $hourly"
+	need_env HCLOUD_TOKEN
+	need hcloud jq
+	created=$(hcloud server describe "$name" -o json 2>/dev/null | jq -r .created) ||
+		die "no server $name"
+	created=$(date -d "$created" +%s)
+	awk -v seconds="$(($(date +%s) - created))" -v hourly="$hourly" 'BEGIN {
+		h = int((seconds + 3599) / 3600); if (h < 1) h = 1
+		printf "Server cost: %d h × %s EUR/h = %.4f EUR net\n", h, hourly, h * hourly
+	}'
 }
 
 cmd_down() {
@@ -297,6 +345,7 @@ case $command in
 install) cmd_install "$@" ;;
 types) cmd_types "$@" ;;
 up) cmd_up "$@" ;;
+cost) cmd_cost "$@" ;;
 down) cmd_down "$@" ;;
 reap) cmd_reap "$@" ;;
 -h | --help | help) usage ;;

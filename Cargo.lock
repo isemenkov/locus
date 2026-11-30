@@ -1549,7 +1549,7 @@ checksum = "32a66949e030da00e8c7d4434b251670a91556f4144941d37452769c25d58a53"
 
 [[package]]
 name = "locus"
-version = "0.6.8"
+version = "0.6.9"
 dependencies = [
  "insta",
  "locus-compositor",
@@ -1563,7 +1563,7 @@ dependencies = [
 
 [[package]]
 name = "locus-anim"
-version = "0.6.8"
+version = "0.6.9"
 dependencies = [
  "insta",
  "locus-core",
@@ -1575,7 +1575,7 @@ dependencies = [
 
 [[package]]
 name = "locus-bar"
-version = "0.6.8"
+version = "0.6.9"
 dependencies = [
  "async-channel",
  "async-executor",
@@ -1609,7 +1609,7 @@ dependencies = [
 
 [[package]]
 name = "locus-compositor"
-version = "0.6.8"
+version = "0.6.9"
 dependencies = [
  "divan",
  "libdisplay-info",
@@ -1635,7 +1635,7 @@ dependencies = [
 
 [[package]]
 name = "locus-config"
-version = "0.6.8"
+version = "0.6.9"
 dependencies = [
  "bitflags 2.13.2",
  "insta",
@@ -1651,7 +1651,7 @@ dependencies = [
 
 [[package]]
 name = "locus-core"
-version = "0.6.8"
+version = "0.6.9"
 dependencies = [
  "euclid",
  "insta",
@@ -1662,7 +1662,7 @@ dependencies = [
 
 [[package]]
 name = "locus-ipc"
-version = "0.6.8"
+version = "0.6.9"
 dependencies = [
  "insta",
  "locus-core",
@@ -1675,7 +1675,7 @@ dependencies = [
 
 [[package]]
 name = "locus-layout"
-version = "0.6.8"
+version = "0.6.9"
 dependencies = [
  "divan",
  "insta",
@@ -1688,7 +1688,7 @@ dependencies = [
 
 [[package]]
 name = "locus-polkit"
-version = "0.6.8"
+version = "0.6.9"
 dependencies = [
  "async-channel",
  "calloop 0.14.5",
@@ -1715,7 +1715,7 @@ dependencies = [
 
 [[package]]
 name = "locus-render"
-version = "0.6.8"
+version = "0.6.9"
 dependencies = [
  "divan",
  "insta",
@@ -1728,7 +1728,7 @@ dependencies = [
 
 [[package]]
 name = "locus-rules"
-version = "0.6.8"
+version = "0.6.9"
 dependencies = [
  "divan",
  "globset",
@@ -1743,7 +1743,7 @@ dependencies = [
 
 [[package]]
 name = "locus-wallpaper"
-version = "0.6.8"
+version = "0.6.9"
 dependencies = [
  "calloop 0.14.5",
  "image",
@@ -1765,7 +1765,7 @@ dependencies = [
 
 [[package]]
 name = "locus-wm"
-version = "0.6.8"
+version = "0.6.9"
 dependencies = [
  "divan",
  "insta",
@@ -1780,7 +1780,7 @@ dependencies = [
 
 [[package]]
 name = "locusctl"
-version = "0.6.8"
+version = "0.6.9"
 dependencies = [
  "clap",
  "locus-core",
@@ -3993,7 +3993,7 @@ checksum = "e450f9b2ed1dff33c94c12589a87338689467b9c4f5d8a5710bd09a847d2c8a7"
 
 [[package]]
 name = "xtask"
-version = "0.6.8"
+version = "0.6.9"
 dependencies = [
  "anyhow",
  "cargo_metadata",

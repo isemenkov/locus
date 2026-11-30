@@ -17,6 +17,9 @@ on:
       max-price:
         description: Most the server may cost, EUR per hour net (Hetzner bills started hours)
         default: "0.05"
+      max-cost:
+        description: Most one run may cost, EUR net; the run goes on until done or until this is spent
+        default: "0.80"
 
 concurrency:
   group: mutants
@@ -34,6 +37,8 @@ jobs:
     timeout-minutes: 20
     outputs:
       server-type: ${{ steps.up.outputs.server-type }}
+      price-hourly: ${{ steps.up.outputs.price-hourly }}
+      job-minutes: ${{ steps.up.outputs.job-minutes }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -46,14 +51,15 @@ jobs:
           GH_TOKEN: ${{ secrets.RUNNER_TOKEN }}
           KIND: ${{ inputs.server-type == 'auto' && 'mutants' || inputs.server-type }}
           MAX_PRICE: ${{ inputs.max-price }}
-        run: ci/hetzner.sh up "$SERVER" "$KIND" 1
+          MAX_COST: ${{ inputs.max-cost }}
+        run: ci/hetzner.sh up "$SERVER" "$KIND"
 
   mutants:
     needs: up
     runs-on: [self-hosted, "locus-ci-${{ github.run_id }}-${{ github.run_attempt }}"]
-    # One billed hour: boot and runner start take about 2 minutes,
-    # this job 50 at most, down 1.
-    timeout-minutes: 50
+    # The hours max-cost buys minus 10 minutes (runner start up to 5,
+    # down 1): a guard against a hung run, not a limit on a normal one.
+    timeout-minutes: ${{ fromJSON(needs.up.outputs.job-minutes) }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -132,6 +138,13 @@ jobs:
           persist-credentials: false
           sparse-checkout: ci
       - run: ci/hetzner.sh install
+      - name: Cost
+        if: needs.up.outputs.price-hourly != ''
+        continue-on-error: true
+        env:
+          HCLOUD_TOKEN: ${{ secrets.HCLOUD_TOKEN }}
+          PRICE: ${{ needs.up.outputs.price-hourly }}
+        run: ci/hetzner.sh cost "$SERVER" "$PRICE" | tee -a "$GITHUB_STEP_SUMMARY"
       - env:
           HCLOUD_TOKEN: ${{ secrets.HCLOUD_TOKEN }}
           GH_TOKEN: ${{ secrets.RUNNER_TOKEN }}
