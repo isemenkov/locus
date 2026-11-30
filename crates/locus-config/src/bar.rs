@@ -1202,6 +1202,28 @@ mod tests {
     use super::*;
 
     #[test]
+    fn item_style_over_keeps_set_fields() {
+        let top = ItemStyle {
+            foreground: Some(Color::rgb(1, 1, 1)),
+            background: None,
+            underline: Some(Color::rgb(3, 3, 3)),
+        };
+        let below = ItemStyle {
+            foreground: Some(Color::rgb(9, 9, 9)),
+            background: Some(Color::rgb(2, 2, 2)),
+            underline: None,
+        };
+        assert_eq!(
+            top.over(below),
+            ItemStyle {
+                foreground: Some(Color::rgb(1, 1, 1)),
+                background: Some(Color::rgb(2, 2, 2)),
+                underline: Some(Color::rgb(3, 3, 3)),
+            }
+        );
+    }
+
+    #[test]
     fn decoration_wire_forms() {
         let decorations = vec![
             Decoration::None,

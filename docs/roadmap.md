@@ -225,7 +225,7 @@ is added with status `planned` and updated when the change lands.
 | 054 | MIT license only: the workspace, license file and installed license are MIT; earlier versions stay `MIT OR Apache-2.0` | [054-mit-license](plans/changes/054-mit-license.md) | done |
 | 055 | Cloud CI on Ubicloud runners; manual mutation and profiling runs on Hetzner servers created per run; mutation run due every 14 days when a pure crate changed | [055-cloud-ci](plans/changes/055-cloud-ci.md) | implemented, cloud checks pending |
 | 056 | Mutation runs go on until done, capped by cost per run (`max-cost`, EUR net) instead of one hour; the job summary shows the run's cost | [056-mutants-budget](plans/changes/056-mutants-budget.md) | implemented, cloud check pending |
-| 057 | Tests for the 12 mutants the 2026-11-30 run missed in `locus-config`, `locus-core` and `locus-wm` | [057-missed-mutants](plans/changes/057-missed-mutants.md) | planned |
+| 057 | Tests for the 12 mutants the 2026-11-30 run missed in `locus-config`, `locus-core` and `locus-wm` | [057-missed-mutants](plans/changes/057-missed-mutants.md) | implemented, mutants diff run pending |
 
 ## Dependency notes
 Steps 1-7 are pure crates: build and test without GPU, seat or Wayland

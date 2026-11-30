@@ -4,7 +4,7 @@ mod common;
 
 use std::time::Duration;
 
-use common::{Scenario, configure, configures, num, rule, rules};
+use common::{Scenario, configure, configures, num, prop, rule, rules};
 use locus_core::{Action, Clock, Command, ManualClock, PresetName, WindowProps};
 use locus_rules::{Rule, RuleEffects, RuleSet};
 use locus_wm::log::{Log, Recorder};
@@ -392,4 +392,42 @@ fn a_preset_run_replays_from_its_log() {
     let replay = Log::parse(log.as_slice()).unwrap().replay().unwrap();
     assert_eq!(replay.state.snapshot(), state.snapshot());
     assert_eq!(replay.effects.get("spawn"), Some(&3));
+}
+
+#[test]
+fn a_pending_window_is_reconfigured_when_a_late_claim_ends() {
+    let mut s = desk(
+        vec![PresetDef {
+            name: PresetName::new("chat").unwrap(),
+            at_start: false,
+            apps: vec![
+                app(
+                    "chat",
+                    1,
+                    &["telegram"],
+                    "telegram",
+                    on(4, 1).with_width(prop(0.3)),
+                ),
+                app("chat", 2, &["spotify"], "spotify", on(9, 1)),
+            ],
+        }],
+        Vec::new(),
+    );
+    give_up_on_telegram(&mut s);
+    s.map("spotify");
+    let telegram = s.pend("telegram");
+    let late = configures(s.effects())
+        .into_iter()
+        .cloned()
+        .collect::<Vec<_>>();
+    assert_eq!(late.len(), 1, "{late:?}");
+
+    s.advance(Duration::from_secs(60));
+    let effects = s.tick();
+    let idle = configures(&effects);
+    assert!(
+        matches!(idle[..], [Effect::Configure { id, .. }] if *id == telegram),
+        "{effects:?}"
+    );
+    assert_ne!(idle[0], &late[0]);
 }

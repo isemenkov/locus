@@ -275,13 +275,14 @@ mod tests {
     use std::num::{NonZeroU32, NonZeroU64};
 
     use locus_core::{
-        ManualClock, OutputId, OutputName, Point, Rect, Scale, Size, WindowId, WindowProps,
+        Clock, Command, ManualClock, OutputId, OutputName, Point, PresetName, Rect, Scale, Size,
+        WindowId, WindowProps,
     };
-    use locus_rules::RuleSet;
+    use locus_rules::{Matcher, Pattern, Rule, RuleEffects, RuleExample, RuleName, RuleSet};
 
     use super::*;
     use crate::model::Pool;
-    use crate::{Event, WmConfig};
+    use crate::{Event, PresetApp, PresetDef, WmConfig};
 
     fn window(n: u64) -> WindowId {
         WindowId::from_raw(NonZeroU64::new(n).unwrap())
@@ -427,6 +428,42 @@ mod tests {
     fn a_dialog_of_a_scratchpad_out_of_range_is_found() {
         let err = broken(|s| set_owner(s, Owner::Scratchpad(5)));
         assert!(err.contains("scratchpad 5, out of range"), "{err}");
+    }
+
+    fn with_presets(apps: [AppState; 3]) -> Result<(), String> {
+        let mut state = desktop();
+        let app = |n: usize| PresetApp {
+            command: Command::new(["true"]).unwrap(),
+            rule: Rule::new(
+                RuleName::new(format!("preset:p/{n}")).unwrap(),
+                Matcher::app_id(Pattern::exact("a")),
+                RuleEffects::default().with_slot(1),
+            )
+            .example(RuleExample::matches(WindowProps::toplevel("a"))),
+        };
+        state.presets = crate::preset::build(&[PresetDef {
+            name: PresetName::new("p").unwrap(),
+            at_start: false,
+            apps: vec![app(1), app(2), app(3)],
+        }]);
+        for (i, app) in apps.into_iter().enumerate() {
+            state.presets[0].apps[i].state = app;
+        }
+        check(&state)
+    }
+
+    #[test]
+    fn preset_app_states_are_checked() {
+        let since = ManualClock::new().now();
+        let waiting = AppState::Waiting { since };
+        let claimed = |n| AppState::Claimed { window: window(n) };
+        with_presets([waiting, claimed(1), AppState::Idle]).unwrap();
+        let err = with_presets([waiting, waiting, AppState::Idle]).unwrap_err();
+        assert!(err.contains("2 preset apps wait at once"), "{err}");
+        let err = with_presets([waiting, waiting, waiting]).unwrap_err();
+        assert!(err.contains("3 preset apps wait at once"), "{err}");
+        let err = with_presets([claimed(99), AppState::Idle, AppState::Idle]).unwrap_err();
+        assert!(err.contains("claims unmapped window"), "{err}");
     }
 
     #[test]

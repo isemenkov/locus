@@ -7,6 +7,14 @@ pins one release through its `tag`; `locus-bar`, `locus-wallpaper` and
 `locus-polkit` must come from the same one. Every change has its own version; versions marked
 `(untagged)` have no tag and are reached only through a branch or commit.
 
+## [0.6.10] - 2026-11-30 (untagged)
+
+### Changed
+
+- Tests now cover the 12 mutants the 2026-11-30 mutation run missed in
+  `locus-config`, `locus-core` and `locus-wm`; one equivalent mutant is
+  excluded with its reason. No behaviour changes.
+
 ## [0.6.9] - 2026-11-30 (untagged)
 
 ### Changed

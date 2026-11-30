@@ -486,3 +486,21 @@ fn scratchpad_session() {
     s.toggle("term");
     insta::assert_snapshot!(format!("{}\n{}", s.log(), s.render()));
 }
+
+#[test]
+fn an_above_scratchpad_tile_keeps_nested_dialogs_above_it() {
+    let mut s = desktop();
+    let term = open(&mut s, "term");
+    let shot = s.map("shot");
+    let save = s.map_dialog("save", Some(shot));
+    let confirm = s.map_dialog("confirm", Some(save));
+    assert_eq!(
+        kinds(&s),
+        [
+            (term, SceneKind::Scratchpad),
+            (shot, SceneKind::Tile),
+            (save, SceneKind::Dialog),
+            (confirm, SceneKind::Dialog),
+        ]
+    );
+}

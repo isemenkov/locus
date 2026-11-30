@@ -140,6 +140,7 @@ mod tests {
     #[test]
     fn preset_name_validation() {
         assert_eq!(PresetName::new("claude").unwrap().to_string(), "claude");
+        assert_eq!(PresetName::new("dev").unwrap().as_str(), "dev");
         for bad in ["", "two words", "nl\n"] {
             assert_eq!(
                 PresetName::new(bad),

@@ -3,7 +3,7 @@
 mod common;
 
 use common::{Scenario, configures, num, prop, rule, rules};
-use locus_core::{Action, TrackDirection, WindowId};
+use locus_core::{Action, LayoutKind, TrackDirection, WindowId};
 use locus_rules::RuleEffects;
 use locus_wm::{Effect, WmConfig};
 
@@ -133,4 +133,20 @@ fn a_pending_slotted_window_is_predicted_where_it_maps() {
             .any(|e| matches!(e, Effect::Configure { id, .. } if *id == a))
     );
     assert_eq!(s.columns(1)[0], a);
+}
+
+#[test]
+fn a_column_inserted_before_the_focus_of_a_grid_keeps_the_scroll() {
+    let mut s = slotted(
+        &[("late", 5), ("early", 1)],
+        &RuleEffects::default().with_width(prop(0.3)).focus(false),
+    );
+    for _ in 0..3 {
+        s.map("late");
+    }
+    s.act(Action::SetLayout(LayoutKind::Grid));
+    let scroll = s.snapshot().workspaces[0].scroll;
+    let early = s.map("early");
+    assert_eq!(s.columns(1)[0], early);
+    assert_eq!(s.snapshot().workspaces[0].scroll, scroll);
 }

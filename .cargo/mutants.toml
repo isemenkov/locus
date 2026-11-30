@@ -28,6 +28,9 @@ exclude_re = [
     "replace (> with >=|< with <=) in reveal",
     # `pool == removed` is handled by the branch before the comparison.
     "replace > with >= in State::remove_output",
+    # Appending a column moves no other column, and the stored scroll is
+    # already clamped and revealed, so the focus is drawn where it was.
+    "replace < with <= in insert_keeping_view",
     # On equal heads both sides yield the same u32 and the other stays for
     # the next call.
     "replace < with <= in <impl Iterator for Ascending<A, B>>::next",

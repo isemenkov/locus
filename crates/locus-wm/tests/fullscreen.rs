@@ -213,3 +213,41 @@ fn dialogs_ignore_fullscreen_requests() {
     assert_eq!(s.fullscreen(d, true), []);
     assert_eq!(fullscreen_of(&s, 1), None);
 }
+
+#[test]
+fn an_unfocused_tile_leaving_fullscreen_keeps_the_focus_fullscreen() {
+    let mut s = desk();
+    let a = s.map("a");
+    let b = s.map("b");
+    s.fullscreen(b, true);
+    assert_eq!(s.fullscreen(a, false), []);
+    assert_eq!(fullscreen_of(&s, 1), Some(b));
+}
+
+#[test]
+fn dialogs_of_a_tile_under_a_fullscreen_window_are_hidden() {
+    let mut s = desk();
+    let a = s.map("a");
+    let b = s.map("b");
+    s.act(Action::FocusPrev);
+    let d = s.map_dialog("d", Some(a));
+    s.act(Action::FocusNext);
+    assert!(kinds(&s).contains(&(d, SceneKind::Dialog)));
+    s.fullscreen(b, true);
+    assert_eq!(kinds(&s), [(b, SceneKind::Fullscreen)]);
+}
+
+#[test]
+fn a_dialog_of_a_fullscreen_window_centres_on_the_output() {
+    let mut s = desk();
+    s.map("a");
+    let b = s.map("b");
+    s.fullscreen(b, true);
+    let d = s.map_dialog("d", Some(b));
+    s.resize(d, 400.0, 300.0);
+    let scene = s.state.scene(s.outputs()[0]).unwrap();
+    assert_eq!(
+        scene.item(d).unwrap().content,
+        rect(760.0, 390.0, 400.0, 300.0)
+    );
+}

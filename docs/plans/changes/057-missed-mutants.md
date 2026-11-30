@@ -111,10 +111,19 @@ Out of scope:
 
 | Planned | Implemented | Why |
 |---|---|---|
+| `set_fullscreen` test: an unfocused window asking for fullscreen is not made fullscreen | Test: an unfocused tile asking to leave fullscreen leaves the focused fullscreen window as it is | The mutant is in the `else if !on && …` branch (line 228), not the `on && …` one; an unfocused `on` request was already tested |
+| `map_window` `keep_view`: a focused window on a Scroll track keeps the scroll | Only the non-Scroll case: an unfocused column inserted before the focus of a Grid keeps the stored scroll | The focused Scroll case passed with the mutant applied (the scroll ends the same), so it could not catch it; the Grid test does |
+| `handle` `\|\|`: a scratchpad's pending launch expires alone | A preset's late claim ends while a pending window is predicted as its: the tick reconfigures that window | Settle already re-predicts before a pad expires, and no landing depends on a pad being pending rather than empty, so the expiry-only path is not observable; the preset-only path is, and `&&` skips it |
+| `insert_keeping_view` `<`: check, then exclude or test | Excluded in `.cargo/mutants.toml` | Appending moves no other column and the stored scroll is already clamped and revealed, so `<=` gives the same scroll |
 
 ## Status
 
-Planned.
+Implemented 2026-11-30 (0.6.10, untagged). 11 mutants have a test
+that fails with the mutant applied by hand (each checked in the dev
+container); 1 is excluded as equivalent. `cargo test` and `cargo
+clippy --all-targets` pass for `locus-config`, `locus-core` and
+`locus-wm`; the full check is left to CI. Pending: the mutants diff
+run (after approval), and `Last run:` once a complete run records it.
 
 | Deferred | Why | Where it would go |
 |---|---|---|
