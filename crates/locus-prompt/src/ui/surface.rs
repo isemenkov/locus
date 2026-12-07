@@ -1,21 +1,19 @@
-//! The Wayland side: while a request is shown, one `zwlr_layer_shell_v1`
-//! surface per output on the `overlay` layer, anchored to every edge with
-//! exclusive zone `-1`, dimming the output. The surface on the card's
-//! output (the focused output when the request was shown, else the
-//! first) draws the card and takes the keyboard exclusively; the others
-//! take none. All are destroyed when the queue empties.
+//! The Wayland side: while the controller shows a card, one
+//! `zwlr_layer_shell_v1` surface per output on the `overlay` layer,
+//! anchored to every edge with exclusive zone `-1`, dimming the output.
+//! The surface on the card's output (the focused output when the card
+//! was shown, else the first) draws the card and takes the keyboard
+//! exclusively; the others take none. All are destroyed when nothing is
+//! shown.
 //!
-//! One calloop loop runs Wayland, the agent's events from the D-Bus
-//! thread, helper lines from each helper's reader thread and the IPC
-//! connection. Buffers are the outputs' physical size, sharp at
-//! fractional scales through `wp_fractional_scale_v1` and
+//! One calloop loop runs Wayland, the IPC connection and whatever sources
+//! the prompt adds through `setup`. Buffers are the outputs' physical
+//! size, sharp at fractional scales through `wp_fractional_scale_v1` and
 //! `wp_viewporter`. While an animation runs the loop wakes every 16 ms.
 
-use std::collections::HashMap;
 use std::os::fd::AsFd;
 use std::time::{Duration, Instant};
 
-use calloop::channel::{Channel, Event as ChannelEvent, Sender};
 use calloop::generic::Generic;
 use calloop::timer::{TimeoutAction, Timer};
 use calloop::{EventLoop, Interest, LoopHandle, Mode, PostAction};
@@ -51,27 +49,45 @@ use wayland_protocols::wp::viewporter::client::{
 };
 
 use super::anim::Anim;
-use super::keys;
-use super::paint::{self, Card, Theme};
+use super::keys::{self, Key};
+use super::paint::{self, Theme};
 use super::text::Text;
-use crate::agent::{AgentEvent, Reply};
-use crate::helper::{self, Helper, HelperLine, HelperPaths};
+use crate::WaylandError;
+use crate::card::Card;
 use crate::ipc::{Ipc, Update};
-use crate::session::{Agent, Effect, Event, RequestId, Stage};
-use crate::{PolkitError, PolkitHandoff};
-
-/// The layer namespace the compositor recognises the prompt by.
-pub const NAMESPACE: &str = "locus-polkit";
 
 const FLUSH_RETRY: Duration = Duration::from_millis(50);
 const FRAME: Duration = Duration::from_millis(16);
 const SCALE_DENOMINATOR: u32 = 120;
 
-/// What a helper's reader thread reports.
+/// The prompt's side of the overlay.
+pub trait Controller: Sized + 'static {
+    type Error: From<WaylandError>;
+
+    /// The shown prompt; a new one puts the card on the focused output
+    /// again. `None` removes the overlay.
+    fn shown(&self) -> Option<u64>;
+
+    /// The shown prompt's card; the overlay fills in the layout, Caps
+    /// Lock and the animations.
+    fn card(&self) -> Option<Card>;
+
+    fn key(ui: &mut Overlay<Self>, key: Key);
+
+    /// The session was locked or unlocked; only with [`Settings::lock`].
+    fn locked(ui: &mut Overlay<Self>, locked: bool) {
+        let _ = (ui, locked);
+    }
+}
+
 #[derive(Debug)]
-enum HelperEvent {
-    Line(u64, HelperLine),
-    Closed(u64),
+pub struct Settings {
+    /// The layer namespace the compositor recognises the prompt by.
+    pub namespace: &'static str,
+    pub theme: Theme,
+    pub text: Text,
+    /// Follow the session lock over IPC.
+    pub lock: bool,
 }
 
 struct Surface {
@@ -100,7 +116,9 @@ struct Fractional {
     viewporter: WpViewporter,
 }
 
-struct App {
+/// The overlay's state, with the prompt's [`Controller`].
+pub struct Overlay<C: Controller> {
+    pub controller: C,
     registry: RegistryState,
     outputs: OutputState,
     compositor: CompositorState,
@@ -111,17 +129,10 @@ struct App {
     modifiers: Modifiers,
     fractional: Option<Fractional>,
     surfaces: Vec<Surface>,
-    handle: LoopHandle<'static, App>,
-
-    agent: Agent,
-    replies: HashMap<RequestId, Reply>,
-    next_id: RequestId,
-    /// The request the surfaces were set up for.
-    shown: Option<RequestId>,
-    command: Option<String>,
-    helper: Option<Helper>,
-    helper_paths: HelperPaths,
-    helper_events: Sender<HelperEvent>,
+    handle: LoopHandle<'static, Self>,
+    namespace: &'static str,
+    /// The prompt the surfaces were set up for.
+    shown: Option<u64>,
 
     ipc: Option<Ipc>,
     reconnecting: bool,
@@ -132,59 +143,55 @@ struct App {
     text: Text,
     anim: Anim,
     dirty: bool,
-    exit: Option<PolkitError>,
+    exit: Option<C::Error>,
 }
 
-/// Runs until the compositor goes away or polkit restarts.
+impl<C: Controller> std::fmt::Debug for Overlay<C> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Overlay")
+            .field("namespace", &self.namespace)
+            .field("shown", &self.shown)
+            .field("surfaces", &self.surfaces.len())
+            .finish_non_exhaustive()
+    }
+}
+
+/// Runs until the compositor goes away or the controller asks to exit
+/// through [`Overlay::exit`]. `setup` adds the prompt's own sources.
 ///
 /// # Errors
 ///
-/// [`PolkitError::Wayland`] without a compositor, layer shell or shm;
-/// [`PolkitError::AuthorityGone`] when polkit restarted.
-pub fn run(
-    handoff: &PolkitHandoff,
-    agent_events: Channel<AgentEvent>,
-    helper_paths: HelperPaths,
-    text: Text,
-) -> Result<(), PolkitError> {
+/// [`WaylandError`] without a compositor, layer shell or shm, or the
+/// controller's error.
+pub fn run<C: Controller>(
+    settings: Settings,
+    controller: C,
+    setup: impl FnOnce(&LoopHandle<'static, Overlay<C>>) -> Result<(), C::Error>,
+) -> Result<(), C::Error> {
     let socket = locus_ipc::resolve(None, |name| std::env::var_os(name));
-    let conn = Connection::connect_to_env().map_err(PolkitError::wayland)?;
-    let (globals, queue) = registry_queue_init::<App>(&conn).map_err(PolkitError::wayland)?;
+    let conn = Connection::connect_to_env().map_err(WaylandError::new)?;
+    let (globals, queue) = registry_queue_init::<Overlay<C>>(&conn).map_err(WaylandError::new)?;
     let qh = queue.handle();
-    let mut event_loop: EventLoop<'static, App> =
-        EventLoop::try_new().map_err(PolkitError::wayland)?;
+    let mut event_loop: EventLoop<'static, Overlay<C>> =
+        EventLoop::try_new().map_err(WaylandError::new)?;
     let handle = event_loop.handle();
     WaylandSource::new(conn.clone(), queue)
         .insert(handle.clone())
-        .map_err(|err| PolkitError::wayland(err.error))?;
+        .map_err(|err| WaylandError::new(err.error))?;
 
     let compositor = CompositorState::bind(&globals, &qh)
-        .map_err(|_| PolkitError::Wayland("no wl_compositor".into()))?;
+        .map_err(|_| WaylandError("no wl_compositor".into()))?;
     let layer_shell = LayerShell::bind(&globals, &qh)
-        .map_err(|_| PolkitError::Wayland("no zwlr_layer_shell_v1".into()))?;
-    let shm = Shm::bind(&globals, &qh).map_err(|_| PolkitError::Wayland("no wl_shm".into()))?;
+        .map_err(|_| WaylandError("no zwlr_layer_shell_v1".into()))?;
+    let shm = Shm::bind(&globals, &qh).map_err(|_| WaylandError("no wl_shm".into()))?;
+    setup(&handle)?;
 
-    handle
-        .insert_source(agent_events, |event, (), app: &mut App| {
-            if let ChannelEvent::Msg(event) = event {
-                app.agent_event(event);
-            }
-        })
-        .map_err(|err| PolkitError::wayland(err.error))?;
-    let (helper_events, helper_channel) = calloop::channel::channel();
-    handle
-        .insert_source(helper_channel, |event, (), app: &mut App| {
-            if let ChannelEvent::Msg(event) = event {
-                let event = match event {
-                    HelperEvent::Line(attempt, line) => Event::Helper(attempt, line),
-                    HelperEvent::Closed(attempt) => Event::HelperClosed(attempt),
-                };
-                app.session(event);
-            }
-        })
-        .map_err(|err| PolkitError::wayland(err.error))?;
-
-    let mut app = App {
+    let ipc = socket.map(|socket| {
+        let ipc = Ipc::new(socket);
+        if settings.lock { ipc.with_lock() } else { ipc }
+    });
+    let mut app = Overlay {
+        controller,
         registry: RegistryState::new(&globals),
         outputs: OutputState::new(&globals, &qh),
         compositor,
@@ -196,26 +203,20 @@ pub fn run(
         fractional: bind_fractional(&globals, &qh),
         surfaces: Vec::new(),
         handle: handle.clone(),
-        agent: Agent::new(),
-        replies: HashMap::new(),
-        next_id: 1,
+        namespace: settings.namespace,
         shown: None,
-        command: None,
-        helper: None,
-        helper_paths,
-        helper_events,
-        ipc: socket.map(Ipc::new),
+        ipc,
         reconnecting: false,
         snapshot: None,
         layout: None,
-        theme: Theme::new(handoff),
-        text,
+        theme: settings.theme,
+        text: settings.text,
         anim: Anim::default(),
         dirty: false,
         exit: None,
     };
     app.connect_ipc();
-    info!("polkit agent running");
+    info!(namespace = settings.namespace, "prompt running");
 
     loop {
         let now = Instant::now();
@@ -229,7 +230,7 @@ pub fn run(
         };
         if let Err(err) = event_loop.dispatch(timeout, &mut app) {
             if let Some(protocol) = conn.protocol_error() {
-                return Err(PolkitError::Wayland(format!("{protocol:?}")));
+                return Err(WaylandError(format!("{protocol:?}")).into());
             }
             info!(%err, "compositor gone");
             return Ok(());
@@ -250,7 +251,10 @@ pub fn run(
     }
 }
 
-fn bind_fractional(globals: &GlobalList, qh: &QueueHandle<App>) -> Option<Fractional> {
+fn bind_fractional<C: Controller>(
+    globals: &GlobalList,
+    qh: &QueueHandle<Overlay<C>>,
+) -> Option<Fractional> {
     let manager = globals.bind(qh, 1..=1, Global).ok();
     let viewporter = globals.bind(qh, 1..=1, Global).ok();
     if let (Some(manager), Some(viewporter)) = (manager, viewporter) {
@@ -271,99 +275,30 @@ fn physical(logical: u32, scale: u32) -> u32 {
     u32::try_from((scaled + half) / u64::from(SCALE_DENOMINATOR)).unwrap_or(u32::MAX)
 }
 
-/// The command a request is for: polkit's `command_line` detail (set by
-/// `pkexec`), else the command line of `polkit.subject-pid`.
-#[must_use]
-pub fn command_line(
-    details: &std::collections::BTreeMap<String, String>,
-    read_cmdline: impl Fn(u32) -> Option<Vec<u8>>,
-) -> Option<String> {
-    if let Some(command) = details.get("command_line").filter(|c| !c.is_empty()) {
-        return Some(command.clone());
-    }
-    let pid = details.get("polkit.subject-pid")?.parse().ok()?;
-    let raw = read_cmdline(pid)?;
-    let words: Vec<String> = raw
-        .split(|&b| b == 0)
-        .filter(|w| !w.is_empty())
-        .map(|w| String::from_utf8_lossy(w).into_owned())
-        .collect();
-    (!words.is_empty()).then(|| words.join(" "))
-}
-
-impl App {
-    fn agent_event(&mut self, event: AgentEvent) {
-        match event {
-            AgentEvent::Begin { request, reply } => {
-                let id = self.next_id;
-                self.next_id += 1;
-                debug!(id, action = request.action_id, "authentication requested");
-                self.replies.insert(id, reply);
-                self.session(Event::Begin(id, request));
-            }
-            AgentEvent::Cancel { cookie } => self.session(Event::Cancel(cookie)),
-            AgentEvent::Gone => self.exit = Some(PolkitError::AuthorityGone),
-        }
+impl<C: Controller> Overlay<C> {
+    /// A key reached the field: the padlock pulses.
+    pub fn pulse(&mut self) {
+        self.anim.pulse(Instant::now());
     }
 
-    fn session(&mut self, event: Event) {
-        let effects = self.agent.handle(event);
-        for effect in effects {
-            self.effect(effect);
-        }
+    /// An attempt failed: the fields shake.
+    pub fn shake(&mut self) {
+        self.anim.shake(Instant::now());
+    }
+
+    /// The card changed and is drawn again.
+    pub fn changed(&mut self) {
         self.dirty = true;
     }
 
-    fn effect(&mut self, effect: Effect) {
-        match effect {
-            Effect::StartHelper {
-                attempt,
-                user,
-                cookie,
-            } => {
-                self.helper = None;
-                match Helper::open(&self.helper_paths, &user, &cookie) {
-                    Ok((helper, reader)) => {
-                        self.helper = Some(helper);
-                        let events = self.helper_events.clone();
-                        let spawned = std::thread::Builder::new()
-                            .name("locus-polkit-helper".into())
-                            .spawn(move || {
-                                helper::read_lines(reader, |line| {
-                                    events.send(HelperEvent::Line(attempt, line)).is_ok()
-                                });
-                                let _ = events.send(HelperEvent::Closed(attempt));
-                            });
-                        if let Err(err) = spawned {
-                            warn!(%err, "reading the polkit helper");
-                            self.helper = None;
-                            self.session(Event::HelperFailed(attempt));
-                        }
-                    }
-                    Err(err) => {
-                        warn!(%err, "the polkit helper could not be started");
-                        self.session(Event::HelperFailed(attempt));
-                    }
-                }
-            }
-            Effect::StopHelper => self.helper = None,
-            Effect::Respond(secret) => match &mut self.helper {
-                Some(helper) => {
-                    if let Err(err) = helper.respond(secret) {
-                        debug!(%err, "answering the polkit helper");
-                    }
-                }
-                None => drop(secret),
-            },
-            Effect::Finish(id, outcome) => {
-                debug!(id, ?outcome, "authentication finished");
-                if let Some(reply) = self.replies.remove(&id) {
-                    reply.send(outcome);
-                }
-            }
-            Effect::Pulse => self.anim.pulse(Instant::now()),
-            Effect::Shake => self.anim.shake(Instant::now()),
-        }
+    /// Ends [`run`] with `err` after this dispatch.
+    pub fn exit(&mut self, err: C::Error) {
+        self.exit = Some(err);
+    }
+
+    #[must_use]
+    pub fn handle(&self) -> &LoopHandle<'static, Self> {
+        &self.handle
     }
 
     fn connect_ipc(&mut self) {
@@ -388,7 +323,7 @@ impl App {
         let source = Generic::new(fd, Interest::READ, Mode::Level);
         let inserted = self
             .handle
-            .insert_source(source, move |_, _, app: &mut App| {
+            .insert_source(source, move |_, _, app: &mut Self| {
                 let Some(ipc) = &mut app.ipc else {
                     return Ok(PostAction::Remove);
                 };
@@ -418,7 +353,7 @@ impl App {
         }
         self.reconnecting = true;
         let timer = Timer::from_duration(ipc.retry_delay());
-        let inserted = self.handle.insert_source(timer, |_, (), app: &mut App| {
+        let inserted = self.handle.insert_source(timer, |_, (), app: &mut Self| {
             app.reconnecting = false;
             app.connect_ipc();
             TimeoutAction::Drop
@@ -442,6 +377,7 @@ impl App {
                     self.layout = Some(layout);
                     self.dirty = true;
                 }
+                Update::Locked(locked) => C::locked(self, locked),
                 Update::Disconnected => self.retry_ipc(),
             }
         }
@@ -484,16 +420,15 @@ impl App {
             .or_else(|| outputs.first().map(|(o, _)| o.clone()))
     }
 
-    /// Creates or destroys surfaces to match the shown request.
+    /// Creates or destroys surfaces to match the shown prompt.
     fn sync(&mut self, qh: &QueueHandle<Self>) {
-        let shown = self.agent.shown().map(|s| s.id);
+        let shown = self.controller.shown();
         if shown.is_none() {
             if !self.surfaces.is_empty() {
                 debug!("prompt closed");
                 self.surfaces.clear();
             }
             self.shown = None;
-            self.command = None;
             return;
         }
         let outputs = self.named_outputs();
@@ -502,11 +437,6 @@ impl App {
         let request_changed = shown != self.shown;
         if request_changed {
             self.shown = shown;
-            self.command = self.agent.shown().and_then(|s| {
-                command_line(&s.request.details, |pid| {
-                    std::fs::read(format!("/proc/{pid}/cmdline")).ok()
-                })
-            });
         }
         let card = if request_changed || !self.surfaces.iter().any(|s| s.card) {
             self.card_output(&outputs)
@@ -549,7 +479,7 @@ impl App {
             qh,
             wl,
             Layer::Overlay,
-            Some(NAMESPACE),
+            Some(self.namespace),
             Some(output),
         );
         layer.set_anchor(Anchor::TOP | Anchor::BOTTOM | Anchor::LEFT | Anchor::RIGHT);
@@ -578,28 +508,13 @@ impl App {
             return;
         }
         self.dirty = false;
-        let Some(shown) = self.agent.shown() else {
+        let Some(mut card) = self.controller.card() else {
             return;
         };
-        let prompt = match &shown.stage {
-            Stage::Prompt { text, .. } => text.trim_end().to_owned(),
-            Stage::Starting | Stage::Checking | Stage::Stopped => "Password:".to_owned(),
-        };
-        let card = Card {
-            message: &shown.request.message,
-            action: &shown.request.action_id,
-            command: self.command.as_deref(),
-            user: &shown.user().name,
-            users: shown.request.users.len(),
-            prompt: &prompt,
-            busy: !matches!(shown.stage, Stage::Prompt { .. }),
-            layout: self.layout.as_ref().map(|l| l.short.as_str()),
-            caps_lock: self.modifiers.caps_lock,
-            info: shown.info.as_deref(),
-            error: shown.error.as_deref(),
-            pulse: self.anim.pulse_at(now),
-            shake: self.anim.shake_at(now),
-        };
+        card.layout = self.layout.as_ref().map(|l| l.short.clone());
+        card.caps_lock = self.modifiers.caps_lock;
+        card.pulse = self.anim.pulse_at(now);
+        card.shake = self.anim.shake_at(now);
         for surface in &mut self.surfaces {
             let (lw, lh) = surface.size;
             if lw == 0 || lh == 0 {
@@ -666,7 +581,8 @@ impl App {
 
     fn press(&mut self, event: &KeyEvent) {
         if let Some(key) = keys::key(event, self.modifiers) {
-            self.session(Event::Key(key));
+            C::key(self, key);
+            self.dirty = true;
         }
     }
 }
@@ -685,50 +601,50 @@ struct Global;
 /// A `wp_fractional_scale_v1`'s surface.
 struct ScaleData(wl_surface::WlSurface);
 
-impl Dispatch2<WpFractionalScaleManagerV1, App> for Global {
+impl<C: Controller> Dispatch2<WpFractionalScaleManagerV1, Overlay<C>> for Global {
     fn event(
         &self,
-        _: &mut App,
+        _: &mut Overlay<C>,
         _: &WpFractionalScaleManagerV1,
         _: <WpFractionalScaleManagerV1 as wayland_client::Proxy>::Event,
         _: &Connection,
-        _: &QueueHandle<App>,
+        _: &QueueHandle<Overlay<C>>,
     ) {
     }
 }
 
-impl Dispatch2<WpViewporter, App> for Global {
+impl<C: Controller> Dispatch2<WpViewporter, Overlay<C>> for Global {
     fn event(
         &self,
-        _: &mut App,
+        _: &mut Overlay<C>,
         _: &WpViewporter,
         _: <WpViewporter as wayland_client::Proxy>::Event,
         _: &Connection,
-        _: &QueueHandle<App>,
+        _: &QueueHandle<Overlay<C>>,
     ) {
     }
 }
 
-impl Dispatch2<WpViewport, App> for Global {
+impl<C: Controller> Dispatch2<WpViewport, Overlay<C>> for Global {
     fn event(
         &self,
-        _: &mut App,
+        _: &mut Overlay<C>,
         _: &WpViewport,
         _: <WpViewport as wayland_client::Proxy>::Event,
         _: &Connection,
-        _: &QueueHandle<App>,
+        _: &QueueHandle<Overlay<C>>,
     ) {
     }
 }
 
-impl Dispatch2<WpFractionalScaleV1, App> for ScaleData {
+impl<C: Controller> Dispatch2<WpFractionalScaleV1, Overlay<C>> for ScaleData {
     fn event(
         &self,
-        app: &mut App,
+        app: &mut Overlay<C>,
         _: &WpFractionalScaleV1,
         event: wp_fractional_scale_v1::Event,
         _: &Connection,
-        _: &QueueHandle<App>,
+        _: &QueueHandle<Overlay<C>>,
     ) {
         if let wp_fractional_scale_v1::Event::PreferredScale { scale } = event
             && let Some(surface) = app.surface_of(&self.0)
@@ -739,7 +655,7 @@ impl Dispatch2<WpFractionalScaleV1, App> for ScaleData {
     }
 }
 
-impl CompositorHandler for App {
+impl<C: Controller> CompositorHandler for Overlay<C> {
     fn scale_factor_changed(
         &mut self,
         _: &Connection,
@@ -787,7 +703,7 @@ impl CompositorHandler for App {
     }
 }
 
-impl OutputHandler for App {
+impl<C: Controller> OutputHandler for Overlay<C> {
     fn output_state(&mut self) -> &mut OutputState {
         &mut self.outputs
     }
@@ -806,7 +722,7 @@ impl OutputHandler for App {
     }
 }
 
-impl LayerShellHandler for App {
+impl<C: Controller> LayerShellHandler for Overlay<C> {
     fn closed(&mut self, _: &Connection, _: &QueueHandle<Self>, layer: &LayerSurface) {
         self.surfaces.retain(|s| s.layer != *layer);
     }
@@ -837,7 +753,7 @@ impl LayerShellHandler for App {
     }
 }
 
-impl SeatHandler for App {
+impl<C: Controller> SeatHandler for Overlay<C> {
     fn seat_state(&mut self) -> &mut SeatState {
         &mut self.seat
     }
@@ -853,7 +769,7 @@ impl SeatHandler for App {
     ) {
         if capability == Capability::Keyboard && self.keyboard.is_none() {
             let repeat = Box::new(
-                |app: &mut App, _: &wl_keyboard::WlKeyboard, event: KeyEvent| {
+                |app: &mut Overlay<C>, _: &wl_keyboard::WlKeyboard, event: KeyEvent| {
                     app.press(&event);
                 },
             );
@@ -884,7 +800,7 @@ impl SeatHandler for App {
     fn remove_seat(&mut self, _: &Connection, _: &QueueHandle<Self>, _: wl_seat::WlSeat) {}
 }
 
-impl KeyboardHandler for App {
+impl<C: Controller> KeyboardHandler for Overlay<C> {
     fn enter(
         &mut self,
         _: &Connection,
@@ -956,13 +872,13 @@ impl KeyboardHandler for App {
     }
 }
 
-impl ShmHandler for App {
+impl<C: Controller> ShmHandler for Overlay<C> {
     fn shm_state(&mut self) -> &mut Shm {
         &mut self.shm
     }
 }
 
-impl ProvidesRegistryState for App {
+impl<C: Controller> ProvidesRegistryState for Overlay<C> {
     fn registry(&mut self) -> &mut RegistryState {
         &mut self.registry
     }
@@ -970,36 +886,17 @@ impl ProvidesRegistryState for App {
     registry_handlers![OutputState, SeatState];
 }
 
-delegate_registry!(App);
-delegate_dispatch2!(App);
+delegate_registry!(@<C: Controller> Overlay<C>);
+delegate_dispatch2!(@<C: Controller> Overlay<C>);
 
 #[cfg(test)]
 mod tests {
-    use std::collections::BTreeMap;
-
-    use super::{command_line, physical};
+    use super::physical;
 
     #[test]
     fn physical_rounds_half_away_from_zero() {
         assert_eq!(physical(1920, 120), 1920);
         assert_eq!(physical(1, 180), 2);
         assert_eq!(physical(1707, 180), 2561);
-    }
-
-    #[test]
-    fn command_line_prefers_pkexec_then_the_subject() {
-        let mut details = BTreeMap::new();
-        details.insert("polkit.subject-pid".to_owned(), "42".to_owned());
-        let read = |pid| (pid == 42).then(|| b"systemctl\0restart\0sshd\0".to_vec());
-        assert_eq!(
-            command_line(&details, read).as_deref(),
-            Some("systemctl restart sshd")
-        );
-        details.insert("command_line".to_owned(), "/usr/bin/true".to_owned());
-        assert_eq!(
-            command_line(&details, read).as_deref(),
-            Some("/usr/bin/true")
-        );
-        assert_eq!(command_line(&BTreeMap::new(), read), None);
     }
 }

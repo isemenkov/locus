@@ -11,9 +11,10 @@
 //! focused. A popup grab rooted in the exclusive layer beats that layer;
 //! any other grab loses to it and is dismissed.
 //!
-//! While `locus-polkit`'s prompt (an exclusive layer of namespace
-//! [`POLKIT_NAMESPACE`]) holds the keyboard, no binding runs but the
-//! keyboard layout switches; see [`LocusState::polkit_prompt`].
+//! While `locus-polkit`'s or `locus-secrets`'s prompt (an exclusive layer
+//! of namespace [`POLKIT_NAMESPACE`] or [`SECRETS_NAMESPACE`]) holds the
+//! keyboard, no binding runs but the keyboard layout switches; see
+//! [`LocusState::polkit_prompt`].
 
 use locus_core::WindowId;
 use smithay::desktop::{
@@ -29,6 +30,7 @@ use crate::state::{ActiveGrab, LocusState};
 
 /// The layer namespace of `locus-polkit`'s password prompt.
 pub(crate) const POLKIT_NAMESPACE: &str = "locus-polkit";
+pub(crate) const SECRETS_NAMESPACE: &str = "locus-secrets";
 
 /// What holds the keyboard.
 #[derive(Clone, Debug, PartialEq)]
@@ -183,16 +185,18 @@ impl LocusState {
             .max_by_key(layer_shell::shell_id)
     }
 
-    /// `locus-polkit`'s prompt holds the keyboard: bindings other than
-    /// the keyboard layout switches are passed to it instead of run, so
-    /// nothing moves focus or workspace under the prompt. Another client
-    /// naming its layer so only gives up its own bindings.
+    /// `locus-polkit`'s or `locus-secrets`'s prompt holds the keyboard:
+    /// bindings other than the keyboard layout switches are passed to it
+    /// instead of run, so nothing moves focus or workspace under the
+    /// prompt. Another client naming its layer so only gives up its own
+    /// bindings.
     pub(crate) fn polkit_prompt(&self) -> bool {
         let Some(focus) = self.keyboard.current_focus() else {
             return false;
         };
         self.exclusive_layer().is_some_and(|layer| {
-            layer.namespace() == POLKIT_NAMESPACE && *layer.wl_surface() == focus
+            [POLKIT_NAMESPACE, SECRETS_NAMESPACE].contains(&layer.namespace())
+                && *layer.wl_surface() == focus
         })
     }
 

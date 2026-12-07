@@ -109,6 +109,21 @@ impl Polkit {
     }
 }
 
+/// The look of the password card `locus-polkit` and `locus-secrets`
+/// share, fallbacks resolved.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct PromptStyle {
+    pub font: Vec<String>,
+    /// Opacity of the dark overlay over every output, `0..=1`.
+    pub dim: f32,
+    pub background: Color,
+    pub text: Color,
+    pub accent: Color,
+    pub error: Color,
+    /// Rounded corners of the card and the field, logical pixels.
+    pub corner_radius: f64,
+}
+
 /// What the compositor writes to `locus-polkit`'s stdin: one JSON object,
 /// fallbacks already resolved.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -147,6 +162,19 @@ impl PolkitHandoff {
             accent: polkit.accent.unwrap_or(appearance.border.active),
             error: polkit.error.unwrap_or(appearance.border.urgent),
             corner_radius: appearance.corner_radius,
+        }
+    }
+
+    #[must_use]
+    pub fn style(&self) -> PromptStyle {
+        PromptStyle {
+            font: self.font.clone(),
+            dim: self.dim,
+            background: self.background,
+            text: self.text,
+            accent: self.accent,
+            error: self.error,
+            corner_radius: self.corner_radius,
         }
     }
 }

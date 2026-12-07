@@ -7,6 +7,32 @@ pins one release through its `tag`; `locus-bar`, `locus-wallpaper` and
 `locus-polkit` must come from the same one. Every change has its own version; versions marked
 `(untagged)` have no tag and are reached only through a branch or commit.
 
+## [0.7.0] - 2026-12-07 (untagged)
+
+### Added
+
+- `locus-secrets`, Locus's own Secret Service: apps that keep a login
+  or token through libsecret (Chromium and Electron apps, `secret-tool`,
+  Python `secretstorage`) work without a keyring daemon. Secrets live in
+  encrypted keyrings under `~/.local/share/locus/keyrings/`; a locked
+  keyring asks for its password on the polkit agent's card, naming the
+  program that asks, and locking the screen locks the keyrings.
+- `ConfigBuilder::secrets` with `Secrets`, `SecretsMode` (`Auto`,
+  `Always`, `Off`) and `lock_on_session_lock`.
+- IPC: the `lock` topic with the `lock_changed` event, and `locked` in
+  `state`. Additive; IPC protocol version stays 1.
+- `cargo xtask install` and `make stage` include `locus-secrets`.
+
+### Changed
+
+- **Breaking:** Locus serves `org.freedesktop.secrets` by default,
+  unless another keyring is already running or D-Bus can start one
+  (gnome-keyring, KWallet, oo7-daemon). KeePassXC users with its Secret
+  Service integration set `SecretsMode::Off`. At session start,
+  autostart waits up to 1 s for it.
+- The polkit agent's prompt moves into a shared crate, `locus-prompt`,
+  used by both cards; the polkit card looks and behaves the same.
+
 ## [0.6.14] - 2026-12-07 (untagged)
 
 ### Security

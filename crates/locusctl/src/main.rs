@@ -173,6 +173,7 @@ fn run(cli: Cli, out: &mut impl Write) -> Result<(), Error> {
                 xwayland,
                 keyboard,
                 toplevels,
+                ..
             } => {
                 print::debug_state(
                     out,

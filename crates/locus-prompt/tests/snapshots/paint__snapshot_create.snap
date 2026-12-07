@@ -1,0 +1,6 @@
+---
+source: crates/locus-prompt/tests/paint.rs
+expression: "png(Some(&create()), 1.0)"
+extension: png
+snapshot_kind: binary
+---

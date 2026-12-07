@@ -319,6 +319,7 @@ pub(crate) fn all_events() -> Vec<Event> {
     events.push(Event::KeyboardLayoutChanged {
         layout: keyboard_layout(),
     });
+    events.push(Event::LockChanged { locked: true });
     events
 }
 
@@ -399,6 +400,7 @@ fn message_fixture(witness: &Message) -> Message {
                 client_windows: 2,
             }),
             keyboard: Some(keyboard_layout()),
+            locked: false,
             toplevels: vec![
                 ToplevelStatus {
                     window: Some(window(2)),
@@ -492,6 +494,7 @@ pub(crate) fn all_messages() -> Vec<Message> {
             xwayland: None,
             keyboard: Some(keyboard_layout()),
             toplevels: Vec::new(),
+            locked: true,
         },
         Message::Workspaces {
             workspaces: Vec::new(),

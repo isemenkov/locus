@@ -9,7 +9,8 @@ use std::time::Duration;
 use common::{Harness, OUTPUT, config};
 use locus_compositor::{ClientSpec, HeadlessSpec, IpcSpec, OutputSpec, SocketSpec};
 use locus_config::{
-    BarConfig, BarHandoff, Config, ConfigBuilder, Polkit, PolkitHandoff, WallpaperHandoff,
+    BarConfig, BarHandoff, Config, ConfigBuilder, Polkit, PolkitHandoff, Secrets, SecretsHandoff,
+    SecretsMode, WallpaperHandoff,
 };
 use locus_core::Command;
 
@@ -19,15 +20,21 @@ enum Client {
     Bar,
     Wallpaper,
     Polkit,
+    Secrets,
 }
 
-const CLIENTS: [Client; 3] = [Client::Bar, Client::Wallpaper, Client::Polkit];
+const CLIENTS: [Client; 4] = [
+    Client::Bar,
+    Client::Wallpaper,
+    Client::Polkit,
+    Client::Secrets,
+];
 
 impl Client {
     /// A config that wants this client.
     fn config(self) -> ConfigBuilder {
         match self {
-            Self::Bar | Self::Polkit => config(),
+            Self::Bar | Self::Polkit | Self::Secrets => config(),
             Self::Wallpaper => config().wallpaper("/w.jpg"),
         }
     }
@@ -43,6 +50,9 @@ impl Client {
                 .build(),
             Self::Wallpaper => config().build(),
             Self::Polkit => config().polkit(Polkit::new().enabled(false)).build(),
+            Self::Secrets => config()
+                .secrets(Secrets::new().mode(SecretsMode::Off))
+                .build(),
         }
     }
 
@@ -55,6 +65,7 @@ impl Client {
             Self::Bar => headless.bar = spec,
             Self::Wallpaper => headless.wallpaper = spec,
             Self::Polkit => headless.polkit = spec,
+            Self::Secrets => headless.secrets = spec,
         }
         headless
     }
@@ -64,6 +75,7 @@ impl Client {
             Self::Bar => h.comp.bar_pid(),
             Self::Wallpaper => h.comp.wallpaper_pid(),
             Self::Polkit => h.comp.polkit_pid(),
+            Self::Secrets => h.comp.secrets_pid(),
         }
     }
 
@@ -72,6 +84,7 @@ impl Client {
             Self::Bar => h.comp.bar_spawns(),
             Self::Wallpaper => h.comp.wallpaper_spawns(),
             Self::Polkit => h.comp.polkit_spawns(),
+            Self::Secrets => h.comp.secrets_spawns(),
         }
     }
 
@@ -80,6 +93,7 @@ impl Client {
             Self::Bar => h.comp.bar_restart_in(),
             Self::Wallpaper => h.comp.wallpaper_restart_in(),
             Self::Polkit => h.comp.polkit_restart_in(),
+            Self::Secrets => h.comp.secrets_restart_in(),
         }
     }
 }
@@ -167,6 +181,10 @@ fn each_client_gets_its_handoff_and_this_session() {
             Client::Polkit => assert_eq!(
                 serde_json::from_slice::<PolkitHandoff>(&written).unwrap(),
                 PolkitHandoff::new(&valid, protocol)
+            ),
+            Client::Secrets => assert_eq!(
+                serde_json::from_slice::<SecretsHandoff>(&written).unwrap(),
+                SecretsHandoff::new(&valid, protocol)
             ),
         }
         let env = std::fs::read_to_string(&env).unwrap();
@@ -308,4 +326,138 @@ fn both_clients_run_side_by_side() {
     );
     assert_eq!(h.comp.bar_pid(), Some(bar), "the bar is untouched");
     kill(bar);
+}
+
+/// A config whose autostart appends a line to `log`.
+fn autostarting(log: &Path) -> Config {
+    config()
+        .autostart(
+            Command::new(["sh", "-c", &format!("echo started >> '{}'", log.display())]).unwrap(),
+        )
+        .build()
+}
+
+fn starts(log: &Path) -> usize {
+    std::fs::read_to_string(log).map_or(0, |s| s.lines().count())
+}
+
+fn wait_started(h: &mut Harness, log: &Path) {
+    h.wait_for("autostart", |_| starts(log) == 1);
+}
+
+#[test]
+fn autostart_waits_for_the_secret_service_to_report_ready() {
+    let dir = tempfile::tempdir().unwrap();
+    let go = dir.path().join("go");
+    let log = dir.path().join("started");
+    let exe = script(
+        dir.path(),
+        "secrets",
+        &format!(
+            "cat > /dev/null
+while [ ! -e '{}' ]; do sleep 0.01; done
+echo ready
+exec sleep 30",
+            go.display()
+        ),
+    );
+    let mut h = harness(Client::Secrets, autostarting(&log), command(&exe));
+    h.comp.autostart();
+    assert!(h.comp.autostart_waiting());
+    let mut ipc = h.ipc();
+    let reply = ipc.request(&mut h.comp, serde_json::json!({"type": "state"}));
+    assert_eq!(reply["type"], "state", "IPC is served during the wait");
+    h.idle();
+    let _ = h.frame(OUTPUT);
+    assert_eq!(starts(&log), 0);
+    std::fs::write(&go, "").unwrap();
+    h.wait_for("ready", |h| !h.comp.autostart_waiting());
+    wait_started(&mut h, &log);
+    kill(h.comp.secrets_pid().unwrap());
+}
+
+#[test]
+fn a_silent_secret_service_holds_autostart_for_one_second() {
+    let dir = tempfile::tempdir().unwrap();
+    let log = dir.path().join("started");
+    let exe = script(dir.path(), "secrets", "cat > /dev/null; exec sleep 30");
+    let mut h = harness(Client::Secrets, autostarting(&log), command(&exe));
+    h.comp.autostart();
+    h.clock.advance(Duration::from_millis(999));
+    h.comp.tick();
+    assert!(h.comp.autostart_waiting());
+    h.clock.advance(Duration::from_millis(1));
+    h.comp.tick();
+    assert!(!h.comp.autostart_waiting());
+    wait_started(&mut h, &log);
+    kill(h.comp.secrets_pid().unwrap());
+}
+
+#[test]
+fn a_secret_service_that_exits_releases_autostart_at_once() {
+    for body in ["cat > /dev/null; exit 3", "cat > /dev/null; exit 1"] {
+        let dir = tempfile::tempdir().unwrap();
+        let log = dir.path().join("started");
+        let exe = script(dir.path(), "secrets", body);
+        let mut h = harness(Client::Secrets, autostarting(&log), command(&exe));
+        h.comp.autostart();
+        h.wait_for("the close", |h| !h.comp.autostart_waiting());
+        wait_started(&mut h, &log);
+    }
+}
+
+#[test]
+fn without_a_secret_service_autostart_runs_at_once() {
+    let dir = tempfile::tempdir().unwrap();
+    let exe = script(
+        dir.path(),
+        "secrets",
+        "cat > /dev/null; echo ready; exec sleep 30",
+    );
+    let log = dir.path().join("started");
+    let missing = ClientSpec::Command(Command::new(["/nonexistent/locus-secrets"]).unwrap());
+    let off = config()
+        .secrets(Secrets::new().mode(SecretsMode::Off))
+        .autostart(
+            Command::new(["sh", "-c", &format!("echo started >> '{}'", log.display())]).unwrap(),
+        )
+        .build();
+    for (config, spec) in [
+        (autostarting(&log), missing),
+        (off, command(&exe)),
+        (autostarting(&log), ClientSpec::Disabled),
+    ] {
+        std::fs::remove_file(&log).ok();
+        let mut h = harness(Client::Secrets, config, spec);
+        h.comp.autostart();
+        assert!(!h.comp.autostart_waiting());
+        wait_started(&mut h, &log);
+        assert_eq!(h.comp.secrets_pid(), None);
+    }
+}
+
+#[test]
+fn a_restarted_secret_service_does_not_run_autostart_again() {
+    let dir = tempfile::tempdir().unwrap();
+    let log = dir.path().join("started");
+    let exe = script(
+        dir.path(),
+        "secrets",
+        "cat > /dev/null; echo ready; exec sleep 30",
+    );
+    let mut h = harness(Client::Secrets, autostarting(&log), command(&exe));
+    h.comp.autostart();
+    h.wait_for("ready", |h| !h.comp.autostart_waiting());
+    wait_started(&mut h, &log);
+    kill(h.comp.secrets_pid().unwrap());
+    let delay = next_restart(&mut h, Client::Secrets);
+    h.clock.advance(delay);
+    h.comp.tick();
+    assert_eq!(h.comp.secrets_spawns(), 2);
+    assert!(!h.comp.autostart_waiting());
+    h.clock.advance(Duration::from_secs(2));
+    h.comp.tick();
+    h.idle();
+    assert_eq!(starts(&log), 1);
+    kill(h.comp.secrets_pid().unwrap());
 }

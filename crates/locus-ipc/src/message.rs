@@ -28,6 +28,9 @@ pub enum Message {
         /// Every `xdg_toplevel` the compositor holds, placed or not.
         #[serde(default)]
         toplevels: Vec<ToplevelStatus>,
+        /// A screen locker holds the session.
+        #[serde(default)]
+        locked: bool,
     },
     Workspaces {
         workspaces: Vec<WorkspaceSnapshot>,
@@ -100,6 +103,10 @@ pub enum Event {
     KeyboardLayoutChanged {
         layout: KeyboardLayout,
     },
+    /// A screen locker locked the session, or it was unlocked.
+    LockChanged {
+        locked: bool,
+    },
 }
 
 impl Message {
@@ -139,7 +146,7 @@ impl Message {
 
 impl Event {
     /// Every event's `type`, in declaration order.
-    pub const TYPES: [&'static str; 10] = [
+    pub const TYPES: [&'static str; 11] = [
         "workspace_focused",
         "layout_changed",
         "focus_changed",
@@ -150,6 +157,7 @@ impl Event {
         "outputs_changed",
         "bar_text_changed",
         "keyboard_layout_changed",
+        "lock_changed",
     ];
 
     /// Its `type` on the wire.
@@ -166,6 +174,7 @@ impl Event {
             Self::OutputsChanged { .. } => "outputs_changed",
             Self::BarTextChanged { .. } => "bar_text_changed",
             Self::KeyboardLayoutChanged { .. } => "keyboard_layout_changed",
+            Self::LockChanged { .. } => "lock_changed",
         }
     }
 
@@ -183,6 +192,7 @@ impl Event {
             Self::OutputsChanged { .. } => Topic::Outputs,
             Self::BarTextChanged { .. } => Topic::BarText,
             Self::KeyboardLayoutChanged { .. } => Topic::Keyboard,
+            Self::LockChanged { .. } => Topic::Lock,
         }
     }
 }
@@ -363,6 +373,7 @@ mod tests {
                 xwayland: None,
                 keyboard: None,
                 toplevels: Vec::new(),
+                locked: false,
             },
             Message::Workspaces {
                 workspaces: Vec::new(),
@@ -474,6 +485,7 @@ mod tests {
                     name: "English (US)".to_owned(),
                 },
             },
+            Event::LockChanged { locked: true },
         ];
         for event in &all {
             match event {
@@ -486,7 +498,8 @@ mod tests {
                 | Event::Urgent { .. }
                 | Event::OutputsChanged { .. }
                 | Event::BarTextChanged { .. }
-                | Event::KeyboardLayoutChanged { .. } => {}
+                | Event::KeyboardLayoutChanged { .. }
+                | Event::LockChanged { .. } => {}
             }
             assert_eq!(tag(event), event.type_name());
         }

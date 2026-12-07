@@ -12,9 +12,11 @@
 
 use std::collections::{BTreeMap, VecDeque};
 
+pub use locus_prompt::Key;
+use locus_prompt::secret::Secret;
+
 use crate::helper::HelperLine;
 use crate::identity::User;
-use crate::secret::Secret;
 
 pub type RequestId = u64;
 
@@ -40,18 +42,6 @@ pub enum Outcome {
     Cancelled,
     /// Nobody can authenticate.
     Failed,
-}
-
-/// A key press the prompt understands.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Key {
-    Text(String),
-    Backspace,
-    ClearLine,
-    Submit,
-    Cancel,
-    NextUser,
-    PrevUser,
 }
 
 #[derive(Debug)]
@@ -347,12 +337,12 @@ impl Agent {
                 effects.push(Effect::Pulse);
             }
             Key::Submit => self.submit(effects),
-            Key::NextUser | Key::PrevUser => {
+            Key::Next | Key::Prev => {
                 let n = shown.request.users.len();
                 if n < 2 {
                     return;
                 }
-                shown.user = if key == Key::NextUser {
+                shown.user = if key == Key::Next {
                     (shown.user + 1) % n
                 } else {
                     (shown.user + n - 1) % n

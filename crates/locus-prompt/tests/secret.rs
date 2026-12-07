@@ -1,4 +1,4 @@
-use locus_polkit::secret::{CAPACITY, Secret};
+use locus_prompt::secret::{CAPACITY, Secret};
 
 #[test]
 fn edits_wipe_what_they_remove() {

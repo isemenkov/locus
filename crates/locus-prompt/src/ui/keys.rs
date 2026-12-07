@@ -4,7 +4,19 @@
 
 use smithay_client_toolkit::seat::keyboard::{KeyEvent, Keysym, Modifiers};
 
-use crate::session::Key;
+/// A key press a prompt understands.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Key {
+    Text(String),
+    Backspace,
+    ClearLine,
+    Submit,
+    Cancel,
+    /// Tab.
+    Next,
+    /// Shift+Tab.
+    Prev,
+}
 
 #[must_use]
 pub fn key(event: &KeyEvent, modifiers: Modifiers) -> Option<Key> {
@@ -12,9 +24,9 @@ pub fn key(event: &KeyEvent, modifiers: Modifiers) -> Option<Key> {
         Keysym::Escape => return Some(Key::Cancel),
         Keysym::Return | Keysym::KP_Enter => return Some(Key::Submit),
         Keysym::BackSpace => return Some(Key::Backspace),
-        Keysym::ISO_Left_Tab => return Some(Key::PrevUser),
-        Keysym::Tab if modifiers.shift => return Some(Key::PrevUser),
-        Keysym::Tab => return Some(Key::NextUser),
+        Keysym::ISO_Left_Tab => return Some(Key::Prev),
+        Keysym::Tab if modifiers.shift => return Some(Key::Prev),
+        Keysym::Tab => return Some(Key::Next),
         _ => {}
     }
     if modifiers.alt || modifiers.logo {

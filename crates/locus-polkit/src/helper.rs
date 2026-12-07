@@ -16,7 +16,7 @@ use std::process::{Child, Command, Stdio};
 
 use tracing::{debug, warn};
 
-use crate::secret::Secret;
+use locus_prompt::secret::Secret;
 
 pub const SOCKET: &str = "/run/polkit/agent-helper.socket";
 pub const HELPER: &str = "/usr/lib/polkit-1/polkit-agent-helper-1";

@@ -1,5 +1,5 @@
 //! Keeps a first-party client (`locus-bar`, `locus-wallpaper`,
-//! `locus-polkit`) running beside the compositor.
+//! `locus-polkit`, `locus-secrets`) running beside the compositor.
 //!
 //! The client is spawned like any child (so it gets `WAYLAND_DISPLAY`,
 //! `LOCUS_SOCKET` and `DISPLAY`) with its hand-off written to stdin as one
@@ -10,21 +10,31 @@
 //! client ran 60 s; exit code `3` (incompatible protocol) or a failed
 //! spawn stops the supervision. Times come from the compositor's clock.
 //! When the compositor exits the client is left to end on Wayland EOF.
+//!
+//! `locus-secrets` also gets a pipe as stdout and writes `ready` on it
+//! once it owns `org.freedesktop.secrets` (or never, when it gives way).
+//! At session start autostart waits for it: until that line, the client's
+//! exit (stdout closes), or 1 s by the compositor's clock, whichever comes
+//! first. A failed spawn or a disabled client opens no wait; restarts
+//! release nothing, since autostart already ran.
 
-use std::io::{ErrorKind, Write};
+use std::io::{ErrorKind, Read, Write};
 use std::path::PathBuf;
-use std::process::{Child, ChildStdin, Stdio};
+use std::process::{Child, ChildStdin, ChildStdout, Stdio};
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
-use locus_config::{BarHandoff, PolkitHandoff, ValidConfig, WallpaperHandoff};
-use locus_core::Command;
+use locus_config::{
+    BarHandoff, PolkitHandoff, SecretsHandoff, SecretsMode, ValidConfig, WallpaperHandoff,
+};
+use locus_core::{Action, Command};
 use serde::Serialize;
 use smithay::reexports::calloop::generic::Generic;
+use smithay::reexports::calloop::timer::{TimeoutAction, Timer};
 use smithay::reexports::calloop::{Interest, LoopHandle, Mode, PostAction};
 use smithay::reexports::rustix;
 use smithay::reexports::rustix::fs::OFlags;
-use tracing::{error, info, warn};
+use tracing::{debug, error, info, warn};
 
 use crate::spawn;
 use crate::state::LocusState;
@@ -36,6 +46,10 @@ const HEALTHY: Duration = Duration::from_secs(60);
 /// Exit code with which a client asks not to be restarted.
 const INCOMPATIBLE: i32 = 3;
 
+/// How long autostart waits for `locus-secrets` at session start.
+pub(crate) const READY_LIMIT: Duration = Duration::from_secs(1);
+const READY_LINE: &[u8] = b"ready\n";
+
 /// Which binary the compositor runs for a first-party client.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub enum ClientSpec {
@@ -43,7 +57,7 @@ pub enum ClientSpec {
     #[default]
     Disabled,
     /// The client's environment variable (`LOCUS_BAR`, `LOCUS_WALLPAPER`,
-    /// `LOCUS_POLKIT`),
+    /// `LOCUS_POLKIT`, `LOCUS_SECRETS`),
     /// else the binary of its name next to the running executable, else on
     /// `PATH`; none found is a warning, not an error.
     Auto,
@@ -72,12 +86,18 @@ pub(crate) const POLKIT: Client = Client {
     env: "LOCUS_POLKIT",
 };
 
+pub(crate) const SECRETS: Client = Client {
+    name: "locus-secrets",
+    env: "LOCUS_SECRETS",
+};
+
 /// The clients' hand-offs, taken from the config before it is split.
 #[derive(Debug)]
 pub(crate) struct Handoffs {
     bar: BarHandoff,
     wallpaper: WallpaperHandoff,
     polkit: PolkitHandoff,
+    secrets: SecretsHandoff,
 }
 
 /// One supervisor per first-party client.
@@ -86,6 +106,7 @@ pub(crate) struct Supervisors {
     pub(crate) bar: ClientSupervisor,
     pub(crate) wallpaper: ClientSupervisor,
     pub(crate) polkit: ClientSupervisor,
+    pub(crate) secrets: ClientSupervisor,
 }
 
 impl Handoffs {
@@ -94,16 +115,19 @@ impl Handoffs {
             bar: BarHandoff::new(config, locus_ipc::PROTOCOL_VERSION),
             wallpaper: WallpaperHandoff::new(config, locus_ipc::PROTOCOL_VERSION),
             polkit: PolkitHandoff::new(config, locus_ipc::PROTOCOL_VERSION),
+            secrets: SecretsHandoff::new(config, locus_ipc::PROTOCOL_VERSION),
         }
     }
 
     /// The bar when the config enables it, the wallpaper when the config
-    /// names an image, the polkit agent when the config enables it.
+    /// names an image, the polkit agent when the config enables it, the
+    /// Secret Service unless its mode is off.
     pub(crate) fn supervisors(
         &self,
         bar: ClientSpec,
         wallpaper: ClientSpec,
         polkit: ClientSpec,
+        secrets: ClientSpec,
     ) -> Supervisors {
         Supervisors {
             bar: ClientSupervisor::new(BAR, bar, self.bar.bar.enabled, &self.bar),
@@ -114,6 +138,13 @@ impl Handoffs {
                 &self.wallpaper,
             ),
             polkit: ClientSupervisor::new(POLKIT, polkit, self.polkit.enabled, &self.polkit),
+            secrets: ClientSupervisor::new(
+                SECRETS,
+                secrets,
+                self.secrets.mode != SecretsMode::Off,
+                &self.secrets,
+            )
+            .reporting_ready(),
         }
     }
 }
@@ -127,6 +158,8 @@ pub(crate) struct ClientSupervisor {
     delay: Duration,
     restart_at: Option<Instant>,
     spawns: u32,
+    /// Stdout is a pipe the client writes `ready` on.
+    ready: bool,
 }
 
 impl ClientSupervisor {
@@ -171,7 +204,18 @@ impl ClientSupervisor {
             delay: FIRST_DELAY,
             restart_at: None,
             spawns: 0,
+            ready: false,
         }
+    }
+
+    fn reporting_ready(mut self) -> Self {
+        self.ready = true;
+        self
+    }
+
+    /// Whether autostart waits for this client: it reports ready and runs.
+    pub(crate) fn awaited(&self) -> bool {
+        self.ready && self.child.is_some()
     }
 
     /// Spawns the client now; its hand-off is written from `handle`.
@@ -186,13 +230,17 @@ impl ClientSupervisor {
         };
         let name = self.client.name;
         self.restart_at = None;
-        let Some(mut child) = spawn::spawn_with(command, session, Stdio::piped()) else {
+        let stdout = self.ready.then(Stdio::piped);
+        let Some(mut child) = spawn::spawn_with(command, session, Stdio::piped(), stdout) else {
             error!("{name} could not be started; not running it this session");
             self.command = None;
             return;
         };
         if let Some(stdin) = child.stdin.take() {
             write_handoff(handle, stdin, Rc::clone(&self.handoff), name);
+        }
+        if let Some(stdout) = child.stdout.take() {
+            read_ready(handle, stdout, name);
         }
         self.spawns += 1;
         self.child = Some((child, now));
@@ -292,6 +340,138 @@ fn write_handoff(
     });
     if let Err(err) = inserted {
         warn!(%err, "{name} hand-off not written");
+    }
+}
+
+/// Reads the client's stdout until it closes; `ready` or the close
+/// releases a startup wait.
+fn read_ready(handle: &LoopHandle<'static, LocusState>, stdout: ChildStdout, name: &'static str) {
+    if let Err(err) = rustix::fs::fcntl_setfl(&stdout, OFlags::NONBLOCK) {
+        warn!(%err, "{name} stdout left blocking; not waiting for it");
+        return;
+    }
+    let mut seen = Vec::new();
+    let stdout = std::fs::File::from(std::os::fd::OwnedFd::from(stdout));
+    let source = Generic::new(stdout, Interest::READ, Mode::Level);
+    let inserted = handle.insert_source(source, move |_, stdout, state: &mut LocusState| {
+        let mut chunk = [0u8; 256];
+        loop {
+            match (&**stdout).read(&mut chunk) {
+                Ok(0) => {
+                    state.startup_release(Release::Exited);
+                    return Ok(PostAction::Remove);
+                }
+                Ok(n) => {
+                    if seen.len() < READY_LINE.len() {
+                        seen.extend_from_slice(&chunk[..n]);
+                        if seen.starts_with(READY_LINE) {
+                            state.startup_release(Release::Ready);
+                        }
+                    }
+                }
+                Err(err) if err.kind() == ErrorKind::WouldBlock => {
+                    return Ok(PostAction::Continue);
+                }
+                Err(err) if err.kind() == ErrorKind::Interrupted => {}
+                Err(err) => {
+                    warn!(%err, "reading {name}'s stdout");
+                    state.startup_release(Release::Exited);
+                    return Ok(PostAction::Remove);
+                }
+            }
+        }
+    });
+    if let Err(err) = inserted {
+        warn!(%err, "{name} stdout not watched");
+    }
+}
+
+/// What ends the startup wait.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Release {
+    Ready,
+    /// Stdout closed: the client gave way, failed or exited.
+    Exited,
+    Timeout,
+}
+
+/// Autostart's wait for `locus-secrets` at session start.
+#[derive(Debug, Default)]
+pub(crate) struct Startup {
+    /// When the wait opened, by the compositor's clock.
+    wait: Option<Instant>,
+    /// `Compositor::autostart` was called; it runs when the wait closes.
+    requested: bool,
+}
+
+impl LocusState {
+    /// Opens the wait when the Secret Service was started and reports
+    /// ready; checked again after [`READY_LIMIT`].
+    pub(crate) fn startup_wait(&mut self) {
+        if !self.secrets.awaited() {
+            return;
+        }
+        self.startup.wait = Some(self.clock.now());
+        let inserted = self.handle.insert_source(
+            Timer::from_duration(READY_LIMIT),
+            |_, (), state: &mut LocusState| {
+                state.startup_check();
+                TimeoutAction::Drop
+            },
+        );
+        if let Err(err) = inserted {
+            warn!(%err, "startup wait timer");
+        }
+    }
+
+    /// Ends the wait once it is [`READY_LIMIT`] old.
+    pub(crate) fn startup_check(&mut self) {
+        if self
+            .startup
+            .wait
+            .is_some_and(|at| self.clock.now().saturating_duration_since(at) >= READY_LIMIT)
+        {
+            self.startup_release(Release::Timeout);
+        }
+    }
+
+    pub(crate) fn startup_release(&mut self, why: Release) {
+        let Some(at) = self.startup.wait.take() else {
+            return;
+        };
+        let waited = self.clock.now().saturating_duration_since(at);
+        match why {
+            Release::Ready => debug!(?waited, "locus-secrets ready"),
+            Release::Exited => debug!(?waited, "locus-secrets closed its stdout"),
+            Release::Timeout => warn!(
+                code = "secrets_not_ready",
+                "locus-secrets did not report ready within 1 s; autostart runs now"
+            ),
+        }
+        if self.startup.requested {
+            self.run_start();
+        }
+    }
+
+    /// Asks for autostart: now, or when the startup wait closes.
+    pub(crate) fn request_start(&mut self) {
+        self.startup.requested = true;
+        if self.startup.wait.is_none() {
+            self.run_start();
+        }
+    }
+
+    pub(crate) fn startup_waiting(&self) -> bool {
+        self.startup.wait.is_some()
+    }
+
+    fn run_start(&mut self) {
+        for action in std::mem::take(&mut self.shell.start) {
+            match action {
+                Action::Spawn(command) => self.spawn(&command),
+                action => self.handle(locus_wm::Event::Action(action)),
+            }
+        }
     }
 }
 

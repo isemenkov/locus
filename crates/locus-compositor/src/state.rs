@@ -57,7 +57,7 @@ use tracing::{debug_span, error, info, info_span, trace, warn};
 
 use crate::backend::AnyBackend;
 use crate::bindings::Keymap;
-use crate::client_supervisor::{self, ClientSupervisor};
+use crate::client_supervisor::{self, ClientSupervisor, Startup};
 use crate::cursor::Cursors;
 use crate::focus::GrabRoot;
 use crate::frame::{CursorDraw, CursorImage};
@@ -261,6 +261,8 @@ pub(crate) struct LocusState {
     pub(crate) bar: ClientSupervisor,
     pub(crate) wallpaper: ClientSupervisor,
     pub(crate) polkit: ClientSupervisor,
+    pub(crate) secrets: ClientSupervisor,
+    pub(crate) startup: Startup,
     #[cfg(feature = "xwayland")]
     pub(crate) xwayland: Option<crate::xwayland::Xwayland>,
     /// Every `Broadcast` effect so far, for tests.
@@ -406,6 +408,8 @@ impl LocusState {
             bar: ClientSupervisor::none(client_supervisor::BAR),
             wallpaper: ClientSupervisor::none(client_supervisor::WALLPAPER),
             polkit: ClientSupervisor::none(client_supervisor::POLKIT),
+            secrets: ClientSupervisor::none(client_supervisor::SECRETS),
+            startup: Startup::default(),
             #[cfg(feature = "xwayland")]
             xwayland: None,
             #[cfg(feature = "test-support")]

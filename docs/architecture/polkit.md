@@ -16,14 +16,28 @@ crates/locus-polkit/src/
   identity.rs    unix-user / unix-group identities → users (getent), current user first
   session.rs     pure state machine: queue, shown request, attempts, keys → effects
   helper.rs      helper line protocol (parse, g_strcompress), socket / spawned helper transport
+  ui.rs          the Controller the shared overlay runs: request → Card, keys → session
+
+crates/locus-prompt/src/   (shared with locus-secrets since change 061)
+  card.rs        Card and Field: title, message, details, identity, fields, notes
   secret.rs      the typed password: fixed buffer, wiped
-  ipc.rs         focused output and keyboard layout over Locus IPC
+  ipc.rs         focused output, keyboard layout and session lock over Locus IPC
+  ui/mod.rs      Controller trait, Overlay, Settings, run
   ui/surface.rs  layer surfaces, calloop loop, effects, keyboard
   ui/paint.rs    overlay and card (tiny-skia), padlock path
   ui/text.rs     cosmic-text shaping and drawing
   ui/keys.rs     key events → prompt keys
   ui/anim.rs     pulse and shake curves
 ```
+
+The card, the keys and the drawing live in `locus-prompt`, shared with
+the Secret Service ([secrets](secrets.md)). A prompt process implements
+`Controller` (the shown request's id, its `Card`, what a key or a
+session lock does) and runs `locus_prompt::run` with its layer namespace
+and theme. The polkit agent's card is built from the request: polkit's
+message as the title, the action id and command line as details, "Authenticate
+as <user>" as the identity line, one field with the PAM prompt. Its
+paint snapshots moved with the code unchanged, byte for byte.
 
 ## Process and lifetime
 
@@ -161,7 +175,8 @@ into the `Respond` effect; it is written to the helper and dropped
 ## Compositor side
 
 While the prompt holds the keyboard (an exclusive layer of namespace
-`locus-polkit` is the keyboard focus), key bindings are passed to it
+`locus-polkit`, or `locus-secrets` for the keyring card, is the
+keyboard focus), key bindings are passed to it
 instead of run, except `NextKeyboardLayout` / `PrevKeyboardLayout`; the
 VT switch keys still switch. Nothing moves focus or workspace under the
 prompt. Other exclusive layers (launchers) keep their bindings. Another

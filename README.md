@@ -16,6 +16,11 @@ Rust crate you compile.
 - **Per-workspace wallpaper** (`locus-wallpaper`).
 - **Polkit agent** (`locus-polkit`): a full-screen password prompt that
   never shows the typed characters.
+- **Secret Service** (`locus-secrets`): encrypted keyrings for apps that
+  keep logins through libsecret, unlocked on the same prompt; it gives
+  way to gnome-keyring, KWallet or oo7-daemon when you have one
+  (KeePassXC users turn it off, see the
+  [config README](config-template/README.md#passwords-and-keyrings)).
 - **IPC** over a Unix socket, driven by `locusctl`.
 - **XWayland** through `xwayland-satellite`.
 
@@ -43,7 +48,7 @@ With a config crate in `~/.config/locus`, the installed `locus` is your
 config; without one it is the default. After editing it, run `make stage`
 and `sudo make install` again.
 
-This installs `locus`, `locus-bar`, `locus-wallpaper`, `locus-polkit`, `locusctl`,
+This installs `locus`, `locus-bar`, `locus-wallpaper`, `locus-polkit`, `locus-secrets`, `locusctl`,
 `locus-session`, `share/wayland-sessions/locus.desktop` and the portal
 config. `locus-session` starts your compiled config
 (`~/.config/locus/target/release/my-locus`) when it exists, else `locus`.

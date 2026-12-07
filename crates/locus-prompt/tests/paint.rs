@@ -1,8 +1,9 @@
 #![allow(clippy::unwrap_used, reason = "test fixtures")]
 
 use locus_config::Color;
-use locus_polkit::ui::paint::{Card, Theme, paint};
-use locus_polkit::ui::text::Text;
+use locus_prompt::ui::paint::{Theme, paint};
+use locus_prompt::ui::text::Text;
+use locus_prompt::{Card, Field};
 use tiny_skia::Pixmap;
 
 const FONT: &[u8] = include_bytes!(concat!(
@@ -25,20 +26,37 @@ fn theme() -> Theme {
     }
 }
 
-fn idle() -> Card<'static> {
+/// The polkit agent's card.
+fn idle() -> Card {
     Card {
-        message: "Authentication is required to restart the SSH server.",
-        action: "org.freedesktop.systemd1.manage-units",
-        command: Some("systemctl restart sshd"),
-        user: "ann",
-        users: 1,
-        prompt: "Password:",
-        layout: Some("us"),
+        title: "Authentication is required to restart the SSH server.".into(),
+        details: vec![
+            "org.freedesktop.systemd1.manage-units".into(),
+            "systemctl restart sshd".into(),
+        ],
+        identity: Some("Authenticate as ann".into()),
+        fields: vec![Field::new("Password:")],
+        hints: "Enter: authenticate \u{b7} Esc: cancel".into(),
+        layout: Some("us".into()),
         ..Card::default()
     }
 }
 
-fn render(card: Option<&Card<'_>>, scale: f32) -> Pixmap {
+/// The keyring's create card.
+fn create() -> Card {
+    Card {
+        title: "Create the keyring \u{201c}login\u{201d}".into(),
+        message: Some("An application wants to store a password.".into()),
+        details: vec!["secret-tool store --label=x service gramdy".into()],
+        fields: vec![Field::new("New password:"), Field::new("Repeat it:")],
+        focus: 1,
+        hints: "Tab: next field \u{b7} Enter: create \u{b7} Esc: cancel".into(),
+        layout: Some("us".into()),
+        ..Card::default()
+    }
+}
+
+fn render(card: Option<&Card>, scale: f32) -> Pixmap {
     let mut text = Text::from_fonts([FONT.to_vec()]);
     #[expect(
         clippy::cast_possible_truncation,
@@ -49,7 +67,7 @@ fn render(card: Option<&Card<'_>>, scale: f32) -> Pixmap {
     paint(w, h, scale, &theme(), card, &mut text).unwrap()
 }
 
-fn png(card: Option<&Card<'_>>, scale: f32) -> Vec<u8> {
+fn png(card: Option<&Card>, scale: f32) -> Vec<u8> {
     render(card, scale).encode_png().unwrap()
 }
 
@@ -88,7 +106,7 @@ fn errors_and_caps_lock_show_in_the_error_colour() {
     let calm = count(&render(Some(&idle()), 1.0), ERROR);
     assert_eq!(calm, 0);
     let failed = Card {
-        error: Some("Authentication failed"),
+        error: Some("Authentication failed".into()),
         ..idle()
     };
     assert!(count(&render(Some(&failed), 1.0), ERROR) > 20);
@@ -112,7 +130,7 @@ fn snapshot_idle_at_2() {
 #[test]
 fn snapshot_after_a_failure() {
     let card = Card {
-        error: Some("Authentication failed"),
+        error: Some("Authentication failed".into()),
         shake: 6.0,
         ..idle()
     };
@@ -123,10 +141,41 @@ fn snapshot_after_a_failure() {
 fn snapshot_caps_lock_layout_ua_and_two_users_at_2() {
     let card = Card {
         caps_lock: true,
-        layout: Some("ua"),
-        users: 2,
+        layout: Some("ua".into()),
+        identity: Some("Authenticate as ann  (Tab: 2 users)".into()),
         pulse: 1.0,
         ..idle()
     };
     insta::assert_binary_snapshot!(".png", png(Some(&card), 2.0));
+}
+
+#[test]
+fn snapshot_create() {
+    insta::assert_binary_snapshot!(".png", png(Some(&create()), 1.0));
+}
+
+#[test]
+fn snapshot_create_mismatch_at_2() {
+    let card = Card {
+        error: Some("The passwords do not match".into()),
+        focus: 0,
+        shake: 6.0,
+        pulse: 1.0,
+        ..create()
+    };
+    insta::assert_binary_snapshot!(".png", png(Some(&card), 2.0));
+}
+
+#[test]
+fn a_second_field_makes_the_card_taller() {
+    let one = Card {
+        fields: vec![Field::new("Password:")],
+        ..create()
+    };
+    let rows = |p: &Pixmap| {
+        (0..p.height())
+            .filter(|&y| pixel(p, 300, y)[3] == 0xff)
+            .count()
+    };
+    assert!(rows(&render(Some(&create()), 1.0)) > rows(&render(Some(&one), 1.0)) + 40);
 }

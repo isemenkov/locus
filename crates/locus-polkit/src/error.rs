@@ -32,6 +32,12 @@ pub enum PolkitError {
     },
 }
 
+impl From<locus_prompt::WaylandError> for PolkitError {
+    fn from(err: locus_prompt::WaylandError) -> Self {
+        Self::Wayland(err.0)
+    }
+}
+
 impl PolkitError {
     /// Stable machine-readable identifier.
     #[must_use]
@@ -56,10 +62,6 @@ impl PolkitError {
             Self::Incompatible { .. } | Self::AgentExists | Self::NoSession(_) => 3,
             _ => 1,
         }
-    }
-
-    pub(crate) fn wayland(err: impl fmt::Display) -> Self {
-        Self::Wayland(err.to_string())
     }
 
     pub(crate) fn dbus(err: impl fmt::Display) -> Self {

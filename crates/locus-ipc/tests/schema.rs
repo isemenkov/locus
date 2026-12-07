@@ -198,18 +198,20 @@ fn ipc_error_displays_code_and_message() {
 }
 
 #[test]
-fn a_state_without_xwayland_keyboard_or_toplevels_parses() {
+fn a_state_without_xwayland_keyboard_toplevels_or_locked_parses() {
     let mut value = serde_json::to_value(Message::State {
         state: common::populated(),
         xwayland: None,
         keyboard: None,
         toplevels: Vec::new(),
+        locked: false,
     })
     .unwrap();
     assert_eq!(value["xwayland"], serde_json::Value::Null);
     assert_eq!(value["keyboard"], serde_json::Value::Null);
     assert_eq!(value["toplevels"], serde_json::json!([]));
-    for field in ["xwayland", "keyboard", "toplevels"] {
+    assert_eq!(value["locked"], serde_json::json!(false));
+    for field in ["xwayland", "keyboard", "toplevels", "locked"] {
         value.as_object_mut().unwrap().remove(field);
     }
     let message: Message = serde_json::from_value(value).unwrap();
@@ -219,6 +221,7 @@ fn a_state_without_xwayland_keyboard_or_toplevels_parses() {
             xwayland: None,
             keyboard: None,
             ref toplevels,
+            locked: false,
             ..
         } if toplevels.is_empty()
     ));

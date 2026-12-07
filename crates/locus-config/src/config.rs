@@ -8,8 +8,8 @@ use serde::{Deserialize, Serialize};
 use crate::builder::BuildError;
 use crate::rules::Rule;
 use crate::{
-    Appearance, BarConfig, Binding, InputConfig, OutputConfig, PolkitConfig, WallpaperConfig,
-    WheelBinding,
+    Appearance, BarConfig, Binding, InputConfig, OutputConfig, PolkitConfig, SecretsConfig,
+    WallpaperConfig, WheelBinding,
 };
 
 pub(crate) type Loc = &'static Location<'static>;
@@ -46,6 +46,7 @@ pub struct Config {
     pub xwayland: XwaylandConfig,
     pub wallpaper: WallpaperConfig,
     pub polkit: PolkitConfig,
+    pub secrets: SecretsConfig,
     #[serde(skip)]
     pub(crate) pending: Vec<(BuildError, Loc)>,
     #[serde(skip)]
@@ -68,6 +69,7 @@ impl PartialEq for Config {
             && self.xwayland == other.xwayland
             && self.wallpaper == other.wallpaper
             && self.polkit == other.polkit
+            && self.secrets == other.secrets
     }
 }
 

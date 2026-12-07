@@ -3,7 +3,7 @@ resolver = "3"
 members = ["crates/*", "xtask"]
 
 [workspace.package]
-version = "0.6.14"
+version = "0.7.0"
 edition = "2024"
 rust-version = "1.100"
 license = "MIT"
@@ -20,6 +20,7 @@ locus-config = { path = "crates/locus-config" }
 locus-ipc = { path = "crates/locus-ipc" }
 locus-render = { path = "crates/locus-render" }
 locus-compositor = { path = "crates/locus-compositor", default-features = false }
+locus-prompt = { path = "crates/locus-prompt" }
 anyhow = "1.0.105"
 cargo_metadata = "0.23.1"
 rustc-demangle = "0.1.28"
@@ -61,6 +62,16 @@ xcursor = "0.3.11"
 libdisplay-info = "0.3.0"
 rustix = { version = "1.1.6", default-features = false, features = ["std", "net", "process"] }
 divan = { version = "0.1.21", default-features = false }
+chacha20poly1305 = { version = "0.11.0", default-features = false, features = ["alloc"] }
+argon2 = { version = "0.6.0", default-features = false, features = ["alloc"] }
+hmac = "0.13.0"
+hkdf = "0.13.0"
+sha2 = { version = "0.11.3", default-features = false }
+aes = "0.9.4"
+cbc = { version = "0.2.1", features = ["alloc"] }
+crypto-bigint = { version = "0.7.12", default-features = false }
+zeroize = { version = "1.9.2", features = ["std"] }
+getrandom = "0.4.3"
 clap = { version = "4.6.9", default-features = false, features = ["derive", "std", "help", "usage", "error-context"] }
 
 # Measured in change 022: thin LTO with one codegen unit was the fastest

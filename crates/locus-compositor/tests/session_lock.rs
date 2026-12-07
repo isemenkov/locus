@@ -197,6 +197,38 @@ fn ipc_actions_are_refused_while_locked() {
 }
 
 #[test]
+fn lock_subscribers_hear_the_session_lock_and_unlock() {
+    let mut h = harness(vec![OutputSpec::new(OUTPUT, 800, 600)]);
+    let mut ipc = h.ipc();
+    let reply = ipc.request(
+        &mut h.comp,
+        json!({"type": "subscribe", "topics": ["lock"]}),
+    );
+    assert_eq!(reply["topics"], json!(["lock"]));
+    let reply = ipc.request(&mut h.comp, json!({"type": "state"}));
+    assert_eq!(reply["locked"], json!(false));
+
+    let mut locker = lock(&mut h);
+    let outputs = locker.client.outputs();
+    locker.cover(&mut h, &outputs[0]);
+    h.idle();
+    assert_eq!(
+        ipc.events(&mut h.comp),
+        [json!({"type": "lock_changed", "locked": true})]
+    );
+    let reply = ipc.request(&mut h.comp, json!({"type": "state"}));
+    assert_eq!(reply["locked"], json!(true));
+
+    locker.lock.unlock_and_destroy();
+    locker.client.roundtrip(&mut h.comp);
+    h.idle();
+    assert_eq!(
+        ipc.events(&mut h.comp),
+        [json!({"type": "lock_changed", "locked": false})]
+    );
+}
+
+#[test]
 fn a_dead_locker_leaves_the_session_locked_until_a_new_one_unlocks() {
     let mut h = harness(vec![OutputSpec::new(OUTPUT, 1920, 1080)]);
     let mut apps = h.client();

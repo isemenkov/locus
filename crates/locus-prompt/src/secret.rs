@@ -1,4 +1,4 @@
-//! The typed password. It lives in one fixed buffer that never grows, so
+//! A typed password. It lives in one fixed buffer that never grows, so
 //! no reallocation leaves a copy behind, and every byte it held is
 //! overwritten with zeros when it is cleared, shortened or dropped.
 

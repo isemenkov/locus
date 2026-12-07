@@ -34,16 +34,25 @@ pub(crate) struct Session<'a> {
 /// or removed when absent; `XDG_CURRENT_DESKTOP` and `XDG_SESSION_TYPE`
 /// name this session.
 pub(crate) fn spawn(command: &Command, session: Session<'_>) -> Option<Child> {
-    spawn_with(command, session, Stdio::null())
+    spawn_with(command, session, Stdio::null(), None)
 }
 
 /// [`spawn`] with `stdin` instead of `/dev/null`.
-pub(crate) fn spawn_with(command: &Command, session: Session<'_>, stdin: Stdio) -> Option<Child> {
+/// `stdout` `None` inherits the compositor's.
+pub(crate) fn spawn_with(
+    command: &Command,
+    session: Session<'_>,
+    stdin: Stdio,
+    stdout: Option<Stdio>,
+) -> Option<Child> {
     let argv: Vec<&str> = std::iter::once(command.program())
         .chain(command.args().iter().map(String::as_str))
         .collect();
     let mut process = process(command, session);
     process.stdin(stdin);
+    if let Some(stdout) = stdout {
+        process.stdout(stdout);
+    }
     match process.spawn() {
         Ok(child) => {
             info!(?argv, pid = child.id(), "spawned");

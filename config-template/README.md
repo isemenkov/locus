@@ -154,6 +154,42 @@ Do not also autostart another agent (`lxqt-policykit-agent`,
 turn Locus's off with
 `.polkit(locus::config::Polkit::new().enabled(false))`.
 
+## Passwords and keyrings
+
+Apps that keep a login or token through libsecret (Chromium and Electron
+apps, `secret-tool`, Python `secretstorage`) need a Secret Service.
+Locus has its own, `locus-secrets`, another separate program the
+compositor starts and restarts. Install it from the same Locus version,
+like the bar:
+
+```sh
+cargo install --git https://github.com/isemenkov/locus --tag v0.6.3 locus-secrets
+```
+
+It keeps secrets in encrypted keyrings under
+`~/.local/share/locus/keyrings/`. The first app that stores a secret
+opens a card asking for a password for the new `login` keyring (typed
+twice; it cannot be empty). After each login the first app that needs a
+secret asks for that password on the same card as the polkit agent,
+naming the program that asks. Locking the screen locks the keyrings
+again; to keep them open, use
+`.secrets(locus::config::Secrets::new().lock_on_session_lock(false))`.
+Autostarted apps wait for it at session start, at most a second.
+
+By default (`SecretsMode::Auto`) it gives way to a keyring you already
+have: it does not start when another program owns the Secret Service
+name or D-Bus can start one (gnome-keyring, KWallet, oo7-daemon
+installed), so your secrets stay where they are. The log says which
+(`secrets_service_exists` or `secrets_service_activatable`, naming the
+program or its D-Bus service file). `SecretsMode::Always` gives way only
+to a running one. KeePassXC takes the name only after it starts, so with
+its Secret Service integration turned on, turn Locus's off:
+
+```rust
+Config::builder()
+    .secrets(locus::config::Secrets::new().mode(locus::config::SecretsMode::Off))
+```
+
 ## Screen sharing, locking and idle
 
 Screenshots (`grim`) and recording (`wf-recorder`) work out of the box.
@@ -211,7 +247,7 @@ Config::builder()
 ## Starting Locus from a display manager
 
 `cargo xtask install` in a Locus checkout builds `locus`, `locus-bar`,
-`locus-wallpaper`, `locus-polkit` and `locusctl` in release and installs them with the
+`locus-wallpaper`, `locus-polkit`, `locus-secrets` and `locusctl` in release and installs them with the
 `locus-session` launcher, the session entry and the portals file (`--prefix`, default
 `/usr/local`; `--destdir` for packaging):
 

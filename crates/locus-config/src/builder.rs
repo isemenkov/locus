@@ -14,7 +14,8 @@ use crate::layout::{LayoutError, LayoutStyle};
 use crate::rules::{Matcher, Pattern, Rule, RuleEffects, RuleError, RuleExample, RuleName};
 use crate::{
     Appearance, BarConfig, Binding, ColorError, Config, ConfigErrorKind, InputConfig, Key,
-    KeyboardConfig, Modifiers, Output, Polkit, Wallpaper, Wheel, WheelBinding, WorkspaceDef,
+    KeyboardConfig, Modifiers, Output, Polkit, Secrets, Wallpaper, Wheel, WheelBinding,
+    WorkspaceDef,
 };
 
 /// A builder input that could not be turned into config data. Recorded
@@ -480,6 +481,13 @@ impl ConfigBuilder {
         self.config.pending.extend(polkit.pending);
         self.config.polkit = polkit.config;
         self.config.origins.polkit = Some(Location::caller());
+        self
+    }
+
+    /// `locus-secrets`, the Secret Service: runs by default unless
+    /// another keyring is there.
+    pub fn secrets(mut self, secrets: Secrets) -> Self {
+        self.config.secrets = secrets.config;
         self
     }
 

@@ -1,0 +1,27 @@
+[package]
+name = "locus-prompt"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+locus-core.workspace = true
+locus-config.workspace = true
+locus-ipc.workspace = true
+calloop.workspace = true
+cosmic-text.workspace = true
+smithay-client-toolkit = { workspace = true, features = ["xkbcommon"] }
+thiserror.workspace = true
+tiny-skia.workspace = true
+tracing.workspace = true
+wayland-client.workspace = true
+wayland-protocols = { workspace = true, features = ["staging"] }
+
+[dev-dependencies]
+insta.workspace = true
+
+[lints]
+workspace = true

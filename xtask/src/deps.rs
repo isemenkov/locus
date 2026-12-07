@@ -31,7 +31,15 @@ const ALLOWED: &[(&str, &[&str])] = &[
         "locus-wallpaper",
         &["locus-core", "locus-config", "locus-ipc"],
     ),
-    ("locus-polkit", &["locus-core", "locus-config", "locus-ipc"]),
+    ("locus-prompt", &["locus-core", "locus-config", "locus-ipc"]),
+    (
+        "locus-polkit",
+        &["locus-core", "locus-config", "locus-ipc", "locus-prompt"],
+    ),
+    (
+        "locus-secrets",
+        &["locus-core", "locus-config", "locus-ipc", "locus-prompt"],
+    ),
     ("locus", &["locus-core", "locus-config", "locus-compositor"]),
     ("locusctl", &["locus-core", "locus-ipc"]),
     ("xtask", &["locus-wm"]),

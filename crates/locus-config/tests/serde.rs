@@ -3,9 +3,10 @@
 use locus_config::{
     BarConfig, BarHandoff, BarPosition, BarStyle, BatteryOptions, Binding, ClickCommands,
     ClockOptions, Color, Config, CpuOptions, Decoration, ItemStyle, Key, KeyboardLayoutOptions,
-    MinimapStyle, Modifiers, Polkit, PolkitConfig, PolkitHandoff, ScratchpadStates, TitleOptions,
-    VolumeOptions, Wallpaper, WallpaperHandoff, WallpaperMode, Wheel, WheelBinding, WidgetConfig,
-    WidgetStyle, WorkspaceDef, WorkspaceStates, WorkspacesOptions, cmd,
+    MinimapStyle, Modifiers, Polkit, PolkitConfig, PolkitHandoff, ScratchpadStates, Secrets,
+    SecretsConfig, SecretsHandoff, SecretsMode, TitleOptions, VolumeOptions, Wallpaper,
+    WallpaperHandoff, WallpaperMode, Wheel, WheelBinding, WidgetConfig, WidgetStyle, WorkspaceDef,
+    WorkspaceStates, WorkspacesOptions, cmd,
 };
 use locus_core::{Action, LayoutKind, WorkspaceNumber};
 use proptest::prelude::*;
@@ -640,4 +641,54 @@ fn polkit_handoff_resolves_fallbacks_and_round_trips() {
     assert_eq!(handoff.text, Color::rgb(0xff, 0xff, 0xff));
     assert_eq!(handoff.accent, Color::rgb(0, 0xff, 0));
     assert_eq!(handoff.error, Color::rgb(0xff, 0, 0));
+}
+
+#[test]
+fn secrets_default_to_auto_and_locking_with_the_session() {
+    let config: Config = serde_json::from_str("{}").unwrap();
+    assert_eq!(
+        config.secrets,
+        SecretsConfig {
+            mode: SecretsMode::Auto,
+            lock_on_session_lock: true,
+        }
+    );
+    let config: Config =
+        serde_json::from_str(r#"{"secrets": {"mode": "always", "lock_on_session_lock": false}}"#)
+            .unwrap();
+    let expected = Config::builder()
+        .secrets(
+            Secrets::new()
+                .mode(SecretsMode::Always)
+                .lock_on_session_lock(false),
+        )
+        .build();
+    assert_eq!(config, expected);
+    assert_eq!(round_trip(&expected), expected);
+    let off: Config = serde_json::from_str(r#"{"secrets": {"mode": "off"}}"#).unwrap();
+    assert_eq!(off.secrets.mode, SecretsMode::Off);
+    assert!(off.secrets.lock_on_session_lock);
+    assert!(serde_json::from_str::<Config>(r#"{"secrets": {"mode": "sometimes"}}"#).is_err());
+}
+
+#[test]
+fn the_secrets_handoff_carries_the_prompt_style_and_round_trips() {
+    let valid = Config::builder()
+        .secrets(Secrets::new().mode(SecretsMode::Always))
+        .polkit(Polkit::new().accent("#112233"))
+        .build()
+        .validate()
+        .unwrap();
+    let handoff = SecretsHandoff::new(&valid, 7);
+    assert_eq!(handoff.protocol, 7);
+    assert_eq!(handoff.locus, env!("CARGO_PKG_VERSION"));
+    assert_eq!(handoff.mode, SecretsMode::Always);
+    assert!(handoff.lock_on_session_lock);
+    assert_eq!(handoff.style, PolkitHandoff::new(&valid, 7).style());
+    assert_eq!(handoff.style.accent, Color::rgb(0x11, 0x22, 0x33));
+    let json = serde_json::to_string(&handoff).unwrap();
+    assert_eq!(
+        serde_json::from_str::<SecretsHandoff>(&json).unwrap(),
+        handoff
+    );
 }

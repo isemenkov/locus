@@ -1,5 +1,6 @@
 ---
 source: crates/locus-ipc/tests/schema.rs
+assertion_line: 61
 expression: "Topic::ALL"
 ---
 [
@@ -13,5 +14,6 @@ expression: "Topic::ALL"
   "outputs",
   "bar_text",
   "keyboard",
+  "lock",
   "all"
 ]

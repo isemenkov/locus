@@ -131,11 +131,12 @@ pub enum Topic {
     Outputs,
     BarText,
     Keyboard,
+    Lock,
     All,
 }
 
 impl Topic {
-    pub const ALL: [Self; 11] = [
+    pub const ALL: [Self; 12] = [
         Self::Workspace,
         Self::Layout,
         Self::Focus,
@@ -146,6 +147,7 @@ impl Topic {
         Self::Outputs,
         Self::BarText,
         Self::Keyboard,
+        Self::Lock,
         Self::All,
     ];
 
@@ -162,6 +164,7 @@ impl Topic {
             Self::Outputs => "outputs",
             Self::BarText => "bar_text",
             Self::Keyboard => "keyboard",
+            Self::Lock => "lock",
             Self::All => "all",
         }
     }
@@ -246,6 +249,7 @@ mod tests {
                 | Topic::Outputs
                 | Topic::BarText
                 | Topic::Keyboard
+                | Topic::Lock
                 | Topic::All => {}
             }
             assert_eq!(topic.as_str().parse::<Topic>(), Ok(topic));

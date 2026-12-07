@@ -1,7 +1,8 @@
-//! The compositor's IPC as a non-blocking source of the focused output
-//! and the keyboard layout.
+//! The compositor's IPC as a non-blocking source of the focused output,
+//! the keyboard layout and, when asked for, the session lock.
 //!
-//! On connect: `subscribe [focus, outputs, keyboard]`, then `state`;
+//! On connect: `subscribe [focus, outputs, keyboard]` (and `lock`), then
+//! `state`;
 //! replies after the subscription are race-free. A keyboard layout event
 //! carries the layout; other events are only triggers: each read that
 //! brought some sends one `state` request once the previous one is
@@ -31,6 +32,9 @@ const TOPICS: [Topic; 3] = [Topic::Focus, Topic::Outputs, Topic::Keyboard];
 pub enum Update {
     Snapshot(StateSnapshot, Option<KeyboardLayout>),
     Layout(KeyboardLayout),
+    /// Only with [`Ipc::with_lock`]: from each `state` reply and each
+    /// `lock_changed` event.
+    Locked(bool),
     Disconnected,
 }
 
@@ -50,6 +54,7 @@ pub struct Ipc {
     stale: bool,
     retry: Duration,
     generation: u64,
+    lock: bool,
 }
 
 impl Ipc {
@@ -63,7 +68,15 @@ impl Ipc {
             stale: false,
             retry: FIRST_RETRY,
             generation: 0,
+            lock: false,
         }
+    }
+
+    /// Also follows the session lock.
+    #[must_use]
+    pub fn with_lock(mut self) -> Self {
+        self.lock = true;
+        self
     }
 
     /// Counts successful connects: a watcher of an older connection's
@@ -111,9 +124,11 @@ impl Ipc {
             out: Vec::new(),
         });
         self.generation += 1;
-        self.send(&Request::Subscribe {
-            topics: TOPICS.to_vec(),
-        });
+        let mut topics = TOPICS.to_vec();
+        if self.lock {
+            topics.push(Topic::Lock);
+        }
+        self.send(&Request::Subscribe { topics });
         self.request_state();
         self.flush();
         true
@@ -207,13 +222,26 @@ impl Ipc {
             Message::Event {
                 event: Event::KeyboardLayoutChanged { layout },
             } => updates.push(Update::Layout(layout)),
+            Message::Event {
+                event: Event::LockChanged { locked },
+            } => {
+                if self.lock {
+                    updates.push(Update::Locked(locked));
+                }
+            }
             Message::Event { .. } => self.stale = true,
             Message::State {
-                state, keyboard, ..
+                state,
+                keyboard,
+                locked,
+                ..
             } if envelope.id == self.state_in_flight => {
                 self.state_in_flight = None;
                 self.retry = FIRST_RETRY;
                 updates.push(Update::Snapshot(state, keyboard));
+                if self.lock {
+                    updates.push(Update::Locked(locked));
+                }
             }
             Message::Error(err) => warn!(code = err.code.as_str(), "{}", err.message),
             _ => {}

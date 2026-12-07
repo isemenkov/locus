@@ -80,6 +80,7 @@ impl SessionLockHandler for LocusState {
         self.refresh_focus();
         self.schedule_all_frames();
         self.confirm_lock();
+        self.ipc_send_event(locus_ipc::Event::LockChanged { locked: true });
     }
 
     fn unlock(&mut self) {
@@ -87,6 +88,7 @@ impl SessionLockHandler for LocusState {
         self.lock = SessionLock::default();
         self.refresh_focus();
         self.schedule_all_frames();
+        self.ipc_send_event(locus_ipc::Event::LockChanged { locked: false });
     }
 
     fn new_surface(&mut self, surface: LockSurface, output: WlOutput) {

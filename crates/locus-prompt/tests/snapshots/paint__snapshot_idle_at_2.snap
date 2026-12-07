@@ -1,5 +1,5 @@
 ---
-source: crates/locus-polkit/tests/paint.rs
+source: crates/locus-prompt/tests/paint.rs
 expression: "png(Some(&idle()), 2.0)"
 extension: png
 snapshot_kind: binary

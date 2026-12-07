@@ -1,15 +1,11 @@
 //! Drawing the overlay and the card into a pixmap of an output's
 //! physical size. Layout is in logical pixels, multiplied by the scale.
-//!
-//! The card, top-down: the padlock, polkit's message, the action id and
-//! the command line, the user, the password field (the PAM prompt and a
-//! padlock, never the typed characters), the keyboard layout with a Caps
-//! Lock warning, the error or PAM info text, and the key hints.
 
-use locus_config::{Color, PolkitHandoff};
+use locus_config::{Color, PromptStyle};
 use tiny_skia::{FillRule, LineCap, Paint, Path, PathBuilder, Pixmap, Stroke, Transform};
 
 use super::text::{Run, Text};
+use crate::card::Card;
 
 const CARD_WIDTH: f32 = 460.0;
 const MARGIN: f32 = 16.0;
@@ -23,7 +19,6 @@ const BODY: f32 = 14.0;
 const PROMPT: f32 = 15.0;
 const HINT: f32 = 11.0;
 
-pub const HINTS: &str = "Enter: authenticate \u{b7} Esc: cancel";
 pub const CAPS_LOCK: &str = "Caps Lock is on";
 
 #[derive(Clone, Debug, PartialEq)]
@@ -41,41 +36,19 @@ pub struct Theme {
 
 impl Theme {
     #[must_use]
-    pub fn new(handoff: &PolkitHandoff) -> Self {
+    pub fn new(style: &PromptStyle) -> Self {
         #[expect(clippy::cast_possible_truncation, reason = "a corner radius")]
-        let radius = handoff.corner_radius as f32;
+        let radius = style.corner_radius as f32;
         Self {
-            font: handoff.font.clone(),
-            dim: handoff.dim,
-            background: handoff.background,
-            text: handoff.text,
-            accent: handoff.accent,
-            error: handoff.error,
+            font: style.font.clone(),
+            dim: style.dim,
+            background: style.background,
+            text: style.text,
+            accent: style.accent,
+            error: style.error,
             radius,
         }
     }
-}
-
-/// What the card shows.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct Card<'a> {
-    pub message: &'a str,
-    pub action: &'a str,
-    pub command: Option<&'a str>,
-    pub user: &'a str,
-    /// How many users Tab cycles through.
-    pub users: usize,
-    pub prompt: &'a str,
-    /// Waiting for the helper: the field is dimmed.
-    pub busy: bool,
-    pub layout: Option<&'a str>,
-    pub caps_lock: bool,
-    pub info: Option<&'a str>,
-    pub error: Option<&'a str>,
-    /// `0..=1`.
-    pub pulse: f32,
-    /// Logical pixels.
-    pub shake: f32,
 }
 
 /// An output's surface: the overlay, and the card when `card` is set.
@@ -85,7 +58,7 @@ pub fn paint(
     height: u32,
     scale: f32,
     theme: &Theme,
-    card: Option<&Card<'_>>,
+    card: Option<&Card>,
     text: &mut Text,
 ) -> Option<Pixmap> {
     let mut pixmap = Pixmap::new(width, height)?;
@@ -133,7 +106,7 @@ enum Block {
         color: Color,
         wrap: bool,
     },
-    Field,
+    Field(usize),
     Status,
     Gap(f32),
 }
@@ -176,60 +149,63 @@ impl Painter<'_> {
         );
     }
 
-    fn blocks(&self, card: &Card<'_>) -> Vec<Block> {
+    fn blocks(&self, card: &Card) -> Vec<Block> {
         let text = self.theme.text;
         let mut blocks = vec![
             Block::Icon,
             Block::Gap(16.0),
             Block::Text {
-                text: card.message.to_owned(),
+                text: card.title.clone(),
                 size: MESSAGE,
                 color: text,
                 wrap: true,
             },
-            Block::Gap(8.0),
-            Block::Text {
-                text: card.action.to_owned(),
-                size: DETAIL,
-                color: faded(text, 0.6),
-                wrap: false,
-            },
         ];
-        if let Some(command) = card.command {
-            blocks.push(Block::Gap(2.0));
+        if let Some(message) = &card.message {
+            blocks.push(Block::Gap(8.0));
             blocks.push(Block::Text {
-                text: command.to_owned(),
+                text: message.clone(),
+                size: BODY,
+                color: text,
+                wrap: true,
+            });
+        }
+        for (i, detail) in card.details.iter().enumerate() {
+            blocks.push(Block::Gap(if i == 0 { 8.0 } else { 2.0 }));
+            blocks.push(Block::Text {
+                text: detail.clone(),
                 size: DETAIL,
                 color: faded(text, 0.6),
                 wrap: false,
             });
         }
-        let user = if card.users > 1 {
-            format!("Authenticate as {}  (Tab: {} users)", card.user, card.users)
-        } else {
-            format!("Authenticate as {}", card.user)
-        };
-        blocks.extend([
-            Block::Gap(16.0),
-            Block::Text {
-                text: user,
+        blocks.push(Block::Gap(16.0));
+        if let Some(identity) = &card.identity {
+            blocks.push(Block::Text {
+                text: identity.clone(),
                 size: BODY,
                 color: text,
                 wrap: false,
-            },
-            Block::Gap(8.0),
-            Block::Field,
-            Block::Gap(6.0),
-            Block::Status,
-        ]);
+            });
+            blocks.push(Block::Gap(8.0));
+        }
+        for i in 0..card.fields.len() {
+            if i > 0 {
+                blocks.push(Block::Gap(8.0));
+            }
+            blocks.push(Block::Field(i));
+        }
+        blocks.push(Block::Gap(6.0));
+        blocks.push(Block::Status);
         let note = card
             .error
+            .as_ref()
             .map(|e| (e, self.theme.error))
-            .or_else(|| card.info.map(|i| (i, text)));
+            .or_else(|| card.info.as_ref().map(|i| (i, text)));
         if let Some((note, color)) = note {
             blocks.push(Block::Gap(6.0));
             blocks.push(Block::Text {
-                text: note.to_owned(),
+                text: note.clone(),
                 size: BODY,
                 color,
                 wrap: true,
@@ -237,7 +213,7 @@ impl Painter<'_> {
         }
         blocks.push(Block::Gap(14.0));
         blocks.push(Block::Text {
-            text: HINTS.to_owned(),
+            text: card.hints.clone(),
             size: HINT,
             color: faded(text, 0.5),
             wrap: false,
@@ -249,7 +225,7 @@ impl Painter<'_> {
         match block {
             Block::Icon => ICON,
             Block::Gap(gap) => *gap,
-            Block::Field => FIELD_HEIGHT,
+            Block::Field(_) => FIELD_HEIGHT,
             Block::Status => self.measure("Ag", DETAIL, inner, false).1,
             Block::Text {
                 text, size, wrap, ..
@@ -258,7 +234,7 @@ impl Painter<'_> {
     }
 
     #[expect(clippy::cast_precision_loss, reason = "output sizes")]
-    fn card(&mut self, card: &Card<'_>) {
+    fn card(&mut self, card: &Card) {
         let (out_w, out_h) = (
             self.pixmap.width() as f32 / self.scale,
             self.pixmap.height() as f32 / self.scale,
@@ -291,17 +267,18 @@ impl Painter<'_> {
                     color,
                     wrap,
                 } => self.write(text, *size, inner, *wrap, (x, y), *color),
-                Block::Field => self.field(card, x + card.shake, y, inner),
+                Block::Field(i) => self.field(card, *i, x + card.shake, y, inner),
                 Block::Status => self.status(card, x, y, inner),
             }
             y += h;
         }
     }
 
-    fn field(&mut self, card: &Card<'_>, x: f32, y: f32, width: f32) {
+    fn field(&mut self, card: &Card, index: usize, x: f32, y: f32, width: f32) {
         let theme = self.theme;
         let radius = theme.radius.max(0.0);
-        let outline = if card.busy {
+        let focused = index == card.focus;
+        let outline = if card.busy || !focused {
             faded(theme.accent, 0.4)
         } else {
             theme.accent
@@ -316,17 +293,19 @@ impl Painter<'_> {
         } else {
             theme.text
         };
-        let (pw, ph) = self.measure(card.prompt, PROMPT, width - 48.0, false);
+        let prompt = card.fields.get(index).map_or("", |f| f.prompt.as_str());
+        let (pw, ph) = self.measure(prompt, PROMPT, width - 48.0, false);
         self.write(
-            card.prompt,
+            prompt,
             PROMPT,
             width - 48.0,
             false,
             (x + 12.0, y + (FIELD_HEIGHT - ph) / 2.0),
             prompt_color,
         );
-        let size = FIELD_ICON * (1.0 + 0.3 * card.pulse);
-        let icon = mix(outline, Color::rgb(0xff, 0xff, 0xff), 0.5 * card.pulse);
+        let pulse = if focused { card.pulse } else { 0.0 };
+        let size = FIELD_ICON * (1.0 + 0.3 * pulse);
+        let icon = mix(outline, Color::rgb(0xff, 0xff, 0xff), 0.5 * pulse);
         let background = mix(theme.background, theme.text, 0.06);
         self.padlock(
             x + 12.0 + pw + 8.0 + FIELD_ICON / 2.0,
@@ -337,8 +316,8 @@ impl Painter<'_> {
         );
     }
 
-    fn status(&mut self, card: &Card<'_>, x: f32, y: f32, width: f32) {
-        if let Some(layout) = card.layout {
+    fn status(&mut self, card: &Card, x: f32, y: f32, width: f32) {
+        if let Some(layout) = card.layout.as_deref() {
             let color = faded(self.theme.text, 0.6);
             self.write(layout, DETAIL, width / 2.0, false, (x, y), color);
         }

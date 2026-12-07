@@ -1,0 +1,47 @@
+//! What a card shows, top-down: the padlock, the title, an optional
+//! message, detail lines, an optional identity line, one or more
+//! password fields, the keyboard layout with a Caps Lock warning, an
+//! error or info note, and the key hints.
+
+/// One password field; its typed characters never show.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Field {
+    /// The label inside the field, such as `Password:`.
+    pub prompt: String,
+}
+
+impl Field {
+    #[must_use]
+    pub fn new(prompt: impl Into<String>) -> Self {
+        Self {
+            prompt: prompt.into(),
+        }
+    }
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Card {
+    pub title: String,
+    /// Wrapped body text under the title.
+    pub message: Option<String>,
+    /// Small faded lines, each cut with `…` when too long.
+    pub details: Vec<String>,
+    /// Who the password is for, above the fields.
+    pub identity: Option<String>,
+    pub fields: Vec<Field>,
+    /// Index into `fields` of the field that takes the keys.
+    pub focus: usize,
+    /// Waiting for a check: the fields are dimmed.
+    pub busy: bool,
+    pub hints: String,
+    pub info: Option<String>,
+    pub error: Option<String>,
+    /// Set by the overlay: the keyboard layout's short name.
+    pub layout: Option<String>,
+    /// Set by the overlay.
+    pub caps_lock: bool,
+    /// Set by the overlay: `0..=1`.
+    pub pulse: f32,
+    /// Set by the overlay: logical pixels.
+    pub shake: f32,
+}

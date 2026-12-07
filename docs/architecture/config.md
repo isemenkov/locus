@@ -54,7 +54,7 @@ fn config_is_valid() {
   icons, same on every output), appearance (border width + active/
   inactive/urgent colours, corner radius, background), keyboard (xkb
   RMLVO names, repeat, Num Lock at start), autostart, bar, outputs, input, xwayland,
-  wallpaper, polkit }`, all `Serialize + Deserialize`
+  wallpaper, polkit, secrets }`, all `Serialize + Deserialize`
   with `#[serde(default)]`. Scratchpad definitions stay in
   `WmConfig::scratchpads`; a pad key is an ordinary `ToggleScratchpad`
   binding. Wire forms: keys as raw keysym `u32`, modifiers as bitflags
@@ -129,7 +129,19 @@ fn config_is_valid() {
   `PolkitHandoff { locus, protocol, enabled, font, dim, background, text,
   accent, error, corner_radius }` with fallbacks resolved: the bar's
   font, `appearance.background`, the bar's foreground, the active and
-  urgent border colours ([polkit](polkit.md)).
+  urgent border colours ([polkit](polkit.md)). `PolkitHandoff::style()`
+  gives the resolved look as a `PromptStyle { font, dim, background,
+  text, accent, error, corner_radius }`, the one prompt theme.
+- **Secrets.** `secrets: SecretsConfig { mode: SecretsMode (default
+  `Auto`), lock_on_session_lock: bool (default `true`) }`. `SecretsMode`:
+  `Auto` runs unless another keyring owns `org.freedesktop.secrets` or
+  D-Bus can start one; `Always` gives way only to a running owner; `Off`
+  does not start it (for KeePassXC). Builder
+  `.secrets(Secrets::new().mode(..).lock_on_session_lock(..))`. Nothing
+  in it can be invalid, so there is no validation code. Handed to
+  `locus-secrets` as `SecretsHandoff { locus, protocol, mode,
+  lock_on_session_lock, style }`, `style` the polkit settings'
+  `PromptStyle`: one look for both cards ([secrets](secrets.md)).
 - **Builder errors.** Builder methods take plain inputs and never fail or
   panic. Bad input (a pad name with a space, workspace `0`, proportion
   `1.5`, a malformed colour, an invalid rule name) is recorded with the

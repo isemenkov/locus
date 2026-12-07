@@ -99,6 +99,10 @@ const TICK: Duration = Duration::from_secs(1);
 const FRAME: Duration = Duration::from_millis(16);
 
 #[derive(Clone, Debug)]
+#[allow(
+    clippy::large_enum_variant,
+    reason = "made once at startup; the other variants exist only with the winit or udev feature"
+)]
 pub enum BackendChoice {
     #[cfg(feature = "winit")]
     Winit,
@@ -121,6 +125,8 @@ pub struct HeadlessSpec {
     pub wallpaper: ClientSpec,
     /// Runs only when the config enables the polkit agent.
     pub polkit: ClientSpec,
+    /// Runs unless the config turns the Secret Service off.
+    pub secrets: ClientSpec,
     pub xwayland: XwaylandSpec,
     /// Where X locks and sockets go instead of `/tmp`, without an abstract
     /// socket.
@@ -129,7 +135,8 @@ pub struct HeadlessSpec {
 
 impl HeadlessSpec {
     /// A real session's endpoints: every socket, the bar, the wallpaper,
-    /// the polkit agent and X11 apps found automatically.
+    /// the polkit agent, the Secret Service and X11 apps found
+    /// automatically.
     #[cfg_attr(
         not(any(feature = "winit", feature = "udev")),
         allow(dead_code, reason = "only GPU backends run a real session")
@@ -142,6 +149,7 @@ impl HeadlessSpec {
             bar: ClientSpec::Auto,
             wallpaper: ClientSpec::Auto,
             polkit: ClientSpec::Auto,
+            secrets: ClientSpec::Auto,
             xwayland: XwaylandSpec::Auto,
             x11_dir: None,
         }
@@ -370,10 +378,11 @@ impl Compositor {
         if let Some(log) = log {
             state.record(log);
         }
-        let supervisors = handoffs.supervisors(spec.bar, spec.wallpaper, spec.polkit);
+        let supervisors = handoffs.supervisors(spec.bar, spec.wallpaper, spec.polkit, spec.secrets);
         state.bar = supervisors.bar;
         state.wallpaper = supervisors.wallpaper;
         state.polkit = supervisors.polkit;
+        state.secrets = supervisors.secrets;
         #[cfg(feature = "xwayland")]
         {
             state.xwayland = xwayland::Xwayland::new(
@@ -454,14 +463,11 @@ impl Compositor {
     }
 
     /// Spawns the configured autostart commands, in order, then runs every
-    /// preset marked to run at start, in configuration order.
+    /// preset marked to run at start, in configuration order. While the
+    /// Secret Service started with the session has not reported ready
+    /// (at most 1 s) this only asks; the event loop runs them then.
     pub fn autostart(&mut self) {
-        for action in std::mem::take(&mut self.state.shell.start) {
-            match action {
-                Action::Spawn(command) => self.state.spawn(&command),
-                action => self.state.handle(Event::Action(action)),
-            }
-        }
+        self.state.request_start();
     }
 
     /// Runs until `wm` asks to exit. Children are left running.
@@ -590,6 +596,8 @@ impl LocusState {
         self.wallpaper.tick(now, session, &self.handle);
         self.bar.tick(now, session, &self.handle);
         self.polkit.tick(now, session, &self.handle);
+        self.secrets.tick(now, session, &self.handle);
+        self.startup_check();
     }
 
     /// Checks for an idle cursor when the last pointer input is
@@ -608,7 +616,8 @@ impl LocusState {
         Ok(())
     }
 
-    /// The wallpaper, the bar, then the polkit agent: all before autostart.
+    /// The wallpaper, the bar, the polkit agent, then the Secret Service:
+    /// all before autostart, which waits for the last.
     fn clients_start(&mut self) {
         let now = self.clock.now();
         let display = self.x_display().map(OsStr::to_os_string);
@@ -621,6 +630,8 @@ impl LocusState {
         self.wallpaper.start(now, session, &self.handle);
         self.bar.start(now, session, &self.handle);
         self.polkit.start(now, session, &self.handle);
+        self.secrets.start(now, session, &self.handle);
+        self.startup_wait();
     }
 }
 
@@ -1126,6 +1137,32 @@ mod test_support {
         pub fn polkit_restart_in(&self) -> Option<Duration> {
             let at = self.state.polkit.restart_at()?;
             Some(at.saturating_duration_since(self.state.clock.now()))
+        }
+
+        /// The running Secret Service's process id.
+        #[must_use]
+        pub fn secrets_pid(&self) -> Option<u32> {
+            self.state.secrets.pid()
+        }
+
+        /// Secret Services spawned so far.
+        #[must_use]
+        pub fn secrets_spawns(&self) -> u32 {
+            self.state.secrets.spawns()
+        }
+
+        /// How long until the Secret Service is restarted, by the
+        /// compositor's clock; `None` while none is scheduled.
+        #[must_use]
+        pub fn secrets_restart_in(&self) -> Option<Duration> {
+            let at = self.state.secrets.restart_at()?;
+            Some(at.saturating_duration_since(self.state.clock.now()))
+        }
+
+        /// Autostart waits for the Secret Service.
+        #[must_use]
+        pub fn autostart_waiting(&self) -> bool {
+            self.state.startup_waiting()
         }
 
         /// The running satellite's process id.

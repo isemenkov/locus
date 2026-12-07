@@ -18,7 +18,9 @@ locus/
     locus-compositor/         Smithay adapter: event loop, backends, protocols, input, effect executor
     locus-bar/                bar client: widget engine, providers, layer-shell transport
     locus-wallpaper/          wallpaper client: per-workspace images on the background layer
-    locus-polkit/             polkit authentication agent: full-screen password prompt
+    locus-prompt/             full-screen password card shared by locus-polkit and locus-secrets
+    locus-polkit/             polkit authentication agent
+    locus-secrets/            Secret Service: encrypted keyrings for libsecret apps, unlock prompt
     locus/                    composition root: `run(config)`, default config, `locus` binary
     locusctl/                 CLI binary over locus-ipc
   config-template/            starter user-config crate (copied to ~/.config/locus); own [workspace],
@@ -42,7 +44,9 @@ locus/
           ┌────────────┼──────────────┐         │
    locus-render ─▶ locus-compositor  locus-bar ──┤
                        │             locus-wallpaper ┤
-                       │             locus-polkit ───┘
+                       │             locus-prompt ───┘
+                       │              ├── locus-polkit
+                       │              └── locus-secrets
                      locus  (composition root)        locusctl ── locus-ipc
 ```
 
@@ -58,8 +62,9 @@ Resolved edges (the exact table lives in `xtask/src/deps.rs`):
 | `locus-compositor` | core, wm, config, render, ipc (`frame.rs` asks `locus-render` for the draw plan) |
 | `locus-bar` | core, config, ipc |
 | `locus-wallpaper` | core, config, ipc |
-| `locus-polkit` | core, config, ipc |
-| `locus` | core, config, compositor (the bar, the wallpaper and the polkit agent are spawned by binary name, not linked) |
+| `locus-prompt` | core, config, ipc |
+| `locus-polkit`, `locus-secrets` | core, config, ipc, prompt |
+| `locus` | core, config, compositor (the bar, the wallpaper, the polkit agent and the Secret Service are spawned by binary name, not linked) |
 | `locusctl` | core, ipc |
 
 Rules (the morphly "only `pipeline` imports every stage" rule). Cargo only
@@ -80,9 +85,10 @@ dependencies, transitively (dev-dependencies are exempt):
 - Only `locus-compositor` touches Smithay, apart from `locus-render`'s
   `gles` feature (Smithay's GLES renderer types, enabled by the
   compositor's `winit` feature); only `locus-render` contains GPU code;
-  only `locus-bar` and `locus-polkit` touch D-Bus, only `locus-bar`
-  PipeWire/sysfs; only `locus-wallpaper` decodes images; only
-  `locus-polkit` talks to polkit's PAM helper. Without `gles`,
+  only `locus-bar`, `locus-polkit` and `locus-secrets` touch D-Bus,
+  only `locus-bar` PipeWire/sysfs; only `locus-wallpaper` decodes
+  images; only `locus-polkit` talks to polkit's PAM helper; only
+  `locus-secrets` holds cryptography. Without `gles`,
   `locus-render` is pure and builds with no Smithay.
 - Only the `locus` crate wires the compositor, the client supervisors, the IPC
   server and the config together. It contains no logic of its own.
@@ -129,12 +135,30 @@ expect_used = "warn"
   `#[allow(unsafe_code)]` on individual items, each with a `// SAFETY:` note.
 - All third-party versions live once in `[workspace.dependencies]`; member
   crates write `smithay = { workspace = true, features = [...] }`.
-- `locus-polkit` turns on `smithay-client-toolkit`'s `xkbcommon` feature
+- `locus-prompt` (before change 061, `locus-polkit`) turns on
+  `smithay-client-toolkit`'s `xkbcommon` feature
   (keysyms, UTF-8 and repeat for typing a password). `xkbcommon 0.8` was
   already in the lockfile through Smithay, so nothing new is downloaded
   and `cargo deny` is unchanged. Cargo unifies features per build, so a
   workspace build links `libxkbcommon` into `locus-bar` too; a
   `-p locus-bar` build does not.
+- `locus-secrets`' cryptography (change 061), all RustCrypto, MIT or
+  Apache-2.0, `cargo deny` clean; hand-written cryptography is not
+  acceptable and std has none:
+  - `argon2`: Argon2id, the key from the keyring password;
+  - `chacha20poly1305`: XChaCha20-Poly1305, the sealed keyring body
+    (random 24-byte nonces, safe to draw at random);
+  - `hmac` with `sha2`: the attribute hashes searched while locked;
+  - `crypto-bigint`, `hkdf`, `aes`, `cbc`: the Secret Service API's
+    `dh-ietf1024-sha256-aes128-cbc-pkcs7` session, which libsecret asks
+    for first (modular exponentiation in constant time, HKDF-SHA256,
+    AES-128-CBC with PKCS#7);
+  - `zeroize`: key material sits inside these crates' types, which the
+    fixed-buffer wiping of the polkit agent's `Secret` cannot reach;
+  - `getrandom`: salts, nonces, IVs and DH private keys from the OS.
+  `getrandom` 0.4 was already in `Cargo.lock`. `sha2` 0.11 sits beside
+  the 0.10 Smithay pulls in: the 0.13 line of `hmac` and
+  `hkdf` needs it (`multiple-versions` only warns).
 - `cargo-deny` enforces the permissive-license policy from the crate research
   (MIT/Apache-2.0/BSD/ISC/Zlib; GPL/LGPL flagged) in `make ci` and bans `tokio`
   (calloop only, [compositor](compositor.md) and [bar](bar.md)).

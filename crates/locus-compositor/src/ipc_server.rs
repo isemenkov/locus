@@ -363,6 +363,7 @@ impl LocusState {
                 xwayland: self.xwayland_status(),
                 keyboard: self.keyboard_layout.clone(),
                 toplevels: self.toplevel_statuses(),
+                locked: self.locked(),
             },
             Request::Workspaces => Message::Workspaces {
                 workspaces: locus_ipc::workspaces(&self.wm.snapshot()),

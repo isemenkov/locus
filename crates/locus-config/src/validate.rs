@@ -12,8 +12,9 @@ use crate::{
     Appearance, BarConfig, BatteryOptions, Binding, BluetoothOptions, ClickCommands, ClockOptions,
     Config, ConfigError, ConfigErrorKind, ConfigErrors, CpuOptions, Decoration, InputConfig,
     KeyboardConfig, KeyboardLayoutOptions, LayoutOptions, MemoryOptions, MprisOptions,
-    NetSpeedOptions, NetworkOptions, OutputConfig, PolkitConfig, TemperatureOptions, VolumeOptions,
-    WallpaperConfig, WallpaperImage, WheelBinding, WidgetConfig, WorkspaceDef, XwaylandConfig,
+    NetSpeedOptions, NetworkOptions, OutputConfig, PolkitConfig, SecretsConfig, TemperatureOptions,
+    VolumeOptions, WallpaperConfig, WallpaperImage, WheelBinding, WidgetConfig, WorkspaceDef,
+    XwaylandConfig,
 };
 
 pub(crate) const MAX_ANIMATION: Duration = Duration::from_millis(1000);
@@ -117,6 +118,11 @@ impl ValidConfig {
     #[must_use]
     pub fn polkit(&self) -> &PolkitConfig {
         &self.config.polkit
+    }
+
+    #[must_use]
+    pub fn secrets(&self) -> &SecretsConfig {
+        &self.config.secrets
     }
 
     /// Splits into what `locus_wm::State::new` takes and the rest.

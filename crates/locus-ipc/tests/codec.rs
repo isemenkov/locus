@@ -412,14 +412,18 @@ fn message() -> impl Strategy<Value = Message> {
             state_snapshot(),
             option::of(xwayland_status()),
             option::of(keyboard_layout()),
-            vec(toplevel_status(), 0..3)
+            vec(toplevel_status(), 0..3),
+            any::<bool>()
         )
-            .prop_map(|(state, xwayland, keyboard, toplevels)| Message::State {
-                state,
-                xwayland,
-                keyboard,
-                toplevels
-            }),
+            .prop_map(
+                |(state, xwayland, keyboard, toplevels, locked)| Message::State {
+                    state,
+                    xwayland,
+                    keyboard,
+                    toplevels,
+                    locked,
+                }
+            ),
         vec(workspace_snapshot(), 0..3).prop_map(|workspaces| Message::Workspaces { workspaces }),
         vec(window_info(), 0..3).prop_map(|windows| Message::Windows { windows }),
         Just(Message::Ok),

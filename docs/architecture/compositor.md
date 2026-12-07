@@ -55,8 +55,9 @@ locus-compositor/src/
   outputs.rs        pure: pick_mode, arrange, configured (output config over a backend's spec)
   pacing.rs         pure: per-output vblank pacing state (Idle / Pending { redraw } / Paused)
                     and the frame held for its vblank
-  client_supervisor.rs ClientSpec, Handoffs; spawns locus-bar, locus-wallpaper and locus-polkit with their hand-offs
-                    on stdin (non-blocking, written from a calloop source), restarts with backoff
+  client_supervisor.rs ClientSpec, Handoffs; spawns locus-bar, locus-wallpaper, locus-polkit and locus-secrets with
+                    their hand-offs on stdin (non-blocking, written from a calloop source), restarts with backoff;
+                    Startup: autostart held until locus-secrets reports ready
   frame_stats.rs    per-output ring of the last 600 frames: CPU time, damaged share, layer count
   log_control.rs    LogControl: the log filter seam behind the `log_filter` IPC request
   xwayland/         (feature `xwayland`) mod.rs: XwaylandSpec discovery, --test-listenfd-support,
@@ -131,8 +132,8 @@ locus-compositor/src/
   surface wins); `exclusive` below the scene and `on_demand` take it on a
   click and lose it on a click on a window or when unmapped; `none`
   never. Bindings stay live whoever has the keyboard, except while
-  `locus-polkit`'s prompt (an exclusive layer of namespace
-  `locus-polkit`) is the keyboard focus: then only the keyboard layout
+  `locus-polkit`'s or `locus-secrets`' prompt (an exclusive layer of
+  namespace `locus-polkit` or `locus-secrets`) is the keyboard focus: then only the keyboard layout
   switches run and every other bound key reaches the prompt; VT
   switches still switch. Layer popups
   (`get_popup`) are placed by their positioner inside the layer's output,
@@ -186,7 +187,9 @@ locus-compositor/src/
   it is refused (`finished`). A locker that dies leaves the session
   locked on the background (warned once: run the locker again); a new
   locker takes over at once. Outputs plugged while locked draw the
-  background. `unlock` restores focus and redraws.
+  background. `unlock` restores focus and redraws. Both send
+  `lock_changed` (IPC topic `lock`), and `state` carries `locked`
+  ([ipc](ipc.md)).
 - **Input methods** (`input.input_method`, off by default).
   `zwp_text_input_manager_v3`, `zwp_input_method_manager_v2` and
   `zwp_virtual_keyboard_manager_v1` exist only when it is on, open to
@@ -315,17 +318,31 @@ locus-compositor/src/
   does not show it. winit hides the host cursor. Children inherit the user's
   `XCURSOR_*` from the environment; nothing is set.
 - **Client supervisors.** One `ClientSupervisor` each for the bar, the
-  wallpaper and the polkit agent, set by `HeadlessSpec.bar`,
-  `.wallpaper` and `.polkit`: `ClientSpec { Disabled, Auto, Command }`
-  (headless default `Disabled`; winit, udev and the `locus` binary
-  `Auto`: `LOCUS_BAR` / `LOCUS_WALLPAPER` / `LOCUS_POLKIT`, else the
-  binary of that name beside the executable, else on `PATH`). The bar
-  runs when the config enables it, the wallpaper when the config names
-  an image, the polkit agent unless the config turns it off
-  ([polkit](polkit.md)). Each is spawned through `spawn.rs` with stdin
+  wallpaper, the polkit agent and the Secret Service, set by
+  `HeadlessSpec.bar`, `.wallpaper`, `.polkit` and `.secrets`:
+  `ClientSpec { Disabled, Auto, Command }` (headless default
+  `Disabled`; winit, udev and the `locus` binary `Auto`: `LOCUS_BAR` /
+  `LOCUS_WALLPAPER` / `LOCUS_POLKIT` / `LOCUS_SECRETS`, else the binary
+  of that name beside the executable, else on `PATH`). The bar runs when
+  the config enables it, the wallpaper when the config names an image,
+  the polkit agent unless the config turns it off ([polkit](polkit.md)),
+  the Secret Service unless `secrets.mode` is `off`
+  ([secrets](secrets.md)). Each is spawned through `spawn.rs` with stdin
   piped, gets its hand-off (`BarHandoff`, `WallpaperHandoff`,
-  `PolkitHandoff`) as one JSON object and stdin closed; the wallpaper
-  starts first, then the bar, then the agent, all before autostart. The 1 s tick notices an exit;
+  `PolkitHandoff`, `SecretsHandoff`) as one JSON object and stdin
+  closed; the wallpaper starts first, then the bar, the agent and the
+  Secret Service, all before autostart.
+- **Autostart wait.** `Compositor::autostart` only asks while a wait is
+  open; the event loop runs the autostart commands and start presets,
+  in the same order, when it closes. Only `locus-secrets` opens one: its
+  stdout is a pipe read by a calloop source, and the wait closes on its
+  `ready` line, on its stdout closing (it gave way, failed or exited),
+  or after 1 s by the compositor clock (`secrets_not_ready`, checked by
+  a timer and the tick). A failed spawn or `Disabled` opens none.
+  Frames, input and IPC keep running meanwhile. Once per session:
+  autostart has run before any restart. The time waited is logged at
+  debug level.
+- **Supervision.** The 1 s tick notices an exit;
   restarts wait 1 s doubling to 30 s, reset after 60 s alive; exit code
   3 or a failed spawn stops that client's supervision. Times come from
   the compositor clock.

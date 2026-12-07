@@ -6,7 +6,8 @@
 //! and closes it; `--config FILE` reads the same object from a file. The
 //! agent registers with polkit for its login session on the system bus
 //! ([`agent`]). Each request dims every output with a full-screen
-//! `overlay` layer and shows a card on the focused output ([`ui`]): the
+//! `overlay` layer and shows a card on the focused output ([`ui`],
+//! drawn by `locus-prompt`): the
 //! message, what asks, and a password field that shows no characters,
 //! only a padlock that pulses on each key. Enter checks the password
 //! through polkit's helper ([`helper`]), Esc cancels, Tab picks another
@@ -21,10 +22,10 @@ pub mod agent;
 mod error;
 pub mod helper;
 pub mod identity;
-pub mod ipc;
-pub mod secret;
 pub mod session;
 pub mod ui;
+
+pub use locus_prompt::secret;
 
 use std::io::Read;
 
@@ -88,6 +89,6 @@ pub fn run(handoff: &PolkitHandoff) -> Result<(), PolkitError> {
         handoff,
         channel,
         helper::HelperPaths::from_env(|name| std::env::var_os(name)),
-        ui::text::Text::system(),
+        locus_prompt::ui::text::Text::system(),
     )
 }

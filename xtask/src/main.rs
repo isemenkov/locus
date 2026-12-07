@@ -32,11 +32,11 @@ commands:
           advisories from a fresh database; changes nothing
   snap    cargo insta review [args...]
   template  build and test config-template/ against this checkout
-  run-nested  run locus with the default config, its bar, wallpaper and polkit
-          clients in a winit window
+  run-nested  run locus with the default config, its bar, wallpaper, polkit
+          and secrets clients in a winit window
   install [--prefix /usr/local] [--destdir DIR]
-          build locus, locus-bar, locus-wallpaper, locus-polkit and locusctl in
-          release
+          build locus, locus-bar, locus-wallpaper, locus-polkit, locus-secrets
+          and locusctl in release
           and install them
           with locus-session, the session entry, the portals file and the
           licences
@@ -174,9 +174,9 @@ pub(crate) fn cargo(args: &[&str]) -> Result<()> {
     Ok(())
 }
 
-/// Builds `locus-bar`, `locus-wallpaper` and `locus-polkit` and runs
-/// `locus` with `LOCUS_BAR`, `LOCUS_WALLPAPER` and `LOCUS_POLKIT`
-/// pointing at them, so the nested session uses the clients of this
+/// Builds `locus-bar`, `locus-wallpaper`, `locus-polkit` and
+/// `locus-secrets` and runs `locus` with `LOCUS_BAR`, `LOCUS_WALLPAPER`,
+/// `LOCUS_POLKIT` and `LOCUS_SECRETS` pointing at them, so the nested session uses the clients of this
 /// checkout.
 fn run_nested() -> Result<()> {
     cargo(&[
@@ -187,17 +187,21 @@ fn run_nested() -> Result<()> {
         "locus-wallpaper",
         "-p",
         "locus-polkit",
+        "-p",
+        "locus-secrets",
     ])?;
     let target = target_dir();
     let bar = target.join("debug").join("locus-bar");
     let wallpaper = target.join("debug").join("locus-wallpaper");
     let polkit = target.join("debug").join("locus-polkit");
+    let secrets = target.join("debug").join("locus-secrets");
     let args = ["run", "-p", "locus", "--features", "winit"];
     println!(
-        "$ LOCUS_BAR={} LOCUS_WALLPAPER={} LOCUS_POLKIT={} cargo {}",
+        "$ LOCUS_BAR={} LOCUS_WALLPAPER={} LOCUS_POLKIT={} LOCUS_SECRETS={} cargo {}",
         bar.display(),
         wallpaper.display(),
         polkit.display(),
+        secrets.display(),
         args.join(" ")
     );
     let status = Command::new(cargo_bin())
@@ -205,6 +209,7 @@ fn run_nested() -> Result<()> {
         .env("LOCUS_BAR", &bar)
         .env("LOCUS_WALLPAPER", &wallpaper)
         .env("LOCUS_POLKIT", &polkit)
+        .env("LOCUS_SECRETS", &secrets)
         .status()
         .context("spawning cargo run")?;
     if !status.success() {

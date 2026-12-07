@@ -24,20 +24,21 @@ pub enum Request { Version, State, Workspaces, Windows, Action { action: Action 
 #[serde(tag = "type", rename_all = "snake_case")] #[non_exhaustive]
 pub enum Message { Version { protocol: u32, compositor: String },
                    State { state: StateSnapshot, xwayland: Option<XwaylandStatus>,
-                           keyboard: Option<KeyboardLayout>, toplevels: Vec<ToplevelStatus> },
+                           keyboard: Option<KeyboardLayout>, toplevels: Vec<ToplevelStatus>,
+                           locked: bool },
                    Workspaces { workspaces: Vec<WorkspaceSnapshot> }, Windows { windows: Vec<WindowInfo> },
                    Ok, Subscribed { topics: Vec<Topic> }, Error(IpcError), Event { event: Event },
                    BarTexts { texts: BTreeMap<String, String> },
                    FrameStats { outputs: Vec<OutputFrameStats> }, LogFilter { filter: String } }
 
 // Mirrors StateChange variant for variant (From<StateChange> is an exhaustive
-// match), plus BarTextChanged and KeyboardLayoutChanged, which are no
-// window-management state.
+// match), plus BarTextChanged, KeyboardLayoutChanged and LockChanged, which
+// are no window-management state.
 pub enum Event { WorkspaceFocused, LayoutChanged, FocusChanged, TitleChanged, TrackChanged,
                  ScratchpadChanged, Urgent, OutputsChanged, BarTextChanged { name, text },
-                 KeyboardLayoutChanged { layout: KeyboardLayout } }
+                 KeyboardLayoutChanged { layout: KeyboardLayout }, LockChanged { locked: bool } }
 pub enum Topic { Workspace, Layout, Focus, Title, Track, Scratchpad, Urgent, Outputs, BarText,
-                 Keyboard, All }
+                 Keyboard, Lock, All }
 pub struct KeyboardLayout { pub index: u32, pub short: String, pub name: String }
 
 pub struct Envelope<T> { pub v: u32, pub id: Option<u64>, #[serde(flatten)] pub body: T }
@@ -109,6 +110,11 @@ pub struct IpcError { pub code: ErrorCode, pub message: String }   // "{code}: {
   the `next_keyboard_layout` / `prev_keyboard_layout` actions, sends
   `keyboard_layout_changed` (topic `keyboard`). Additive: no
   `PROTOCOL_VERSION` bump.
+- **Session lock** (change 061). `state` carries `locked` (a screen
+  locker holds the session; `false` when an older compositor leaves it
+  out); `lock` and `unlock` of `ext_session_lock_v1` send
+  `lock_changed {locked}` (topic `lock`). `locus-secrets` follows it to
+  lock its keyrings. Additive: no `PROTOCOL_VERSION` bump.
 - **Frame statistics** (step 16). `frame_stats {reset}` replies
   `frame_stats {outputs}`: per output in connection order its name,
   `frames` (at most 600), and `cpu_us`, `damage` (share of the output,

@@ -1,5 +1,6 @@
 ---
 source: crates/locus/tests/default_config.rs
+assertion_line: 78
 expression: config
 ---
 {
@@ -723,5 +724,9 @@ expression: config
     "text": null,
     "accent": null,
     "error": null
+  },
+  "secrets": {
+    "mode": "auto",
+    "lock_on_session_lock": true
   }
 }

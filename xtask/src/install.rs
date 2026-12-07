@@ -6,11 +6,12 @@ use std::process::Command;
 
 use anyhow::{Context, Result, bail};
 
-const BINARIES: [&str; 5] = [
+const BINARIES: [&str; 6] = [
     "locus",
     "locus-bar",
     "locus-wallpaper",
     "locus-polkit",
+    "locus-secrets",
     "locusctl",
 ];
 
@@ -187,6 +188,7 @@ mod tests {
                 "755 usr/bin/locus",
                 "755 usr/bin/locus-bar",
                 "755 usr/bin/locus-polkit",
+                "755 usr/bin/locus-secrets",
                 "755 usr/bin/locus-session",
                 "755 usr/bin/locus-wallpaper",
                 "755 usr/bin/locusctl",

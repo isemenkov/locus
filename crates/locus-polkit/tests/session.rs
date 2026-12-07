@@ -227,23 +227,17 @@ fn tab_cycles_users_and_restarts_the_helper() {
     );
     typed(&mut a, "x");
     assert_eq!(
-        key(&mut a, Key::NextUser),
+        key(&mut a, Key::Next),
         [E::Stop, E::Start(2, "root".into())]
     );
     assert!(a.shown().unwrap().secret.is_empty());
-    key(&mut a, Key::NextUser);
+    key(&mut a, Key::Next);
     assert_eq!(a.shown().unwrap().user().name, "bob");
-    assert_eq!(
-        key(&mut a, Key::NextUser),
-        [E::Stop, E::Start(4, "ann".into())]
-    );
-    assert_eq!(
-        key(&mut a, Key::PrevUser),
-        [E::Stop, E::Start(5, "bob".into())]
-    );
+    assert_eq!(key(&mut a, Key::Next), [E::Stop, E::Start(4, "ann".into())]);
+    assert_eq!(key(&mut a, Key::Prev), [E::Stop, E::Start(5, "bob".into())]);
     let mut single = Agent::new();
     run(&mut single, Event::Begin(1, request("c1", &["ann"])));
-    assert_eq!(key(&mut single, Key::NextUser), []);
+    assert_eq!(key(&mut single, Key::Next), []);
 }
 
 #[test]
