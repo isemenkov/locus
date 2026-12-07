@@ -7,6 +7,17 @@ pins one release through its `tag`; `locus-bar`, `locus-wallpaper` and
 `locus-polkit` must come from the same one. Every change has its own version; versions marked
 `(untagged)` have no tag and are reached only through a branch or commit.
 
+## [0.6.14] - 2026-12-07 (untagged)
+
+### Security
+
+- `serde_json` moves from 1.0.154 to 1.0.157, which fixes
+  RUSTSEC-2026-0650 (input nesting through `RawValue` could bypass the
+  depth limit and overflow the stack, reachable from IPC client lines)
+  and RUSTSEC-2026-0649 (`RawValue` deserialized from a `Map` skipped
+  JSON validation).
+- The yanked `pin-project-lite` 0.2.18 is replaced by 0.2.19.
+
 ## [0.6.13] - 2026-11-30 (untagged)
 
 ### Fixed
