@@ -55,8 +55,49 @@ fn kde_manager_defaults_to_server() {
     client.roundtrip(&mut h.comp);
     assert_eq!(
         client.data.log.last().map(String::as_str),
+        Some("kde mode Some(Client)")
+    );
+    decoration.request_mode(org_kde_kwin_server_decoration::Mode::Server);
+    client.roundtrip(&mut h.comp);
+    assert_eq!(
+        client.data.log.last().map(String::as_str),
         Some("kde mode Some(Server)")
     );
+}
+
+#[test]
+fn kde_request_loop_settles() {
+    let mut h = Harness::new(config().build());
+    let mut client = h.client();
+    let window = client.toplevel(&mut h.comp, "a");
+    let manager: OrgKdeKwinServerDecorationManager = client.bind(1, ());
+    client.roundtrip(&mut h.comp);
+    let decoration = manager.create(&window.surface, client.qh(), ());
+    decoration.request_mode(org_kde_kwin_server_decoration::Mode::Client);
+    let mut answered = 0;
+    for _ in 0..5 {
+        client.roundtrip(&mut h.comp);
+        let modes: Vec<String> = client
+            .data
+            .log
+            .iter()
+            .filter(|e| e.starts_with("kde mode "))
+            .cloned()
+            .collect();
+        for mode in &modes[answered..] {
+            if mode != "kde mode Some(Client)" {
+                decoration.request_mode(org_kde_kwin_server_decoration::Mode::Client);
+            }
+        }
+        answered = modes.len();
+    }
+    let modes: Vec<&String> = client
+        .data
+        .log
+        .iter()
+        .filter(|e| e.starts_with("kde mode "))
+        .collect();
+    assert_eq!(modes, ["kde mode Some(Client)"]);
 }
 
 impl Dispatch<ZxdgDecorationManagerV1, ()> for ClientData {

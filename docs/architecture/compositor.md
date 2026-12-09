@@ -32,7 +32,8 @@ locus-compositor/src/
                     selection (data device, primary selection, ext + wlr data control, DnD icon),
                     layer_shell (zwlr_layer_shell_v1: LayerMap per output, exclusive zones, popups),
                     cursor_shape (wp_cursor_shape_v1), dmabuf (zwp_linux_dmabuf_v1, import by the backend),
-                    decoration (xdg + KDE, server side always), activation (xdg_activation_v1),
+                    decoration (xdg server side always; KDE server by default, echoes the mode
+                    asked), activation (xdg_activation_v1),
                     viewporter, fractional_scale, presentation, session_lock (ext_session_lock_v1),
                     idle (ext_idle_notify_v1, zwp_idle_inhibit_manager_v1), pointer_constraints
                     (+ relative_pointer), screencopy (zwlr_screencopy_manager_v1 v3) and output_power
@@ -164,8 +165,13 @@ locus-compositor/src/
   open to every client (no security context yet). Client drag-and-drop is
   Smithay's `DnDGrab`; the icon is drawn above everything but the cursor,
   at the cursor plus the offset the client attached it with.
-- **Window protocols.** Decorations are server side always (xdg and KDE
-  managers); no titlebar is drawn, borders are the decoration.
+- **Window protocols.** Decorations: xdg-decoration is server side
+  always; no titlebar is drawn, borders are the decoration. The KDE
+  manager advertises `Server` as its default (Qt follows it) and answers
+  `request_mode` with the mode asked, as KWin and wlroots do: GTK3 binds
+  only the KDE manager, draws its own decorations whatever the answer,
+  and asks again whenever the answer differs, so forcing `Server` made
+  it loop for the window's lifetime.
   `xdg_activation_v1`: a token is fresh when created with a serial of the
   latest press (or newer) by the client that had the focus for it, or
   when Locus exported it to a child it spawned (`XDG_ACTIVATION_TOKEN`

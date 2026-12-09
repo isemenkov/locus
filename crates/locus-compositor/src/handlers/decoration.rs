@@ -1,13 +1,11 @@
-//! Server-side decorations, always: Locus borders are the decoration and
-//! take space in `wm`, so client titlebars and shadows would only break
-//! gaps and alignment. No titlebar is drawn.
+//! Server-side decorations: Locus borders are the decoration and take
+//! space in `wm`, so client titlebars and shadows would only break gaps
+//! and alignment. No titlebar is drawn. xdg-decoration is always server
+//! side. The KDE manager defaults to server side but echoes the mode a
+//! client asks for (Smithay's default handler): GTK3 asks again whenever
+//! the answer differs, so forcing `Server` loops forever.
 
 use smithay::reexports::wayland_protocols::xdg::decoration::zv1::server::zxdg_toplevel_decoration_v1::Mode;
-use smithay::reexports::wayland_protocols_misc::server_decoration::server::org_kde_kwin_server_decoration::{
-    Mode as KdeMode, OrgKdeKwinServerDecoration,
-};
-use smithay::reexports::wayland_server::WEnum;
-use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
 use smithay::wayland::shell::kde::decoration::{KdeDecorationHandler, KdeDecorationState};
 use smithay::wayland::shell::xdg::ToplevelSurface;
 use smithay::wayland::shell::xdg::decoration::XdgDecorationHandler;
@@ -39,15 +37,6 @@ fn server_side(toplevel: &ToplevelSurface) {
 impl KdeDecorationHandler for LocusState {
     fn kde_decoration_state(&self) -> &KdeDecorationState {
         &self.kde_decoration_state
-    }
-
-    fn request_mode(
-        &mut self,
-        _surface: &WlSurface,
-        decoration: &OrgKdeKwinServerDecoration,
-        _mode: WEnum<KdeMode>,
-    ) {
-        decoration.mode(KdeMode::Server);
     }
 }
 

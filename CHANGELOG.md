@@ -7,6 +7,16 @@ pins one release through its `tag`; `locus-bar`, `locus-wallpaper` and
 `locus-polkit` must come from the same one. Every change has its own version; versions marked
 `(untagged)` have no tag and are reached only through a branch or commit.
 
+## [0.7.1] - 2026-12-09 (untagged)
+
+### Fixed
+
+- GTK3 apps that ask for client-side decorations through the KDE
+  decoration protocol (Tauri apps such as Gramdy) no longer blink or
+  keep the CPU busy: Locus answered every such request with server-side
+  decorations, and GTK3 asked again forever. Locus now answers with the
+  mode the app asks for; the default stays server side.
+
 ## [0.7.0] - 2026-12-07 (untagged)
 
 ### Added

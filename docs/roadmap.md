@@ -231,6 +231,7 @@ is added with status `planned` and updated when the change lands.
 | 060 | Mutation runs start a Hetzner server only for a commit whose `CI` succeeded (waiting for a running one); `CI` fails when a pure-crate test takes over half its mutants time limit | [060-mutants-baseline-gate](plans/changes/060-mutants-baseline-gate.md) | implemented, cloud check pending |
 | 061 | Locus's own Secret Service, `locus-secrets`: encrypted keyrings for libsecret apps, unlock prompt on the polkit card (UI moved to a shared `locus-prompt` crate), on by default unless another keyring is running or activatable | [061-secret-service](plans/changes/061-secret-service.md) | implemented, hand check pending |
 | 062 | `serde_json` 1.0.154 is vulnerable (RUSTSEC-2026-0649, -0650) and `pin-project-lite` 0.2.18 yanked (`cargo deny` fails): move both to fixed releases | [062-serde-json-advisories](plans/changes/062-serde-json-advisories.md) | done |
+| 063 | GTK3 apps (Gramdy, Tauri) blink and both sides spin: Locus answers every KDE decoration `request_mode(Client)` with `Server` and GTK3 asks again forever; answer with the mode asked | [063-kde-decoration-echo](plans/changes/063-kde-decoration-echo.md) | implemented, hand check pending |
 
 ## Dependency notes
 Steps 1-7 are pure crates: build and test without GPU, seat or Wayland
