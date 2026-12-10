@@ -2,6 +2,8 @@
 
 mod common;
 
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use common::{Anchor, Harness, OUTPUT, config};
@@ -56,6 +58,33 @@ fn an_idle_session_renders_nothing() {
         h.idle();
     }
     assert_eq!(h.comp.renders(), renders, "5 s idle rendered frames");
+}
+
+/// A window no one captures gets no frame callbacks while hidden, so its
+/// client idles.
+#[test]
+fn a_hidden_window_gets_no_frame_callbacks() {
+    let mut h = still();
+    let mut ipc = h.ipc();
+    let mut client = h.client();
+    let window = client.toplevel(&mut h.comp, "a");
+    client.draw(&mut h.comp, &window.surface, 600, 1076);
+    let reply = ipc.request(
+        &mut h.comp,
+        json!({"type": "action", "action": {"type": "focus_workspace", "args": {"number": 2}}}),
+    );
+    assert_eq!(reply["type"], "ok");
+    h.idle();
+    let done = Arc::new(AtomicBool::new(false));
+    window.surface.frame(client.qh(), Arc::clone(&done));
+    client.draw(&mut h.comp, &window.surface, 600, 1076);
+    for _ in 0..50 {
+        h.clock.advance(Duration::from_millis(100));
+        h.comp.tick();
+        h.idle();
+    }
+    client.roundtrip(&mut h.comp);
+    assert!(!done.load(Ordering::SeqCst));
 }
 
 #[test]

@@ -13,6 +13,7 @@ mod common;
 
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use common::{
@@ -27,6 +28,20 @@ use wayland_client::protocol::wl_data_device_manager::WlDataDeviceManager;
 use wayland_client::protocol::wl_data_offer::WlDataOffer;
 use wayland_client::protocol::wl_data_source::WlDataSource;
 use wayland_client::{Connection, Dispatch, QueueHandle, delegate_noop, event_created_child};
+use wayland_protocols::ext::foreign_toplevel_list::v1::client::{
+    ext_foreign_toplevel_handle_v1::ExtForeignToplevelHandleV1,
+    ext_foreign_toplevel_list_v1::{self, ExtForeignToplevelListV1},
+};
+use wayland_protocols::ext::image_capture_source::v1::client::{
+    ext_foreign_toplevel_image_capture_source_manager_v1::ExtForeignToplevelImageCaptureSourceManagerV1,
+    ext_image_capture_source_v1::ExtImageCaptureSourceV1,
+    ext_output_image_capture_source_manager_v1::ExtOutputImageCaptureSourceManagerV1,
+};
+use wayland_protocols::ext::image_copy_capture::v1::client::{
+    ext_image_copy_capture_frame_v1::ExtImageCopyCaptureFrameV1,
+    ext_image_copy_capture_manager_v1::{ExtImageCopyCaptureManagerV1, Options},
+    ext_image_copy_capture_session_v1::ExtImageCopyCaptureSessionV1,
+};
 use wayland_protocols_wlr::screencopy::v1::client::{
     zwlr_screencopy_frame_v1::ZwlrScreencopyFrameV1,
     zwlr_screencopy_manager_v1::ZwlrScreencopyManagerV1,
@@ -37,6 +52,34 @@ delegate_noop!(ClientData: ignore WlDataSource);
 delegate_noop!(ClientData: ignore WlDataOffer);
 delegate_noop!(ClientData: ignore ZwlrScreencopyManagerV1);
 delegate_noop!(ClientData: ignore ZwlrScreencopyFrameV1);
+delegate_noop!(ClientData: ExtImageCaptureSourceV1);
+delegate_noop!(ClientData: ExtOutputImageCaptureSourceManagerV1);
+delegate_noop!(ClientData: ExtForeignToplevelImageCaptureSourceManagerV1);
+delegate_noop!(ClientData: ExtImageCopyCaptureManagerV1);
+delegate_noop!(ClientData: ignore ExtImageCopyCaptureSessionV1);
+delegate_noop!(ClientData: ignore ExtImageCopyCaptureFrameV1);
+delegate_noop!(ClientData: ignore ExtForeignToplevelHandleV1);
+
+type Handles = Arc<Mutex<Vec<ExtForeignToplevelHandleV1>>>;
+
+impl Dispatch<ExtForeignToplevelListV1, Handles> for ClientData {
+    fn event(
+        _: &mut Self,
+        _: &ExtForeignToplevelListV1,
+        event: ext_foreign_toplevel_list_v1::Event,
+        handles: &Handles,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+        if let ext_foreign_toplevel_list_v1::Event::Toplevel { toplevel } = event {
+            handles.lock().unwrap().push(toplevel);
+        }
+    }
+
+    event_created_child!(ClientData, ExtForeignToplevelListV1, [
+        ext_foreign_toplevel_list_v1::EVT_TOPLEVEL_OPCODE => (ExtForeignToplevelHandleV1, ()),
+    ]);
+}
 
 impl Dispatch<WlDataDevice, ()> for ClientData {
     fn event(
@@ -326,6 +369,61 @@ fn a_client_vanishing_mid_capture() {
     still_serving(&mut h);
 }
 
+/// Sessions on the first output and on every listed window.
+fn capture_sessions(h: &mut Harness, client: &mut Client) -> Vec<ExtImageCopyCaptureSessionV1> {
+    let handles = Handles::default();
+    let _list: ExtForeignToplevelListV1 = client.bind(1, Arc::clone(&handles));
+    client.roundtrip(&mut h.comp);
+    let outputs: ExtOutputImageCaptureSourceManagerV1 = client.bind(1, ());
+    let windows: ExtForeignToplevelImageCaptureSourceManagerV1 = client.bind(1, ());
+    let output = client.outputs()[0].clone();
+    let mut sources = vec![outputs.create_source(&output, client.qh(), ())];
+    for handle in handles.lock().unwrap().iter() {
+        sources.push(windows.create_source(handle, client.qh(), ()));
+    }
+    let manager: ExtImageCopyCaptureManagerV1 = client.bind(1, ());
+    sources
+        .iter()
+        .map(|source| manager.create_session(source, Options::PaintCursors, client.qh(), ()))
+        .collect()
+}
+
+#[test]
+fn a_client_vanishing_mid_image_copy_capture() {
+    for fence in [None, Some(false)] {
+        let mut h = Harness::new(config().build());
+        h.comp.capture_fences(fence);
+        let mut app = h.client();
+        window(&mut h, &mut app, "a");
+        let mut client = h.client();
+        let sessions = capture_sessions(&mut h, &mut client);
+        assert_eq!(sessions.len(), 2);
+        let (buffer, _file) = client.shm_buffer(
+            1920,
+            1080,
+            wayland_client::protocol::wl_shm::Format::Xrgb8888,
+        );
+        for session in &sessions {
+            for _ in 0..2 {
+                let frame = session.create_frame(client.qh(), ());
+                frame.attach_buffer(&buffer);
+                frame.capture();
+                client.roundtrip(&mut h.comp);
+                frame.destroy();
+            }
+            let frame = session.create_frame(client.qh(), ());
+            frame.attach_buffer(&buffer);
+            frame.capture();
+        }
+        client.flush();
+        h.comp.dispatch(Duration::ZERO).unwrap();
+        drop(client);
+        h.idle();
+        h.comp.signal_capture_fences();
+        still_serving(&mut h);
+    }
+}
+
 #[test]
 fn a_client_vanishing_with_the_clipboard() {
     let mut h = Harness::new(config().default_width(0.5).build());
@@ -464,6 +562,13 @@ mod randomised {
         Commit(usize, usize, Option<(i32, i32)>),
         AckStale(usize, usize),
         Popup(usize, usize),
+        /// Sessions on the output and every window, for the other ops to
+        /// capture.
+        Sessions(usize),
+        /// Captures into a buffer of that size.
+        Capture(usize, usize, (i32, i32)),
+        EndFrame(usize, usize),
+        EndSession(usize, usize),
         Disconnect(usize),
         Action(usize),
     }
@@ -481,14 +586,99 @@ mod randomised {
                 .prop_map(|(c, w, s)| Op::Commit(c, w, s)),
             1 => (c.clone(), w.clone()).prop_map(|(c, w)| Op::AckStale(c, w)),
             2 => (c.clone(), w.clone()).prop_map(|(c, w)| Op::Popup(c, w)),
+            1 => c.clone().prop_map(Op::Sessions),
+            3 => (c.clone(), w.clone(), prop_oneof![
+                Just((1920, 1080)),
+                Just((960, 1080)),
+                (1..2500i32, 1..1500i32),
+            ])
+                .prop_map(|(c, w, s)| Op::Capture(c, w, s)),
+            2 => (c.clone(), w.clone()).prop_map(|(c, w)| Op::EndFrame(c, w)),
+            1 => (c.clone(), w.clone()).prop_map(|(c, w)| Op::EndSession(c, w)),
             1 => c.clone().prop_map(Op::Disconnect),
             3 => (0..8usize).prop_map(Op::Action),
         ]
     }
 
+    impl Op {
+        fn client(&self) -> Option<usize> {
+            match self {
+                Op::Toplevel(c)
+                | Op::Destroy(c, _)
+                | Op::SetParent(c, _, _)
+                | Op::SetTitle(c, _, _)
+                | Op::FixedSize(c, _, _)
+                | Op::Commit(c, _, _)
+                | Op::AckStale(c, _)
+                | Op::Popup(c, _)
+                | Op::Sessions(c)
+                | Op::Capture(c, _, _)
+                | Op::EndFrame(c, _)
+                | Op::EndSession(c, _)
+                | Op::Disconnect(c) => Some(*c),
+                Op::Action(_) => None,
+            }
+        }
+    }
+
+    fn pick(index: usize, len: usize) -> Option<usize> {
+        index.checked_rem(len)
+    }
+
     struct Slot {
         client: Option<Client>,
         windows: Vec<Toplevel>,
+        sessions: Vec<(
+            ExtImageCopyCaptureSessionV1,
+            Option<ExtImageCopyCaptureFrameV1>,
+        )>,
+    }
+
+    impl Slot {
+        fn gone(&mut self) {
+            self.client = None;
+            self.windows.clear();
+            self.sessions.clear();
+        }
+
+        fn capture(&mut self, h: &mut Harness, op: &Op) {
+            let Some(client) = self.client.as_mut() else {
+                return;
+            };
+            match op {
+                Op::Sessions(_) => {
+                    let sessions = capture_sessions(h, client);
+                    self.sessions
+                        .extend(sessions.into_iter().map(|session| (session, None)));
+                }
+                Op::Capture(_, s, (width, height)) => {
+                    if let Some(i) = pick(*s, self.sessions.len()) {
+                        let (session, frame) = &mut self.sessions[i];
+                        if let Some(frame) = frame.take() {
+                            frame.destroy();
+                        }
+                        let buffer = client.buffer(*width, *height);
+                        let next = session.create_frame(client.qh(), ());
+                        next.attach_buffer(&buffer);
+                        next.capture();
+                        *frame = Some(next);
+                    }
+                }
+                Op::EndFrame(_, s) => {
+                    if let Some(i) = pick(*s, self.sessions.len())
+                        && let Some(frame) = self.sessions[i].1.take()
+                    {
+                        frame.destroy();
+                    }
+                }
+                Op::EndSession(_, s) => {
+                    if let Some(i) = pick(*s, self.sessions.len()) {
+                        self.sessions.remove(i).0.destroy();
+                    }
+                }
+                _ => {}
+            }
+        }
     }
 
     const ACTIONS: [&str; 8] = [
@@ -564,33 +754,24 @@ mod randomised {
             .map(|_| Slot {
                 client: Some(h.client()),
                 windows: Vec::new(),
+                sessions: Vec::new(),
             })
             .collect();
         for (step, op) in ops.iter().enumerate() {
-            let c = match op {
-                Op::Toplevel(c)
-                | Op::Destroy(c, _)
-                | Op::SetParent(c, _, _)
-                | Op::SetTitle(c, _, _)
-                | Op::FixedSize(c, _, _)
-                | Op::Commit(c, _, _)
-                | Op::AckStale(c, _)
-                | Op::Popup(c, _)
-                | Op::Disconnect(c) => *c,
-                Op::Action(a) => {
-                    let line = format!(r#"{{"v":1,"type":"action","action":{}}}"#, ACTIONS[*a]);
-                    ipc.send_raw(&mut h.comp, line.as_bytes());
-                    h.idle();
-                    ipc.drain(&mut h.comp);
-                    h.comp.wm().check_invariants();
-                    continue;
-                }
+            if let Op::Action(a) = op {
+                let line = format!(r#"{{"v":1,"type":"action","action":{}}}"#, ACTIONS[*a]);
+                ipc.send_raw(&mut h.comp, line.as_bytes());
+                h.idle();
+                ipc.drain(&mut h.comp);
+                h.comp.wm().check_invariants();
+            }
+            let Some(c) = op.client() else {
+                continue;
             };
             let slot = &mut slots[c];
             let Some(client) = slot.client.as_mut() else {
                 continue;
             };
-            let pick = |w: usize, n: usize| (n > 0).then(|| w % n);
             match op {
                 Op::Toplevel(_) => {
                     let window = toplevel(client, &format!("app-{c}-{step}"));
@@ -640,17 +821,16 @@ mod randomised {
                         popup(client, &slot.windows[i], step % 2 == 0);
                     }
                 }
-                Op::Disconnect(_) => {
-                    slot.client = None;
-                    slot.windows.clear();
+                Op::Sessions(_) | Op::Capture(..) | Op::EndFrame(..) | Op::EndSession(..) => {
+                    slot.capture(&mut h, op);
                 }
+                Op::Disconnect(_) => slot.gone(),
                 Op::Action(_) => unreachable!(),
             }
             if let Some(client) = slot.client.as_mut()
                 && client.try_roundtrip(&mut h.comp).is_err()
             {
-                slot.client = None;
-                slot.windows.clear();
+                slot.gone();
             }
             h.idle();
             h.comp.wm().check_invariants();

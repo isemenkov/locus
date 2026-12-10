@@ -94,6 +94,21 @@ pub(crate) struct Surface {
     pub(crate) offset: utils::Point<i32, utils::Logical>,
 }
 
+/// One window without decorations, its content at the origin.
+pub(crate) struct WindowPicture {
+    #[cfg_attr(
+        not(feature = "test-support"),
+        allow(dead_code, reason = "the headless backend records it for tests")
+    )]
+    pub(crate) window: WindowId,
+    pub(crate) surface: Surface,
+    /// Its popups that have a buffer, bottom to top, each with its
+    /// surface's top-left.
+    pub(crate) popups: Vec<(WlSurface, utils::Point<f64, utils::Logical>)>,
+    pub(crate) cursor: Option<CursorDraw>,
+    pub(crate) scale: f64,
+}
+
 impl Frame {
     /// The root of every surface tree drawn: windows and their popups,
     /// layer surfaces and theirs, the cursor and the drag icon.
@@ -357,6 +372,12 @@ fn cursor(state: &mut LocusState, index: usize) -> Option<CursorDraw> {
     let local = position - entry.rect.origin.to_vector();
     let at = utils::Point::from((local.x, local.y));
     let scale = entry.output.current_scale().fractional_scale();
+    let image = cursor_image(state, scale)?;
+    Some(CursorDraw { at, image })
+}
+
+/// What the cursor looks like at `scale`; `None` when a client hid it.
+fn cursor_image(state: &mut LocusState, scale: f64) -> Option<CursorImage> {
     let image = match &state.cursor_status {
         CursorImageStatus::Hidden => return None,
         CursorImageStatus::Named(icon) => CursorImage::Named {
@@ -381,7 +402,40 @@ fn cursor(state: &mut LocusState, index: usize) -> Option<CursorDraw> {
             }
         }
     };
-    Some(CursorDraw { at, image })
+    Some(image)
+}
+
+/// Window `id` alone at `scale`, as a capture shows it; with the cursor at
+/// `cursor` in its content. `None` once it unmapped.
+pub(crate) fn window_picture(
+    state: &mut LocusState,
+    id: WindowId,
+    scale: f64,
+    cursor: Option<locus_core::Point<locus_core::Logical>>,
+) -> Option<WindowPicture> {
+    let entry = state.windows.by_id(id)?;
+    let surface = entry.toplevel()?.wl_surface().clone();
+    let offset = entry.window.geometry().loc;
+    let popups = PopupManager::popups_for_surface(&surface)
+        .filter(|(popup, _)| mapped(popup.wl_surface()))
+        .map(|(popup, offset)| {
+            let at = (offset - popup.geometry().loc).to_f64();
+            (popup.wl_surface().clone(), at)
+        })
+        .collect();
+    let cursor = cursor.and_then(|at| {
+        Some(CursorDraw {
+            at: (at.x, at.y).into(),
+            image: cursor_image(state, scale)?,
+        })
+    });
+    Some(WindowPicture {
+        window: id,
+        surface: Surface { surface, offset },
+        popups,
+        cursor,
+        scale,
+    })
 }
 
 /// The output's mapped layer surfaces that have a buffer, in global

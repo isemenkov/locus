@@ -42,6 +42,7 @@ use smithay::wayland::xdg_activation::XdgActivationState;
 use smithay::wayland::compositor::CompositorState;
 use smithay::wayland::cursor_shape::CursorShapeManagerState;
 use smithay::wayland::dmabuf::{DmabufGlobal, DmabufState};
+use smithay::wayland::foreign_toplevel_list::ForeignToplevelListState;
 use smithay::wayland::output::OutputManagerState;
 use smithay::wayland::selection::data_device::DataDeviceState;
 use smithay::wayland::selection::ext_data_control::DataControlState as ExtDataControlState;
@@ -57,14 +58,16 @@ use tracing::{debug_span, error, info, info_span, trace, warn};
 
 use crate::backend::AnyBackend;
 use crate::bindings::Keymap;
+use crate::capture::Captures;
 use crate::client_supervisor::{self, ClientSupervisor, Startup};
 use crate::cursor::Cursors;
 use crate::focus::GrabRoot;
 use crate::frame::{CursorDraw, CursorImage};
 use crate::frame_stats::{FrameStats, Sample};
 use crate::handlers::activation::Press;
+use crate::handlers::image_copy_capture::ImageCopyState;
 use crate::handlers::output_power::OutputPowerState;
-use crate::handlers::screencopy::ScreencopyState;
+use crate::handlers::screencopy;
 use crate::handlers::selection::DndIcon;
 use crate::handlers::session_lock::SessionLock;
 use crate::ipc_server::IpcServer;
@@ -241,7 +244,10 @@ pub(crate) struct LocusState {
     pub(crate) output_power: OutputPowerState,
     /// The surface whose pointer constraint was last looked at.
     pub(crate) constrained: Option<WlSurface>,
-    pub(crate) screencopy: ScreencopyState,
+    /// Captures of both protocols waiting for a frame or a fence.
+    pub(crate) captures: Captures,
+    pub(crate) image_copy: ImageCopyState,
+    pub(crate) foreign_toplevel_list: ForeignToplevelListState,
     /// A surface may need a new preferred scale.
     pub(crate) scales_stale: bool,
     pub(crate) windows: Windows,
@@ -337,7 +343,9 @@ impl LocusState {
         let session_lock_state = SessionLockManagerState::new::<Self, _>(&display, |_| true);
         let idle_notifier_state = IdleNotifierState::new(&display, handle.clone());
         let output_power = OutputPowerState::new(&display);
-        let screencopy = ScreencopyState::new(&display);
+        screencopy::create_global(&display);
+        let image_copy = ImageCopyState::new(&display);
+        let foreign_toplevel_list = ForeignToplevelListState::new::<Self>(&display);
         let activation_state = XdgActivationState::new::<Self>(&display);
         let kde_decoration_state =
             KdeDecorationState::new::<Self>(&display, KdeDefaultMode::Server);
@@ -394,7 +402,9 @@ impl LocusState {
             inhibitors: Vec::new(),
             output_power,
             constrained: None,
-            screencopy,
+            captures: Captures::default(),
+            image_copy,
+            foreign_toplevel_list,
             scales_stale: false,
             windows: Windows::default(),
             outputs: Vec::new(),
@@ -577,6 +587,7 @@ impl LocusState {
         self.backend.set_power(id, on);
         self.output_power.changed(id, on);
         if on {
+            self.image_copy.all_changed();
             self.schedule_frame(id);
         }
     }
@@ -740,7 +751,7 @@ impl LocusState {
         self.release_output_barriers(index);
         let entry = self.outputs.remove(index);
         self.output_power.removed(id);
-        self.fail_captures(Some(id));
+        self.fail_screencopies(Some(id));
         for window in self.windows.mapped_mut() {
             if window.outputs.remove(&id)
                 && let Some(toplevel) = window.toplevel()

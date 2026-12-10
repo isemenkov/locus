@@ -208,6 +208,15 @@ On a real session Locus exports `WAYLAND_DISPLAY`, `XDG_CURRENT_DESKTOP`,
 D-Bus and systemd activation environment when it starts, so the portal
 finds it.
 
+The portal asks what to share with a menu program: install one of
+`wmenu`, `wofi`, `rofi`, `bemenu`, `mew` or `fuzzel` and it lists your
+monitors and windows. When an app asks for monitors only, it runs `slurp`
+if installed and you click the monitor. A shared window is shown alone,
+without what covers it, and keeps updating on a hidden workspace or in a
+closed scratchpad. Locking the screen freezes the picture until you
+unlock. After updating Locus, log in again (or restart the portal) so the
+portal sees what the new version offers.
+
 Locking and blanking are left to `swaylock` and `swayidle`, e.g. as an
 autostart command:
 

@@ -16,6 +16,7 @@ use smithay::wayland::shell::xdg::{
 };
 use tracing::{debug, error, warn};
 
+use super::foreign_toplevel_list;
 use crate::convert;
 use crate::state::{ActiveGrab, LocusState};
 
@@ -137,6 +138,7 @@ impl XdgShellHandler for LocusState {
 
     fn toplevel_destroyed(&mut self, surface: ToplevelSurface) {
         if let Some(entry) = self.windows.remove(surface.wl_surface()) {
+            self.unlist_window(entry.listed);
             if let Some(id) = entry.id {
                 self.handle(Event::WindowUnmapped(id));
             }
@@ -145,6 +147,7 @@ impl XdgShellHandler for LocusState {
     }
 
     fn popup_destroyed(&mut self, _surface: PopupSurface) {
+        self.image_copy.windows_changed();
         self.schedule_all_frames();
         self.refresh_focus();
     }
@@ -194,6 +197,8 @@ impl LocusState {
             return;
         };
         if entry.has_buffer && !has_buffer {
+            let listed = entry.listed.take();
+            self.unlist_window(listed);
             self.windows.unmap(surface);
             self.handle(Event::WindowUnmapped(id));
             self.schedule_all_frames();
@@ -312,6 +317,7 @@ impl LocusState {
         };
         entry.props = Some(props.clone());
         let activation = entry.activation.take();
+        self.list_window(toplevel.wl_surface(), id, &props);
         self.handle(Event::WindowMapped { id, props });
         match activation {
             Some(true) => self.handle(Event::Action(locus_core::Action::FocusWindow(id))),
@@ -332,6 +338,9 @@ impl LocusState {
             return;
         }
         entry.props = Some(props.clone());
+        if let Some(listed) = &entry.listed {
+            foreign_toplevel_list::update(listed, &props);
+        }
         self.handle(Event::WindowPropsChanged { id, props });
     }
 

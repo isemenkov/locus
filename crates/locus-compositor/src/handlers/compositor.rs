@@ -45,10 +45,12 @@ impl CompositorHandler for LocusState {
             self.lock_commit(&root);
             if matches!(&self.cursor_status, CursorImageStatus::Surface(cursor) if *cursor == root)
             {
+                self.image_copy.cursor_changed();
                 self.schedule_cursor_frame();
             }
         }
         self.popups.commit(surface);
+        self.captured_window_commit(surface);
         if let Some(popup) = self.popups.find_popup(surface) {
             if let PopupKind::Xdg(popup) = popup
                 && !popup.is_initial_configure_sent()

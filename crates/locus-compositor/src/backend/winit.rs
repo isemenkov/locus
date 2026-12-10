@@ -4,6 +4,7 @@ use locus_render::gles::RenderCache;
 use locus_wm::Event;
 use smithay::backend::allocator::Fourcc;
 use smithay::backend::allocator::dmabuf::Dmabuf;
+use smithay::backend::drm::DrmNode;
 use smithay::backend::egl::EGLDevice;
 use smithay::backend::input::{
     AbsolutePositionEvent, ButtonState, Event as _, InputEvent, KeyboardKeyEvent,
@@ -21,8 +22,8 @@ use smithay::wayland::dmabuf::{DmabufFeedback, DmabufFeedbackBuilder};
 use tracing::{debug, info, warn};
 
 use super::{AnyBackend, Backend, Rendered, elements};
-use crate::capture::{Capture, CaptureError};
-use crate::frame::Frame;
+use crate::capture::{Capture, CaptureDmabuf, CaptureError};
+use crate::frame::{Frame, WindowPicture};
 use crate::pointer::{self, PointerInput};
 use crate::state::LocusState;
 use crate::{CompositorError, OutputSpec, convert};
@@ -38,6 +39,7 @@ pub(crate) struct Winit {
     damage: Option<OutputDamageTracker>,
     cache: RenderCache,
     dmabuf: Option<DmabufFeedback>,
+    capture_dmabuf: Option<CaptureDmabuf>,
 }
 
 fn backend_error(err: impl std::fmt::Display) -> CompositorError {
@@ -70,29 +72,34 @@ pub(crate) fn init(
         .insert_source(source, |event, (), state| state.winit_event(&event))
         .map_err(backend_error)?;
     let spec = spec(&backend);
-    let dmabuf = dmabuf_feedback(&mut backend);
+    let node = render_node(&mut backend);
+    let dmabuf = node.and_then(|node| dmabuf_feedback(node, backend.renderer()));
+    let capture_dmabuf =
+        node.and_then(|node| elements::capture_dmabuf(node.dev_id(), backend.renderer()));
     Ok((
         Winit {
             backend,
             damage: None,
             cache,
             dmabuf,
+            capture_dmabuf,
         },
         spec,
     ))
 }
 
-/// The host GPU's render node and the formats our context imports, when
-/// EGL can name the node.
-fn dmabuf_feedback(backend: &mut WinitGraphicsBackend<GlesRenderer>) -> Option<DmabufFeedback> {
-    let renderer = backend.renderer();
-    let node = EGLDevice::device_for_display(renderer.egl_context().display())
+/// The host GPU's render node, when EGL can name it.
+fn render_node(backend: &mut WinitGraphicsBackend<GlesRenderer>) -> Option<DrmNode> {
+    EGLDevice::device_for_display(backend.renderer().egl_context().display())
         .and_then(|device| device.try_get_render_node())
         .inspect_err(|err| info!(%err, "no render node for the host GPU; no dmabuf"))
         .ok()
-        .flatten()?;
-    let formats = renderer.dmabuf_formats();
-    DmabufFeedbackBuilder::new(node.dev_id(), formats)
+        .flatten()
+}
+
+/// `node` and the formats our context imports.
+fn dmabuf_feedback(node: DrmNode, renderer: &GlesRenderer) -> Option<DmabufFeedback> {
+    DmabufFeedbackBuilder::new(node.dev_id(), renderer.dmabuf_formats())
         .build()
         .inspect_err(|err| warn!(%err, "dmabuf feedback"))
         .ok()
@@ -246,8 +253,21 @@ impl Backend for Winit {
         )
     }
 
+    fn capture_window(
+        &mut self,
+        background: Color,
+        picture: &WindowPicture,
+        capture: &Capture,
+    ) -> Result<SyncPoint, CaptureError> {
+        elements::capture_window(self.backend.renderer(), picture, background, capture)
+    }
+
     fn capture_dmabuf_format(&self) -> Option<Fourcc> {
-        Some(Fourcc::Xrgb8888)
+        Some(elements::CAPTURE_FORMAT)
+    }
+
+    fn capture_dmabuf(&self) -> Option<&CaptureDmabuf> {
+        self.capture_dmabuf.as_ref()
     }
 
     fn import_dmabuf(&mut self, dmabuf: &Dmabuf) -> bool {

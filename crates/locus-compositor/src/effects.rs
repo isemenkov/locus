@@ -148,14 +148,18 @@ impl LocusState {
     }
 
     /// `0×0` lets the client choose its size.
-    fn configure(&self, id: WindowId, size: Size<Logical>, visible: bool, fullscreen: bool) {
+    fn configure(&mut self, id: WindowId, size: Size<Logical>, visible: bool, fullscreen: bool) {
+        if let Some(entry) = self.windows.by_id_mut(id) {
+            entry.visible = visible;
+        }
+        let active = visible || self.image_copy.captures_window(id);
         let Some(toplevel) = self.windows.by_id(id).and_then(|e| e.toplevel()) else {
             return;
         };
         let size = convert::size(size);
         toplevel.with_pending_state(|state| {
             state.size = (size.w > 0 || size.h > 0).then_some(size);
-            if visible {
+            if active {
                 state.states.unset(xdg_toplevel::State::Suspended);
             } else {
                 state.states.set(xdg_toplevel::State::Suspended);
@@ -166,6 +170,28 @@ impl LocusState {
                 state.states.unset(xdg_toplevel::State::Fullscreen);
             }
         });
+    }
+
+    /// A capture of window `id` began or ended: a hidden window is told
+    /// `suspended` only while nothing captures it.
+    pub(crate) fn update_suspended(&self, id: WindowId) {
+        let Some(entry) = self.windows.by_id(id) else {
+            return;
+        };
+        let Some(toplevel) = entry.toplevel() else {
+            return;
+        };
+        let active = entry.visible || self.image_copy.captures_window(id);
+        toplevel.with_pending_state(|state| {
+            if active {
+                state.states.unset(xdg_toplevel::State::Suspended);
+            } else {
+                state.states.set(xdg_toplevel::State::Suspended);
+            }
+        });
+        if toplevel.is_initial_configure_sent() {
+            toplevel.send_pending_configure();
+        }
     }
 
     fn set_activated(&self, id: WindowId, active: bool) {

@@ -217,7 +217,7 @@ is added with status `planned` and updated when the change lands.
 | 046 | Scratchpad icon and label: `Scratchpad::icon` / `label` replace the name's first letter in the bar; the scratchpad terminal gets an icon | [046-scratchpad-icon](plans/changes/046-scratchpad-icon.md) | done |
 | 047 | Polkit agent: `locus-polkit`, a supervised first-party client with a full-screen no-echo password prompt, replaces `lxqt-policykit-agent` | [047-polkit-agent](plans/changes/047-polkit-agent.md) | done |
 | 048 | `async-executor` 1.14.0 was yanked (`cargo deny` fails): move the workspace to 1.14.1 | [048-async-executor-yanked](plans/changes/048-async-executor-yanked.md) | done |
-| 049 | Screen sharing through the portal shows black: dmabuf screencopy sends `ready` before the GPU finished the blit; wait on its fence | [049-screencopy-dmabuf-sync](plans/changes/049-screencopy-dmabuf-sync.md) | done |
+| 049 | Screen sharing through the portal shows black: dmabuf screencopy sends `ready` before the GPU finished the blit; wait on its fence | [049-screencopy-dmabuf-sync](plans/changes/049-screencopy-dmabuf-sync.md) | done; live updates through portal 0.8.4 needed 064 |
 | 050 | Dependency refresh: 49 compatible lock updates, `jiff` 1.0, `resvg` 0.50, Rust 1.100, newer dev image tools | [050-dependency-refresh](plans/changes/050-dependency-refresh.md) | done |
 | 051 | Rule effect `slot`: windows with a slot keep their order in the track whatever order they open in | [051-rule-slot](plans/changes/051-rule-slot.md) | done |
 | 052 | App presets: a named set of apps with workspace and order, opened one at a time at start or with `run-preset`; each claims the first matching window it opens, re-opened only once that window closes | [052-presets](plans/changes/052-presets.md) | implemented, live check pending |
@@ -232,6 +232,7 @@ is added with status `planned` and updated when the change lands.
 | 061 | Locus's own Secret Service, `locus-secrets`: encrypted keyrings for libsecret apps, unlock prompt on the polkit card (UI moved to a shared `locus-prompt` crate), on by default unless another keyring is running or activatable | [061-secret-service](plans/changes/061-secret-service.md) | implemented, hand check pending |
 | 062 | `serde_json` 1.0.154 is vulnerable (RUSTSEC-2026-0649, -0650) and `pin-project-lite` 0.2.18 yanked (`cargo deny` fails): move both to fixed releases | [062-serde-json-advisories](plans/changes/062-serde-json-advisories.md) | done |
 | 063 | GTK3 apps (Gramdy, Tauri) blink and both sides spin: Locus answers every KDE decoration `request_mode(Client)` with `Server` and GTK3 asks again forever; answer with the mode asked | [063-kde-decoration-echo](plans/changes/063-kde-decoration-echo.md) | implemented, hand check pending |
+| 064 | Screen sharing through the portal stops after one frame (`xdg-desktop-portal-wlr` 0.8.4 stalls on `wlr-screencopy`) and cannot share single windows: add `ext-image-copy-capture-v1` with output and window sources | [064-image-copy-capture](plans/changes/064-image-copy-capture.md) | implemented, hand check pending |
 
 ## Dependency notes
 Steps 1-7 are pure crates: build and test without GPU, seat or Wayland

@@ -24,7 +24,7 @@ use smithay::wayland::compositor::{TraversalAction, with_surface_tree_downward};
 use super::{Backend, Rendered};
 use crate::CompositorError;
 use crate::capture::{Capture, CaptureError, CaptureTarget, solid_row, write_shm};
-use crate::frame::{CursorImage, Frame};
+use crate::frame::{CursorImage, Frame, WindowPicture};
 
 /// No GPU: each render records the frame's layers and cursor. Frames
 /// render at the end of the loop turn that asked for them.
@@ -44,10 +44,17 @@ pub(crate) struct Headless {
     pub(crate) power: HashMap<OutputId, bool>,
     /// Pretends to run a session that switches VTs.
     pub(crate) session: bool,
+    /// Pretends the session's VT is in the background.
+    pub(crate) background: bool,
+    /// Pretends a frame is on its way to each screen: none render.
+    pub(crate) busy: bool,
     /// VTs switched to, in order.
     pub(crate) vt_switches: Vec<i32>,
     /// Captures made: output and region in its pixels.
     pub(crate) captures: Vec<(OutputId, (i32, i32, i32, i32))>,
+    /// Window captures made, oldest first.
+    #[cfg(feature = "test-support")]
+    pub(crate) window_captures: Vec<WindowCapture>,
     pub(crate) renders: u64,
     /// Captures return a [`TestFence`], created signalled or not.
     #[cfg(feature = "test-support")]
@@ -61,6 +68,19 @@ pub(crate) struct Headless {
     /// Popups, drag icons and surfaces without a layer count as the whole
     /// output.
     pub(crate) damage: HashMap<OutputId, Vec<Rect<Logical>>>,
+}
+
+/// A window capture the headless backend made.
+#[cfg(feature = "test-support")]
+#[derive(Clone, Debug, PartialEq)]
+pub struct WindowCapture {
+    pub window: locus_core::WindowId,
+    /// In pixels.
+    pub size: (i32, i32),
+    /// Where the cursor was drawn, in the window's logical coordinates.
+    pub cursor: Option<(f64, f64)>,
+    /// Popups drawn: protocol id and top-left in the window.
+    pub popups: Vec<(u32, (f64, f64))>,
 }
 
 /// A window popup a headless frame drew: protocol id, global top-left.
@@ -93,6 +113,28 @@ pub enum CursorShown {
     Named { name: String, at: (f64, f64) },
     /// A client surface (by protocol id) with its top-left corner at `at`.
     Surface { id: u32, at: (f64, f64) },
+}
+
+impl Headless {
+    /// Fills a capture's shm buffer with the background.
+    fn fill(&mut self, background: Color, capture: &Capture) -> Result<SyncPoint, CaptureError> {
+        let CaptureTarget::Shm(buffer) = &capture.target else {
+            return Err(CaptureError::Unsupported);
+        };
+        let size = capture.region.size;
+        let width = usize::try_from(size.w).map_err(|_| CaptureError::Buffer)?;
+        let height = usize::try_from(size.h).map_err(|_| CaptureError::Buffer)?;
+        let row = solid_row(width, [background.r, background.g, background.b]);
+        write_shm(buffer, width, std::iter::repeat_n(row, height))?;
+        #[cfg(feature = "test-support")]
+        if let Some(signalled) = self.capture_fences {
+            let fence =
+                TestFence::new(signalled).map_err(|err| CaptureError::Renderer(err.to_string()))?;
+            self.fences.push(fence.clone());
+            return Ok(SyncPoint::from(fence));
+        }
+        Ok(SyncPoint::signaled())
+    }
 }
 
 impl Backend for Headless {
@@ -190,7 +232,7 @@ impl Backend for Headless {
     }
 
     fn schedule_frame(&mut self, _id: OutputId) -> bool {
-        true
+        !self.busy
     }
 
     fn set_power(&mut self, id: OutputId, on: bool) {
@@ -207,26 +249,40 @@ impl Backend for Headless {
         _frame: &Frame,
         capture: &Capture,
     ) -> Result<SyncPoint, CaptureError> {
-        let CaptureTarget::Shm(buffer) = &capture.target else {
-            return Err(CaptureError::Unsupported);
-        };
+        let sync = self.fill(background, capture)?;
         let region = capture.region;
-        let width = usize::try_from(region.size.w).map_err(|_| CaptureError::Buffer)?;
-        let height = usize::try_from(region.size.h).map_err(|_| CaptureError::Buffer)?;
-        let row = solid_row(width, [background.r, background.g, background.b]);
-        write_shm(buffer, width, std::iter::repeat_n(row, height))?;
         self.captures.push((
             id,
             (region.loc.x, region.loc.y, region.size.w, region.size.h),
         ));
+        Ok(sync)
+    }
+
+    fn capture_window(
+        &mut self,
+        background: Color,
+        picture: &WindowPicture,
+        capture: &Capture,
+    ) -> Result<SyncPoint, CaptureError> {
+        let sync = self.fill(background, capture)?;
         #[cfg(feature = "test-support")]
-        if let Some(signalled) = self.capture_fences {
-            let fence =
-                TestFence::new(signalled).map_err(|err| CaptureError::Renderer(err.to_string()))?;
-            self.fences.push(fence.clone());
-            return Ok(SyncPoint::from(fence));
-        }
-        Ok(SyncPoint::signaled())
+        self.window_captures.push(WindowCapture {
+            window: picture.window,
+            size: (capture.region.size.w, capture.region.size.h),
+            cursor: picture.cursor.as_ref().map(|c| (c.at.x, c.at.y)),
+            popups: picture
+                .popups
+                .iter()
+                .map(|(surface, at)| (surface.id().protocol_id(), (at.x, at.y)))
+                .collect(),
+        });
+        #[cfg(not(feature = "test-support"))]
+        let _ = picture;
+        Ok(sync)
+    }
+
+    fn can_capture(&self) -> bool {
+        !self.background
     }
 
     fn switches_vt(&self) -> bool {

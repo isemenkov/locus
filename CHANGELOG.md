@@ -7,6 +7,25 @@ pins one release through its `tag`; `locus-bar`, `locus-wallpaper` and
 `locus-polkit` must come from the same one. Every change has its own version; versions marked
 `(untagged)` have no tag and are reached only through a branch or commit.
 
+## [0.7.2] - 2026-12-10 (untagged)
+
+### Added
+
+- Single windows can be shared through `xdg-desktop-portal-wlr`, next to
+  monitors. A shared window is shown alone, whatever covers it, and keeps
+  updating on a hidden workspace, scrolled away or in a closed
+  scratchpad. The portal needs a menu program for the choice (`wmenu`,
+  `wofi`, `rofi`, `bemenu`, `mew` or `fuzzel`).
+- Wayland protocols `ext-image-copy-capture-v1`,
+  `ext-image-capture-source-v1` (outputs and windows) and
+  `ext-foreign-toplevel-list-v1`, for every client.
+
+### Fixed
+
+- Screen shares through `xdg-desktop-portal-wlr` 0.8.4 no longer stop
+  after the first frame: the portal stalls on `wlr-screencopy` and now
+  uses `ext-image-copy-capture-v1`.
+
 ## [0.7.1] - 2026-12-09 (untagged)
 
 ### Fixed

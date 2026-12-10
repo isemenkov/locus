@@ -8,8 +8,8 @@ use smithay::output::Output;
 use smithay::wayland::dmabuf::DmabufFeedback;
 
 use crate::CompositorError;
-use crate::capture::{Capture, CaptureError};
-use crate::frame::Frame;
+use crate::capture::{Capture, CaptureDmabuf, CaptureError};
+use crate::frame::{Frame, WindowPicture};
 use crate::present::Presented;
 
 #[cfg(any(feature = "winit", feature = "udev"))]
@@ -127,9 +127,32 @@ pub(crate) trait Backend {
         Err(CaptureError::Unsupported)
     }
 
+    /// Draws `picture` over `background` into a capture's buffer, as
+    /// [`Backend::capture`].
+    fn capture_window(
+        &mut self,
+        _background: Color,
+        _picture: &WindowPicture,
+        _capture: &Capture,
+    ) -> Result<SyncPoint, CaptureError> {
+        Err(CaptureError::Unsupported)
+    }
+
     /// The dmabuf format captures can be rendered into, with a GPU.
     fn capture_dmabuf_format(&self) -> Option<Fourcc> {
         None
+    }
+
+    /// The device and modifiers of that format, when the backend knows its
+    /// render node.
+    fn capture_dmabuf(&self) -> Option<&CaptureDmabuf> {
+        None
+    }
+
+    /// Whether captures can be made now: not while the session's VT is in
+    /// the background.
+    fn can_capture(&self) -> bool {
+        true
     }
 }
 
@@ -149,6 +172,16 @@ impl AnyBackend {
             Self::Winit(backend) => backend.as_mut(),
             #[cfg(feature = "udev")]
             Self::Udev(backend) => backend.as_mut(),
+        }
+    }
+
+    fn inner_ref(&self) -> &dyn Backend {
+        match self {
+            Self::Headless(backend) => backend.as_ref(),
+            #[cfg(feature = "winit")]
+            Self::Winit(backend) => backend.as_ref(),
+            #[cfg(feature = "udev")]
+            Self::Udev(backend) => backend.as_ref(),
         }
     }
 
@@ -188,8 +221,25 @@ impl AnyBackend {
             .capture(id, output, rect, background, frame, capture)
     }
 
+    pub(crate) fn capture_window(
+        &mut self,
+        background: Color,
+        picture: &WindowPicture,
+        capture: &Capture,
+    ) -> Result<SyncPoint, CaptureError> {
+        self.inner().capture_window(background, picture, capture)
+    }
+
     pub(crate) fn capture_dmabuf_format(&mut self) -> Option<Fourcc> {
         self.inner().capture_dmabuf_format()
+    }
+
+    pub(crate) fn capture_dmabuf(&self) -> Option<&CaptureDmabuf> {
+        self.inner_ref().capture_dmabuf()
+    }
+
+    pub(crate) fn can_capture(&self) -> bool {
+        self.inner_ref().can_capture()
     }
 
     pub(crate) fn schedule_frame(&mut self, id: OutputId) -> bool {

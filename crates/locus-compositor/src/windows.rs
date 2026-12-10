@@ -7,12 +7,17 @@ use smithay::desktop::Window;
 use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
 use smithay::utils;
 use smithay::wayland::compositor::with_states;
+use smithay::wayland::foreign_toplevel_list::ForeignToplevelHandle;
 use smithay::wayland::shell::xdg::{SurfaceCachedState, ToplevelSurface, XdgToplevelSurfaceData};
 
 /// One `xdg_toplevel`. It has an id from its initial commit until it
 /// unmaps; `wm` places it on its first buffer and sees it as pending
 /// before that.
 #[derive(Debug)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "independent facts about one window"
+)]
 pub(crate) struct WindowEntry {
     pub(crate) window: Window,
     pub(crate) id: Option<WindowId>,
@@ -29,6 +34,11 @@ pub(crate) struct WindowEntry {
     pub(crate) fullscreen: bool,
     /// A buffer it drew while unannounced was logged.
     pub(crate) warned_unannounced: bool,
+    /// Its entry in the toplevel list, from its first buffer until it
+    /// unmaps.
+    pub(crate) listed: Option<ForeignToplevelHandle>,
+    /// Some output shows it, as `wm` last said.
+    pub(crate) visible: bool,
 }
 
 impl WindowEntry {
@@ -62,6 +72,8 @@ impl Windows {
                 activation: None,
                 fullscreen: false,
                 warned_unannounced: false,
+                listed: None,
+                visible: true,
             },
         );
     }

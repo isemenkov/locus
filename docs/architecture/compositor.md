@@ -13,12 +13,13 @@ locus-compositor/src/
                     on-demand layer > wm focus): the one place the seat's keyboard is set
   present.rs        a frame's presentation feedback, frame callbacks, FIFO barriers and
                     commit timers: presented, discarded, or held until vblank
-  capture.rs        Capture/CaptureTarget for screencopy, writing rows into client shm
+  capture.rs        Capture/CaptureTarget, writing rows into client shm, the waiting and
+                    fenced captures screencopy and image copy capture share
   windows.rs        WindowId ↔ Smithay Window/ToplevelSurface map, props extraction
   backend/
     mod.rs          Backend trait (kind, render → damaged, hold (presentation until vblank),
                     schedule_frame, output_removed, VT switch, dmabuf feedback/import,
-                    set_power, capture), enum-dispatched AnyBackend
+                    set_power, capture, capture_window), enum-dispatched AnyBackend
     elements.rs     the one layer → Smithay element walk (+ cursor, drag icon, popups,
                     lock surface), generic over the renderer; offscreen capture through it
     headless.rs     no GPU: records each frame's layers, cursor, popups, drag icon,
@@ -39,7 +40,9 @@ locus-compositor/src/
                     (+ relative_pointer), screencopy (zwlr_screencopy_manager_v1 v3) and output_power
                     (zwlr_output_power_management_v1), the last two on wayland-protocols-wlr's
                     server bindings, input_method (zwp_text_input_v3, zwp_input_method_v2,
-                    zwp_virtual_keyboard_v1, behind input.input_method), fifo (wp_fifo_v1,
+                    zwp_virtual_keyboard_v1, behind input.input_method), foreign_toplevel_list
+                    (ext_foreign_toplevel_list_v1), image_capture_source (outputs and listed
+                    windows), image_copy_capture (ext_image_copy_capture_v1), fifo (wp_fifo_v1,
                     wp_commit_timing_v1: barriers cleared with frames, timers for
                     hidden surfaces and commit targets)
   input.rs          key events → binding lookup → wm::Action; interception, binding repeat
@@ -189,7 +192,8 @@ locus-compositor/src/
   Keys go to the lock surface of the output last clicked (the focused
   one at first); bindings are off except VT switching; IPC `action`
   answers `locked` (except `power_outputs`); screencopy and popup grabs
-  fail, pending captures fail. A second lock while a live locker holds
+  fail, pending screencopies fail, image copy captures wait for the
+  unlock. A second lock while a live locker holds
   it is refused (`finished`). A locker that dies leaves the session
   locked on the background (warned once: run the locker again); a new
   locker takes over at once. Outputs plugged while locked draw the
@@ -255,6 +259,47 @@ locus-compositor/src/
   on it in place. shm read-backs are already done. A frame destroyed
   while its fence waits drops the source; a lock or the output's removal
   fails it like a copy still waiting for a frame.
+- **Image copy capture** (`ext_image_copy_capture_v1` with
+  `ext_output_image_capture_source_manager_v1` and
+  `ext_foreign_toplevel_image_capture_source_manager_v1`, all version 1,
+  open to every client). What `xdg-desktop-portal-wlr` uses when it is
+  there; with `wlr-screencopy` alone its 0.8.4 stops after one frame and
+  offers no windows. Buffer check, capture and GPU fence are
+  screencopy's (`capture.rs`). Constraints go out with the session: the
+  source's pixel size, shm `Xrgb8888`/`Argb8888` and, with a GPU, the
+  primary render node and `Xrgb8888` with the modifiers the renderer both
+  draws into and imports.
+  - A session's `changed` flag is set at creation and by every change of
+    its source and cleared by a capture. A capture with it set is served
+    at once, any other at the next change, so the last change before the
+    source goes idle always arrives. Each frame reports the whole buffer
+    as damaged. An output changes when a frame of it had damage; a window
+    when its surface tree or a popup commits and, with `paint_cursors`,
+    when the cursor on it moves or changes.
+  - `update_image_copy` runs each loop turn before frames render: a
+    source with a new size gets new constraints, then its waiting frame
+    `failed(buffer_constraints)`; a source that is gone (output removed,
+    window unmapped) gets `stopped`, its frame `failed(stopped)`.
+  - Locked, output off or VT in the background: frames wait and hear
+    nothing (the portal ends a share on `failed(unknown)`); every session
+    counts as changed afterwards. A picture made before the lock still
+    gets its `ready`.
+  - A window is drawn alone by `Backend::capture_window` at the end of
+    the loop turn: surface tree and popups cut to its geometry × the
+    scale of its workspace's output (a closed scratchpad keeps the last
+    one), over the background colour, without border, corners or dimming
+    and whatever covers it. While a session captures it, a hidden window
+    is not told `suspended` and gets frame callbacks after each capture
+    and while one waits (the output may have owed it one when it hid),
+    or its client would stop drawing: it draws at the capture's rate.
+    Both end with its last session.
+  - Cursor sessions are accepted and their capture session is `stopped`
+    at once. A frame outlives its destroyed session, as the protocol
+    asks.
+- **Window list** (`ext_foreign_toplevel_list_v1`, Smithay's state). A
+  window is listed from its first buffer until it unmaps, with its title
+  and app id. Every client sees it, as IPC already shows them to every
+  local program.
 - **Environment.** Children get `XDG_CURRENT_DESKTOP=locus` and
   `XDG_SESSION_TYPE=wayland`. On udev, Locus runs
   `dbus-update-activation-environment --systemd WAYLAND_DISPLAY

@@ -167,6 +167,12 @@ Phase C: headless test fences (`Compositor::capture_fences`,
 timeouts under load; both pass alone and the rerun was green. The
 manual Meet check is the maintainer's.
 
+Correction 2026-12-10: portal 0.8.4, installed since 2026-11-08, stops
+after one frame of `wlr-screencopy` whatever Locus sends, so a live check
+with it cannot have shown the picture updating ("moving windows and
+switching workspaces updates it"). The fence fix stands; updates come
+with [064-image-copy-capture](064-image-copy-capture.md).
+
 | Deferred | Why | Where it would go |
 | --- | --- | --- |
 | Window capture (`ext-foreign-toplevel-list`, `ext-image-copy-capture`) | Feature, not this fix; the portal offers monitors only today | Own change |

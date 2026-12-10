@@ -649,6 +649,29 @@ impl LocusState {
         None
     }
 
+    /// Where the frame draws `item`'s content: mid-animation that is not
+    /// the scene's rect yet.
+    fn drawn_content(&self, item: &SceneItem, now: Instant) -> Rect<Logical> {
+        let border = self.shell.appearance.border.width;
+        self.animations
+            .get(&item.window)
+            .filter(|a| a.to() == item.frame)
+            .map_or(item.content, |a| border_content(a.current(now), border))
+    }
+
+    /// The window under the cursor and where in its content the cursor is.
+    pub(crate) fn cursor_window(&self) -> Option<(WindowId, Point<Logical>)> {
+        if self.locked() || self.pointer_idle == CursorIdle::Hidden {
+            return None;
+        }
+        let cursor = self.cursor?;
+        let window = self.hit(cursor)?.window?;
+        let entry = self.outputs.iter().find(|e| e.rect.contains(cursor))?;
+        let scene = self.wm.scene(entry.id)?;
+        let content = self.drawn_content(scene.item(window)?, self.clock.now());
+        Some((window, cursor - content.origin.to_vector()))
+    }
+
     /// The topmost surface accepting input at `point`.
     pub(crate) fn hit(&self, point: Point<Logical>) -> Option<Hit> {
         let entry = self.outputs.iter().find(|e| e.rect.contains(point))?;
@@ -701,7 +724,6 @@ impl LocusState {
         let windows = |items: &[SceneItem]| -> Option<Hit> {
             let scene = scene.as_ref()?;
             let now = self.clock.now();
-            let border = self.shell.appearance.border.width;
             for item in items.iter().rev() {
                 let Some(window) = self.windows.by_id(item.window) else {
                     continue;
@@ -709,13 +731,7 @@ impl LocusState {
                 if !window.has_buffer {
                     continue;
                 }
-                // Where the frame draws it: mid-animation that is not the
-                // scene's rect yet.
-                let content = self
-                    .animations
-                    .get(&item.window)
-                    .filter(|a| a.to() == item.frame)
-                    .map_or(item.content, |a| border_content(a.current(now), border));
+                let content = self.drawn_content(item, now);
                 let geometry = window.window.geometry().loc.to_f64();
                 let origin =
                     utils::Point::<f64, utils::Logical>::from((content.origin.x, content.origin.y))

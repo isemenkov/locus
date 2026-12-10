@@ -53,8 +53,8 @@ use tracing::{debug, error, info, warn};
 use self::device::Device;
 use super::{AnyBackend, Backend, Rendered, elements};
 use crate::CompositorError;
-use crate::capture::{Capture, CaptureError};
-use crate::frame::Frame;
+use crate::capture::{Capture, CaptureDmabuf, CaptureError};
+use crate::frame::{Frame, WindowPicture};
 use crate::pacing::Pacing;
 use crate::present::Presented;
 use crate::state::LocusState;
@@ -78,6 +78,7 @@ pub(crate) struct Udev {
     /// from it.
     cache: Option<RenderCache>,
     dmabuf: Option<DmabufFeedback>,
+    capture_dmabuf: Option<CaptureDmabuf>,
     /// The formats the primary GPU's renderer imports.
     render_formats: Option<FormatSet>,
     /// GPUs present at startup, added once the compositor state exists.
@@ -135,6 +136,7 @@ pub(crate) fn init(handle: &LoopHandle<'static, LocusState>) -> Result<Udev, Com
         devices: Vec::new(),
         cache: None,
         dmabuf: None,
+        capture_dmabuf: None,
         render_formats: None,
         initial,
     })
@@ -348,8 +350,29 @@ impl Backend for Udev {
         )
     }
 
+    fn capture_window(
+        &mut self,
+        background: Color,
+        picture: &WindowPicture,
+        capture: &Capture,
+    ) -> Result<SyncPoint, CaptureError> {
+        let mut renderer = self
+            .gpus
+            .single_renderer(&self.primary)
+            .map_err(|err| CaptureError::Renderer(err.to_string()))?;
+        elements::capture_window(&mut renderer, picture, background, capture)
+    }
+
     fn capture_dmabuf_format(&self) -> Option<Fourcc> {
-        Some(Fourcc::Xrgb8888)
+        Some(elements::CAPTURE_FORMAT)
+    }
+
+    fn capture_dmabuf(&self) -> Option<&CaptureDmabuf> {
+        self.capture_dmabuf.as_ref()
+    }
+
+    fn can_capture(&self) -> bool {
+        self.session.is_active()
     }
 
     fn import_dmabuf(&mut self, dmabuf: &Dmabuf) -> bool {
@@ -489,6 +512,7 @@ impl LocusState {
                 for node in nodes {
                     self.udev_device_changed(node);
                 }
+                self.image_copy.all_changed();
                 self.schedule_all_frames();
             }
         }

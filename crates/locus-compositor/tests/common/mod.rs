@@ -570,6 +570,13 @@ impl Client {
         Err("roundtrip never completed".into())
     }
 
+    /// The protocol error that ended the connection.
+    pub(crate) fn protocol_error(
+        &self,
+    ) -> Option<wayland_client::backend::protocol::ProtocolError> {
+        self.conn.protocol_error()
+    }
+
     /// Sends what is queued without reading anything back.
     pub(crate) fn flush(&self) {
         let _ = self.conn.flush();

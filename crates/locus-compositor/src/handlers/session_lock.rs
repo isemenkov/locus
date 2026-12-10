@@ -3,7 +3,7 @@
 //! hears `locked` once every output rendered such a frame. While locked,
 //! the keyboard goes to the lock surface of the output last clicked (the
 //! focused one at first), bindings are off but VT switching, IPC actions
-//! are refused, screencopy fails. A locker that dies leaves the session
+//! are refused, screencopy fails, image copy captures wait. A locker that dies leaves the session
 //! locked on the background until a new locker locks and unlocks it.
 
 use std::collections::HashSet;
@@ -76,7 +76,7 @@ impl SessionLockHandler for LocusState {
         lock.phase = Phase::Locking(confirmation);
         lock.rendered.clear();
         self.lock.focus = self.wm.snapshot().focused_output;
-        self.fail_captures(None);
+        self.fail_screencopies(None);
         self.refresh_focus();
         self.schedule_all_frames();
         self.confirm_lock();
@@ -86,6 +86,7 @@ impl SessionLockHandler for LocusState {
     fn unlock(&mut self) {
         info!("session unlocked");
         self.lock = SessionLock::default();
+        self.image_copy.all_changed();
         self.refresh_focus();
         self.schedule_all_frames();
         self.ipc_send_event(locus_ipc::Event::LockChanged { locked: false });

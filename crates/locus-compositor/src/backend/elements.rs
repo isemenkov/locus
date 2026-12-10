@@ -17,11 +17,11 @@ use smithay::backend::renderer::element::surface::{
     WaylandSurfaceRenderElement, render_elements_from_surface_tree,
 };
 use smithay::backend::renderer::element::{Kind, render_elements};
-use smithay::backend::renderer::gles::GlesTexture;
+use smithay::backend::renderer::gles::{GlesRenderer, GlesTexture};
 use smithay::backend::renderer::sync::SyncPoint;
 use smithay::backend::renderer::{
-    Bind, Blit, Color32F, ExportMem, Frame as _, ImportAll, ImportMem, Offscreen, Texture,
-    TextureFilter,
+    Bind, Blit, Color32F, ExportMem, Frame as _, ImportAll, ImportDma, ImportMem, Offscreen,
+    Texture, TextureFilter,
 };
 use smithay::desktop::LayerSurface;
 use smithay::output::Output;
@@ -29,8 +29,8 @@ use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
 use smithay::utils;
 use tracing::warn;
 
-use crate::capture::{Capture, CaptureError, CaptureTarget, write_shm};
-use crate::frame::{CursorDraw, CursorImage, Frame};
+use crate::capture::{Capture, CaptureDmabuf, CaptureError, CaptureTarget, write_shm};
+use crate::frame::{CursorDraw, CursorImage, Frame, WindowPicture};
 
 render_elements! {
     pub(crate) OutputElement<R> where R: ImportAll + ImportMem + GlesBacked, R::TextureId: Texture + Send + Clone + 'static;
@@ -53,6 +53,28 @@ where
     R: ImportAll + ImportMem + GlesBacked,
     R::TextureId: Texture + Send + Clone + 'static,
 {
+}
+
+/// The dmabuf format captures are offered in.
+pub(crate) const CAPTURE_FORMAT: Fourcc = Fourcc::Xrgb8888;
+
+/// The capture dmabufs of `renderer` on the render node `device`: a
+/// client's buffer is imported when it is created, then drawn into.
+/// `None` when no modifier allows both.
+pub(crate) fn capture_dmabuf(device: u64, renderer: &GlesRenderer) -> Option<CaptureDmabuf> {
+    let imported = renderer.dmabuf_formats();
+    let modifiers: Vec<u64> = renderer
+        .egl_context()
+        .dmabuf_render_formats()
+        .iter()
+        .filter(|format| format.code == CAPTURE_FORMAT && imported.contains(format))
+        .map(|format| format.modifier.into())
+        .collect();
+    (!modifiers.is_empty()).then_some(CaptureDmabuf {
+        device,
+        fourcc: CAPTURE_FORMAT as u32,
+        modifiers,
+    })
 }
 
 pub(crate) fn color(color: Color) -> Color32F {
@@ -206,19 +228,82 @@ where
     R: OutputRenderer + Offscreen<GlesTexture> + Bind<Dmabuf> + ExportMem + Blit,
     R::TextureId: Texture + Send + Clone + 'static,
 {
-    let failed = |err: &dyn std::fmt::Display| CaptureError::Renderer(err.to_string());
     let scale = output.current_scale().fractional_scale();
     let mode = output
         .current_mode()
         .ok_or(CaptureError::Renderer("the output has no mode".into()))?
         .size;
     let drawn = elements_with(renderer, cache, frame, rect, scale, capture.cursor);
+    copy(
+        renderer,
+        &drawn,
+        (mode.w, mode.h).into(),
+        scale,
+        background,
+        capture,
+    )
+}
+
+/// Renders `picture` offscreen at the capture's size, which cuts what
+/// reaches past the window, and copies it as [`capture`] does.
+pub(crate) fn capture_window<R>(
+    renderer: &mut R,
+    picture: &WindowPicture,
+    background: Color,
+    capture: &Capture,
+) -> Result<SyncPoint, CaptureError>
+where
+    R: OutputRenderer + Offscreen<GlesTexture> + Bind<Dmabuf> + ExportMem + Blit,
+    R::TextureId: Texture + Send + Clone + 'static,
+{
+    let scale = picture.scale;
+    let mut drawn: Vec<OutputElement<R>> = Vec::new();
+    if let Some(cursor) = &picture.cursor {
+        cursor_elements(renderer, cursor, scale, &mut drawn);
+    }
+    let window = (
+        picture.surface.surface.clone(),
+        utils::Point::default() - picture.surface.offset.to_f64(),
+    );
+    for (surface, at) in picture.popups.iter().rev().chain([&window]) {
+        let at = at.to_physical_precise_round(scale);
+        drawn.extend(
+            tree(renderer, surface, at, scale, Kind::Unspecified)
+                .into_iter()
+                .map(OutputElement::from),
+        );
+    }
+    copy(
+        renderer,
+        &drawn,
+        capture.region.size,
+        scale,
+        background,
+        capture,
+    )
+}
+
+/// Renders `drawn` into an offscreen texture of `size` and copies the
+/// capture's region of it into the capture's buffer.
+fn copy<R>(
+    renderer: &mut R,
+    drawn: &[OutputElement<R>],
+    size: utils::Size<i32, utils::Physical>,
+    scale: f64,
+    background: Color,
+    capture: &Capture,
+) -> Result<SyncPoint, CaptureError>
+where
+    R: OutputRenderer + Offscreen<GlesTexture> + Bind<Dmabuf> + ExportMem + Blit,
+    R::TextureId: Texture + Send + Clone + 'static,
+{
+    let failed = |err: &dyn std::fmt::Display| CaptureError::Renderer(err.to_string());
     let mut texture: GlesTexture = renderer
-        .create_buffer(Fourcc::Abgr8888, (mode.w, mode.h).into())
+        .create_buffer(Fourcc::Abgr8888, (size.w, size.h).into())
         .map_err(|err| failed(&err))?;
     let mut target = renderer.bind(&mut texture).map_err(|err| failed(&err))?;
-    OutputDamageTracker::new(mode, scale, utils::Transform::Normal)
-        .render_output(renderer, &mut target, 0, &drawn, color(background))
+    OutputDamageTracker::new(size, scale, utils::Transform::Normal)
+        .render_output(renderer, &mut target, 0, drawn, color(background))
         .map_err(|err| CaptureError::Renderer(format!("{err:?}")))?;
     let region = capture.region;
     match &capture.target {

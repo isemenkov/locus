@@ -185,6 +185,8 @@ impl LocusState {
                         Ok(cache) => udev.cache = Some(cache),
                         Err(err) => error!(code = "shader", %err, "shaders on the primary GPU"),
                     }
+                    udev.capture_dmabuf =
+                        super::elements::capture_dmabuf(render_node.dev_id(), renderer.as_mut());
                     udev.dmabuf =
                         DmabufFeedbackBuilder::new(render_node.dev_id(), renderer.dmabuf_formats())
                             .build()

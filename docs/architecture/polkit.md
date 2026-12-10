@@ -186,7 +186,9 @@ client naming its layer `locus-polkit` only gives up its own bindings.
 
 - A full-screen client can draw the same card. The details line (action
   id and command line) is the defence; nothing more in this change.
-- Screencopy clients can capture the overlay (deferred).
+- Clients of `wlr-screencopy` and of `ext-image-copy-capture` on an
+  output can capture the overlay (deferred). Window captures never
+  contain it.
 - Only polkit's bus owner can start or cancel a request.
 
 ## Deferred

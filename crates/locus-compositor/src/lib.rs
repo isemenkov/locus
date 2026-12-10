@@ -79,7 +79,7 @@ use tracing::{info, warn};
 
 #[cfg(feature = "test-support")]
 #[doc(hidden)]
-pub use backend::headless::CursorShown;
+pub use backend::headless::{CursorShown, WindowCapture};
 pub use client_supervisor::ClientSpec;
 pub use error::CompositorError;
 pub use locus_render::{Layer, ShellLevel};
@@ -504,7 +504,9 @@ impl Compositor {
             .dispatch_clients(&mut self.state)
             .map_err(event_loop_error)?;
         self.state.popups.cleanup();
+        self.state.update_image_copy();
         self.state.render_dirty();
+        self.state.run_window_captures();
         if std::mem::take(&mut self.state.scales_stale) {
             self.state.send_scales();
         }
@@ -806,6 +808,38 @@ mod test_support {
                 for fence in headless.fences.drain(..) {
                     fence.signal();
                 }
+            }
+        }
+
+        /// Window captures the headless backend made, oldest first.
+        #[must_use]
+        pub fn window_captures(&self) -> &[super::WindowCapture] {
+            self.state
+                .backend
+                .headless()
+                .map_or(&[], |h| h.window_captures.as_slice())
+        }
+
+        /// Puts the headless session's VT in the background or back, as
+        /// udev's session events do.
+        pub fn background_session(&mut self, background: bool) {
+            if let Some(headless) = self.state.backend.headless_mut() {
+                headless.background = background;
+            }
+            if !background {
+                self.state.image_copy.all_changed();
+                self.state.schedule_all_frames();
+            }
+        }
+
+        /// Keeps the outputs from rendering, as while a GPU frame waits
+        /// for its vblank, or lets them catch up.
+        pub fn busy_outputs(&mut self, busy: bool) {
+            if let Some(headless) = self.state.backend.headless_mut() {
+                headless.busy = busy;
+            }
+            if !busy {
+                self.state.schedule_all_frames();
             }
         }
 
