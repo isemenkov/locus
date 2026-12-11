@@ -62,7 +62,7 @@ locus-compositor/src/
   client_supervisor.rs ClientSpec, Handoffs; spawns locus-bar, locus-wallpaper, locus-polkit and locus-secrets with
                     their hand-offs on stdin (non-blocking, written from a calloop source), restarts with backoff;
                     Startup: autostart held until locus-secrets reports ready
-  frame_stats.rs    per-output ring of the last 600 frames: CPU time, damaged share, layer count
+  frame_stats.rs    per-output ring of the last 600 frames: frame time and its parts, damaged share, layer count
   log_control.rs    LogControl: the log filter seam behind the `log_filter` IPC request
   xwayland/         (feature `xwayland`) mod.rs: XwaylandSpec discovery, --test-listenfd-support,
                     lazy satellite spawn, crash-loop guard, debug-state status; sockets.rs: X
@@ -580,14 +580,19 @@ locus-compositor/src/
   `tracing`, so it reaches the journal, then runs the default hook. The
   event log needs no flush. `panic = "unwind"` stays: under udev, `Drop`
   restores the VT; `abort` would leave a dead console.
-- **Frame statistics.** Every rendered frame pushes CPU time (build and
-  render call, not GPU time), damaged area over output area (headless
+- **Frame statistics.** Every rendered frame pushes its time, damaged area over output area (headless
   from its layer diff, winit from the damage tracker; udev does not
   report it) and layer count into its output's ring (600, allocated
-  once). `frame_stats` answers with p50/p95/p99/max per output. Budget:
-  CPU under 1 ms p99 at 20 windows. Measured headless by the frame bench
-  (reference machine, release profile, median): 0.29 ms at 20 windows,
-  0.08 ms at 5; GL time is not part of it.
+  once). `frame_stats` answers with p50/p95/p99/max per output. Times:
+  `cpu_us` is the wall time from frame start to submission (GPU time not
+  included), `build_us` the plan plus the element build (`Rendered`
+  carries the backend's share; headless builds none), `render_us` the
+  rest (GL calls, submission), `busy_us` the loop thread's own CPU time
+  over the frame (`CLOCK_THREAD_CPUTIME_ID`; Mesa's threads are not in
+  it). `cpu_us` far over `busy_us` means waiting: for a CPU, the driver
+  or the kernel. Each series is ranked on its own, so percentiles of the
+  parts do not add up to those of `cpu_us`. Budget: `build_us` under
+  1 ms p99 at 20 windows; [actuals](testing.md#budgets).
 - **Client debug tools** (change 042). `state` lists every entry of
   `Windows`, not only the mapped ones: status from the entry's id and
   `has_buffer` (`wm` sees a window as pending exactly until the commit

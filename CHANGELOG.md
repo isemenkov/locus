@@ -7,6 +7,22 @@ pins one release through its `tag`; `locus-bar`, `locus-wallpaper` and
 `locus-polkit` must come from the same one. Every change has its own version; versions marked
 `(untagged)` have no tag and are reached only through a branch or commit.
 
+## [0.7.4] - 2026-12-11 (untagged)
+
+### Added
+
+- `locusctl debug frames` (IPC `frame_stats`) splits the frame time:
+  `build_us` (planning and element building), `render_us` (GL calls and
+  submission) and `busy_us` (CPU time really used). `cpu_us` keeps its
+  value, the wall time of the whole frame; far over `busy_us` it means
+  the frame waited for a CPU, the driver or the kernel.
+
+### Changed
+
+- The `Profile` workflow compares with the last profiled commit by
+  default, not with `master`, and refuses to compare that commit with
+  itself unless it is named as the base.
+
 ## [0.7.3] - 2026-12-11 (untagged)
 
 ### Fixed

@@ -370,6 +370,8 @@ fn debug_frames_prints_each_output_and_can_reset() {
     let spread = |p50: f64, max: f64| json!({"p50": p50, "p95": max, "p99": max, "max": max});
     let reply = json!({"type": "frame_stats", "outputs": [
         {"output": "DP-1", "frames": 600, "cpu_us": spread(210.0, 1250.5),
+         "build_us": spread(120.0, 700.0), "render_us": spread(90.0, 550.5),
+         "busy_us": spread(180.0, 900.0),
          "damage": spread(0.02, 1.0), "elements": spread(12.0, 15.0)},
         {"output": "HDMI-A-1", "frames": 0, "cpu_us": spread(0.0, 0.0),
          "damage": null, "elements": spread(0.0, 0.0)},
@@ -382,6 +384,9 @@ fn debug_frames_prints_each_output_and_can_reset() {
         stdout(&output),
         "DP-1: 600 frames\n\
          \x20 cpu_us    p50 210.0    p95 1250.5   p99 1250.5   max 1250.5\n\
+         \x20 build_us  p50 120.0    p95 700.0    p99 700.0    max 700.0\n\
+         \x20 render_us p50 90.0     p95 550.5    p99 550.5    max 550.5\n\
+         \x20 busy_us   p50 180.0    p95 900.0    p99 900.0    max 900.0\n\
          \x20 damage_%  p50 2.0      p95 100.0    p99 100.0    max 100.0\n\
          \x20 elements  p50 12.0     p95 15.0     p99 15.0     max 15.0\n\
          HDMI-A-1: 0 frames\n\

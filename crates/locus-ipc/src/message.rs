@@ -275,9 +275,20 @@ pub enum ToplevelState {
 pub struct OutputFrameStats {
     pub output: OutputName,
     pub frames: u32,
-    /// CPU time from the start of a frame to its submission, in
-    /// microseconds; GPU time is not included.
+    /// Wall time from the start of a frame to its submission, in
+    /// microseconds: waits for a CPU, the driver or the kernel count, GPU
+    /// time does not.
     pub cpu_us: Spread,
+    /// The part of `cpu_us` that planned the frame and built its elements.
+    /// This and the next two are `None` from an older compositor.
+    #[serde(default)]
+    pub build_us: Option<Spread>,
+    /// The rest of `cpu_us`: GL calls and submission.
+    #[serde(default)]
+    pub render_us: Option<Spread>,
+    /// CPU time the compositor's thread used during `cpu_us`.
+    #[serde(default)]
+    pub busy_us: Option<Spread>,
     /// Damaged area over output area, from 0 to 1. `None` when the backend
     /// does not report it (udev).
     pub damage: Option<Spread>,

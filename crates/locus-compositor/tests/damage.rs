@@ -177,6 +177,13 @@ fn frame_stats_cover_rendered_frames_and_reset() {
     let frames = output["frames"].as_u64().unwrap();
     assert!(frames >= 1, "{reply}");
     assert!(output["cpu_us"]["max"].as_f64().unwrap() > 0.0, "{reply}");
+    for part in ["build_us", "busy_us"] {
+        assert!(output[part]["max"].as_f64().unwrap() > 0.0, "{reply}");
+    }
+    assert!(
+        output["build_us"]["max"].as_f64() <= output["cpu_us"]["max"].as_f64(),
+        "{reply}"
+    );
     assert!(output["damage"]["max"].as_f64().unwrap() > 0.0, "{reply}");
     assert!(
         output["elements"]["max"].as_f64().unwrap() >= 2.0,

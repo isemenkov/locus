@@ -63,7 +63,7 @@ use crate::client_supervisor::{self, ClientSupervisor, Startup};
 use crate::cursor::Cursors;
 use crate::focus::GrabRoot;
 use crate::frame::{CursorDraw, CursorImage};
-use crate::frame_stats::{FrameStats, Sample};
+use crate::frame_stats::{FrameStats, Sample, thread_cpu};
 use crate::handlers::activation::Press;
 use crate::handlers::image_copy_capture::ImageCopyState;
 use crate::handlers::output_power::OutputPowerState;
@@ -800,10 +800,11 @@ impl LocusState {
             let output = self.outputs[index].output.clone();
             let rect = self.outputs[index].rect;
             let _span = info_span!("frame", output = output.name()).entered();
-            let started = Instant::now();
+            let (started, busy) = (Instant::now(), thread_cpu());
             let Some(frame) = frame::build(self, index, now) else {
                 continue;
             };
+            let plan_time = started.elapsed();
             let background = self.shell.appearance.background;
             let rendered = match self.backend.render(id, &output, rect, background, &frame) {
                 Ok(rendered) => rendered,
@@ -814,6 +815,8 @@ impl LocusState {
             };
             self.outputs[index].stats.push(Sample {
                 cpu: started.elapsed(),
+                build: plan_time + rendered.elements,
+                busy: thread_cpu().saturating_sub(busy),
                 damage: rendered.damage,
                 elements: frame.plan.layers.len(),
             });

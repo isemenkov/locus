@@ -6,7 +6,7 @@
 | `locus-rules` | unit tests, example verification in `compile` over every rule (default config and the template's), prefilter-vs-full-scan proptest, error snapshots |
 | `locus-anim` | fake `Clock`, retarget-mid-flight cases |
 | `locus-wm` | scenario tests: `Vec<Event>` → snapshot + effects; `tests/replay.rs` replays every `tests/logs/*.jsonl` (invariants after each event, every checkpoint, an `insta` snapshot of the final state and effect counts per kind). The seed logs are recorded by the real recorder through the headless compositor (`locus-compositor/tests/record.rs`, rewritten with `LOCUS_WRITE_LOGS=1`); a bug report's redacted log is added beside them. Unit tests of the format: round trip, version, cut and bad lines, tampered checkpoint, broken rules, redaction |
-| benchmarks | `divan` benches, `cargo xtask bench`, not in `make ci`: `locus-rules` resolve (10/100/1000 rules, app id and title rules), `locus-layout` arrange (Scroll/Stack/Grid at 1–500 windows), `locus-wm` handle over the seed logs with and without recording, `locus-render` `Planner::build` (10/100 windows and a dialog), `locus-compositor` frame (headless compositor, 5/20/50 grid windows of separate clients each committing a fully damaged buffer, then one loop turn that renders; clients' share included, GL excluded). Flamegraphs of any of them with `cargo xtask profile` ([Profiling](#profiling)). Budgets in [rules](rules.md), [compositor](compositor.md) and [step 16](../plans/steps/16-hardening.md#budgets) |
+| benchmarks | `divan` benches, `cargo xtask bench`, not in `make ci`: `locus-rules` resolve (10/100/1000 rules, app id and title rules), `locus-layout` arrange (Scroll/Stack/Grid at 1–500 windows), `locus-wm` handle over the seed logs with and without recording, `locus-render` `Planner::build` (10/100 windows and a dialog), `locus-compositor` frame (headless compositor, 5/20/50 grid windows of separate clients each committing a fully damaged buffer, then one loop turn that renders; clients' share included, GL excluded). Flamegraphs of any of them with `cargo xtask profile` ([Profiling](#profiling)). Budgets: [below](#budgets) |
 | `locus-config` | one test per error code, rendered-errors snapshot, serde round-trip proptest; the template's `config_is_valid` run by `cargo xtask template` (part of `xtask ci`) on a copy whose `locus` git dependency is rewritten to this checkout's path, built into the shared target dir |
 | `locus-ipc` | `insta` wire-line snapshots of every request, message, event, topic and error code (fixture lists built through exhaustive matches); `Envelope<Request>`/`Envelope<Message>` round-trip proptests over generated actions, changes and snapshots; `LineBuffer` split-read and over-cap proptests; request error classification; `windows()` views; `Client` against a scripted `UnixListener` thread |
 | `locusctl` | clap parse table (every `Action` spelled through the CLI, exhaustive), the binary against a fake server thread (output formats, remote error and missing socket exit codes) |
@@ -69,6 +69,32 @@ line of the call. `profile/` is git-ignored and swept by hand.
   and `perf record -F 999 --all-user --call-graph dwarf
   --user-callchains -p <pid>` with the host's `perf`;
   `locusctl debug frames` for frame times.
+
+Last profile: 2026-12-11 (3dc6066)
+
+`Last profile: YYYY-MM-DD (<commit>)` records the date and the head
+commit of the last `Profile` run whose numbers were read; the workflow's
+default base (`last`) is that commit. Set it after each such run, with
+the actuals below (a record-only edit).
+
+### Budgets
+
+Medians of the `Profile` run 48779170161 (2026-12-11, `3dc6066`, Hetzner
+`ccx23`, 4 dedicated vCPUs). Two servers of that type differed by up to
+10 % on unchanged code, so compare numbers from one run only.
+
+| Budget | Actual | Where |
+|---|---|---|
+| `resolve` under 5 µs at 1000 rules | 0.23 µs unmatched, 0.26 µs indexed | bench |
+| `arrange` under 50 µs at 500 windows | Grid 4.73, Scroll 2.56, Stack 0.57 µs | bench |
+| `wm::handle` under 20 µs per event over the seed logs | 1.2, 2.2 and 1.8 µs (layout-animation, outputs-scratchpads-dialogs, window-churn) | bench |
+| Frame plan and element build under 1 ms p99 at 20 windows | `build_us` not measured yet | live, `locusctl debug frames` |
+| — | `frame` bench at 5 / 20 / 50 windows: 59.4 / 233.9 / 602.2 µs; headless, clients' share included, no element build | bench |
+
+Live before the split of the frame time (2026-12-11, udev, i3-6100T, HD
+530, `powersave`, load average 12 to 14, 4 layers): `cpu_us` p99 3.5 to
+4.8 ms. That is wall time with rendering and waiting in it, so it says
+nothing about the budget.
 
 ## Cloud runs
 
@@ -151,8 +177,12 @@ Change 055 moved the checks back to the cloud; releases stay local.
 - **Due check** (`mutants-due.yml`, Mondays): `cargo xtask mutants-due`
   on an `ubuntu-slim` runner; when a run is due it opens, or updates,
   one issue "Mutation run due". It starts nothing.
-- **Profiling** (`profile.yml`, manual dispatch): base (default
-  `master`) and head checked out side by side on one server with
+- **Profiling** (`profile.yml`, manual dispatch): base (default `last`,
+  the commit of `Last profile:` in the dispatched commit's copy of this
+  file) and head, resolved to commits in `up`, which fails before
+  creating a server when `last` is the head commit itself; a base typed
+  by hand is always accepted, the same commit for a noise run included.
+  Both are checked out side by side on one server with
   `kernel.perf_event_paranoid` set to 1, each profiled with `cargo
   xtask profile --all --hot --timings` (or one bench) in its own
   compose project, then `profile compare`; the report goes to the job

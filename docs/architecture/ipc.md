@@ -117,10 +117,14 @@ pub struct IpcError { pub code: ErrorCode, pub message: String }   // "{code}: {
   lock its keyrings. Additive: no `PROTOCOL_VERSION` bump.
 - **Frame statistics** (step 16). `frame_stats {reset}` replies
   `frame_stats {outputs}`: per output in connection order its name,
-  `frames` (at most 600), and `cpu_us`, `damage` (share of the output,
-  `null` when the backend does not report it) and `elements` as
+  `frames` (at most 600), and `cpu_us` (wall time), its parts `build_us`
+  and `render_us`, `busy_us` (thread CPU time), `damage` (share of the
+  output, `null` when the backend does not report it) and `elements` as
   `{p50, p95, p99, max}` (nearest rank); `reset: true` empties the record
-  after answering. For diagnosis (`locusctl debug frames`), additive.
+  after answering. For diagnosis (`locusctl debug frames`), additive. The
+  parts and `busy_us` (change 066) read as `None` from an older
+  compositor: no `PROTOCOL_VERSION` bump. What they mean:
+  [compositor](compositor.md).
 - **Socket.** `$XDG_RUNTIME_DIR/locus/$WAYLAND_DISPLAY.sock` (a display
   given as a path contributes its file name), directory `0700` and owned
   by the user, exported as `LOCUS_SOCKET`. Not `/tmp`, so other users
@@ -149,8 +153,9 @@ pub struct IpcError { pub code: ErrorCode, pub message: String }   // "{code}: {
   exhaustive `match`, plus `action json '<Action>'`; a test spells every
   `Action` through the CLI. `version`, `workspaces`, `windows` print one
   human line per item, `state` one JSON line, `debug state` pretty JSON,
-  `debug frames` a `NAME: N frames` line per output and its CPU time
-  (µs), damaged share (%) and layer count as p50/p95/p99/max,
+  `debug frames` a `NAME: N frames` line per output and its frame time
+  with its parts (µs; a part the compositor did not send has no line),
+  damaged share (%) and layer count as p50/p95/p99/max,
   `debug log` the filter in effect,
   `subscribe` one event per line until the server closes; `--json`
   prints each reply's message. Exit 0 ok, 1 `error[code]: message`, 2

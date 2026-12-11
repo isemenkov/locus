@@ -386,6 +386,10 @@ pub(crate) fn all_requests() -> Vec<Request> {
     .collect()
 }
 
+fn spread(p50: f64, p95: f64, p99: f64, max: f64) -> Spread {
+    Spread { p50, p95, p99, max }
+}
+
 fn message_fixture(witness: &Message) -> Message {
     match witness {
         Message::Version { .. } => Message::Version {
@@ -456,24 +460,12 @@ fn message_fixture(witness: &Message) -> Message {
             outputs: vec![OutputFrameStats {
                 output: locus_core::OutputName::new("DP-1").unwrap(),
                 frames: 600,
-                cpu_us: Spread {
-                    p50: 210.0,
-                    p95: 480.0,
-                    p99: 730.0,
-                    max: 1250.0,
-                },
-                damage: Some(Spread {
-                    p50: 0.02,
-                    p95: 0.5,
-                    p99: 1.0,
-                    max: 1.0,
-                }),
-                elements: Spread {
-                    p50: 12.0,
-                    p95: 14.0,
-                    p99: 14.0,
-                    max: 15.0,
-                },
+                cpu_us: spread(210.0, 480.0, 730.0, 1250.0),
+                build_us: Some(spread(120.0, 260.0, 400.0, 700.0)),
+                render_us: Some(spread(90.0, 220.0, 330.0, 550.0)),
+                busy_us: Some(spread(180.0, 400.0, 610.0, 900.0)),
+                damage: Some(spread(0.02, 0.5, 1.0, 1.0)),
+                elements: spread(12.0, 14.0, 14.0, 15.0),
             }],
         },
         Message::LogFilter { .. } => Message::LogFilter {

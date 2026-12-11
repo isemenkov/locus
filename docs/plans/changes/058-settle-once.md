@@ -178,11 +178,13 @@ Phases A–C implemented 2026-11-30: `cargo test -p locus-wm`,
 `cargo test -p locus-compositor`, clippy on both and `cargo fmt` pass in
 the container; every seed log replays with unchanged effects. Full
 check left to CI. Phase D (`Profile` run on Hetzner) and the mutants
-diff run of `locus-wm` pending approval; the step 16 budget table moves
-with phase D.
+diff run of `locus-wm` pending approval. Phase D runs as phase C of
+[change 066](066-frame-time-split.md); the actuals go to the budgets
+table in [testing.md](../../architecture/testing.md#budgets), not to the
+step 16 plan, which is a record.
 
 | Deferred | Why | Where it would go |
 |---|---|---|
 | Recorded `handle` overhead (+30 to +45 %) | Recorder cost, separate path | A follow-up change after this one's numbers |
-| Keep `.folded` in the profile artifact; compare against the last run's artifact instead of re-running base | Tooling | A profile workflow change |
-| Fewer `lock_user_data` calls in the frame path | Needs per-caller stacks the artifact lacks | After the `.folded` change |
+| Keep `.folded` in the profile artifact; compare against the last run's artifact instead of re-running base | Tooling | Dropped by change 066: the SVGs carry full stacks, and base is the last profiled commit, run on the same server |
+| Fewer `lock_user_data` calls in the frame path | Needs per-caller stacks the artifact lacks | A later change; the SVGs carry the stacks |

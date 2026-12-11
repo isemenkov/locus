@@ -228,6 +228,21 @@ fn a_state_without_xwayland_keyboard_toplevels_or_locked_parses() {
 }
 
 #[test]
+fn frame_stats_without_the_time_parts_parse() {
+    let line = br#"{"v":1,"id":1,"type":"frame_stats","outputs":[{"output":"DP-1","frames":1,
+        "cpu_us":{"p50":1.0,"p95":1.0,"p99":1.0,"max":1.0},"damage":null,
+        "elements":{"p50":1.0,"p95":1.0,"p99":1.0,"max":1.0}}]}"#;
+    let message: Envelope<Message> = JsonLines.decode(line).unwrap();
+    let Message::FrameStats { outputs } = message.body else {
+        panic!("{message:?}");
+    };
+    assert_eq!(outputs[0].cpu_us.max, 1.0);
+    assert_eq!(outputs[0].build_us, None);
+    assert_eq!(outputs[0].render_us, None);
+    assert_eq!(outputs[0].busy_us, None);
+}
+
+#[test]
 fn a_log_filter_request_without_filter_reads() {
     let request = decode_request(br#"{"v":1,"id":3,"type":"log_filter"}"#).unwrap();
     assert_eq!(request.body, Request::LogFilter { filter: None });

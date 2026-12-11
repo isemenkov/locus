@@ -1,3 +1,5 @@
+use std::time::Instant;
+
 use locus_config::Color;
 use locus_core::{Action, Logical, OutputId, Rect};
 use locus_render::gles::RenderCache;
@@ -193,7 +195,9 @@ impl Backend for Winit {
         });
         let age = self.backend.buffer_age().unwrap_or(0);
         let (renderer, mut framebuffer) = self.backend.bind().map_err(renderer_error)?;
+        let started = Instant::now();
         let drawn = elements::elements(renderer, &mut self.cache, frame, rect, scale);
+        let built = started.elapsed();
         let result = damage
             .render_output(
                 renderer,
@@ -215,12 +219,15 @@ impl Backend for Winit {
             .map(|r| i64::from(r.size.w) * i64::from(r.size.h))
             .sum();
         #[allow(clippy::cast_precision_loss, reason = "pixel counts fit in f64")]
-        Ok(Rendered::from_area(
-            damage.is_some_and(|damage| !damage.is_empty()),
-            area as f64,
-            f64::from(mode.size.w),
-            f64::from(mode.size.h),
-        ))
+        Ok(Rendered {
+            elements: built,
+            ..Rendered::from_area(
+                damage.is_some_and(|damage| !damage.is_empty()),
+                area as f64,
+                f64::from(mode.size.w),
+                f64::from(mode.size.h),
+            )
+        })
     }
 
     fn schedule_frame(&mut self, _id: OutputId) -> bool {

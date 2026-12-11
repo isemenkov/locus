@@ -21,6 +21,7 @@ mod edid;
 mod input;
 
 use std::path::PathBuf;
+use std::time::Instant;
 
 use locus_config::Color;
 use locus_core::{Logical, OutputId, Rect};
@@ -213,7 +214,9 @@ impl Backend for Udev {
                 .renderer(&self.primary, &render_node, surface.output.format())
         }
         .map_err(|err| Self::renderer_error(&surface.name, err))?;
+        let started = Instant::now();
         let elements = elements::elements(&mut renderer, &mut surface.cache, frame, rect, scale);
+        let built = started.elapsed();
         let result = surface
             .output
             .render_frame(
@@ -238,6 +241,7 @@ impl Backend for Udev {
         Ok(Rendered {
             damaged: !empty,
             damage: None,
+            elements: built,
         })
     }
 

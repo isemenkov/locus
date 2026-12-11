@@ -81,8 +81,14 @@ enum Cmd {
 enum DebugCmd {
     /// The whole state as pretty JSON, with every toplevel's map status
     State,
-    /// Frame CPU time, damage and layer counts per output over the last
-    /// 600 frames
+    /// Frame times, damage and layer counts per output over the last 600
+    /// frames
+    ///
+    /// Times are in microseconds: `cpu_us` is the wall time of a frame up
+    /// to its submission, `build_us` the part that plans it and builds its
+    /// elements, `render_us` the rest (GL calls and submission), `busy_us`
+    /// the CPU time really used. `cpu_us` far over `busy_us` means the
+    /// frame waited for a CPU, the driver or the kernel.
     Frames {
         /// Empty the record after printing it
         #[arg(long)]

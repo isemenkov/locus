@@ -1,3 +1,5 @@
+use std::time::Duration;
+
 use locus_config::Color;
 use locus_core::{Logical, OutputId, Rect};
 use smithay::backend::allocator::Fourcc;
@@ -27,12 +29,15 @@ pub(crate) struct Rendered {
     pub(crate) damaged: bool,
     /// Damaged area over output area, when the backend knows it.
     pub(crate) damage: Option<f64>,
+    /// Time spent building render elements; zero when the backend has none.
+    pub(crate) elements: Duration,
 }
 
 impl Rendered {
     pub(crate) const NOTHING: Self = Self {
         damaged: false,
         damage: Some(0.0),
+        elements: Duration::ZERO,
     };
 
     /// From damage rectangles in an output of `width`×`height` pixels.
@@ -49,6 +54,7 @@ impl Rendered {
             } else {
                 0.0
             }),
+            elements: Duration::ZERO,
         }
     }
 }

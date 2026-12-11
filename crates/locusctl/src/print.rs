@@ -65,13 +65,23 @@ pub(crate) fn bar_texts(
     Ok(())
 }
 
-/// Per output: a `NAME: N frames` line, then CPU time in microseconds,
+/// Per output: a `NAME: N frames` line, then the frame time and its parts
+/// in microseconds (a part the compositor did not send is left out),
 /// damaged share of the output in percent and layers drawn, each as
 /// p50/p95/p99/max.
 pub(crate) fn frame_stats(out: &mut impl Write, outputs: &[OutputFrameStats]) -> io::Result<()> {
     for stats in outputs {
         writeln!(out, "{}: {} frames", stats.output, stats.frames)?;
         spread(out, "cpu_us", &stats.cpu_us, 1.0)?;
+        for (name, part) in [
+            ("build_us", &stats.build_us),
+            ("render_us", &stats.render_us),
+            ("busy_us", &stats.busy_us),
+        ] {
+            if let Some(part) = part {
+                spread(out, name, part, 1.0)?;
+            }
+        }
         match &stats.damage {
             Some(damage) => spread(out, "damage_%", damage, 100.0)?,
             None => writeln!(out, "  {:<9} not reported by this backend", "damage_%")?,
