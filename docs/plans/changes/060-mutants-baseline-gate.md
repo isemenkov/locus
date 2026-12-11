@@ -137,8 +137,10 @@ Implemented, version 0.6.13 (untagged). Checked in the dev container:
 29 s the `invariants` binary passes). `ci-passed` checked by hand with
 `gh`: green commit 15d0924 passes, failed commit ad761af and an unknown
 commit fail; the waiting path was not exercised (no `CI` run was in
-progress). Full check left to CI; the `Mutants` dispatch checks wait
-for the push.
+progress). Full check left to CI. The `Mutants` run 48779281671 of
+2026-12-11 passed the gate on the green commit `3dc6066`; waiting for a
+running `CI` and refusing a commit without a green one have not been
+seen in the workflow yet.
 
 | Deferred | Why | Where it would go |
 |---|---|---|

@@ -122,9 +122,10 @@ Implemented 2026-11-30 (0.6.10, untagged). 11 mutants have a test
 that fails with the mutant applied by hand (each checked in the dev
 container); 1 is excluded as equivalent. `cargo test` and `cargo
 clippy --all-targets` pass for `locus-config`, `locus-core` and
-`locus-wm`; the full check is left to CI. Pending: the mutants diff
-run (after approval), and `Last run:` once a complete run records it.
+`locus-wm`; the full check is left to CI. Confirmed by the full
+mutation run of 2026-12-11 (commit `3dc6066`), which replaces the diff
+run: the mutants given a test are caught, and `Last run:` is set to it.
 
 | Deferred | Why | Where it would go |
 |---|---|---|
-| 5 untested mutants in `workspace.rs` | Run cut off | Next complete run, then a follow-up if missed |
+| 5 untested mutants in `workspace.rs` | Run cut off | Tested by the 2026-12-11 run; the one it missed is handled by [change 067](067-mutants-2026-12-11.md) |

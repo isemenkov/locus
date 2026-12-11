@@ -55,7 +55,7 @@ impl State {
             WorkspaceRef::Number(n) => Some(usize::from(n.get().get()) - 1).filter(|&i| i < count),
             WorkspaceRef::Next => Some(pool.active + 1).filter(|&i| i < count),
             WorkspaceRef::Prev => pool.active.checked_sub(1),
-            WorkspaceRef::Last => pool.previous.filter(|&i| i < count),
+            WorkspaceRef::Last => pool.previous,
         }
     }
 }

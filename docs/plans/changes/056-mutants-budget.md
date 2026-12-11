@@ -127,10 +127,11 @@ fromJSON(needs.up.outputs.job-minutes) }}`, the `down` job appends
 
 ## Status
 
-Implemented 2026-11-30 (0.6.9, untagged); the `Mutants` dispatch,
-scope `full`, is pending until the maintainer pushes. Checked with
-`bash -n` and `shellcheck` in the dev container and the budget and
-cost arithmetic by hand; no `hcloud` call was made.
+Implemented 2026-11-30 (0.6.9, untagged). Checked with `bash -n` and
+`shellcheck` in the dev container and the budget and cost arithmetic by
+hand. Confirmed by the `Mutants` run 48779281671 of 2026-12-11, scope
+`full`: all 1681 mutants tested in 46 min, cost reported as 0.0256 EUR
+net.
 
 | Deferred | Why | Where it would go |
 |---|---|---|

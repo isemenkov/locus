@@ -199,12 +199,12 @@ Change 055 moved the checks back to the cloud; releases stay local.
 
 ## Mutation testing
 
-Last run: 2026-10-31
+Last run: 2026-12-11 (3dc6066)
 
 `Last run: YYYY-MM-DD (<commit>)` records the date and the commit of
 the last full or `changed` run; `cargo xtask mutants-due` and
-`--changed-since last` read it. A line without a commit (the one above,
-from before change 055) counts every pure crate as changed.
+`--changed-since last` read it. A line without a commit counts every
+pure crate as changed.
 
 `cargo-mutants` (pinned in the dev image) changes one piece of logic at
 a time (a comparison flipped, a branch dropped, a function returning a

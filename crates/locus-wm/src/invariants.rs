@@ -86,6 +86,13 @@ fn check_pools(state: &State) -> Result<(), String> {
                 pool.active
             ));
         }
+        if let Some(previous) = pool.previous
+            && previous >= count
+        {
+            return Err(format!(
+                "pool {p} previous workspace {previous} out of range"
+            ));
+        }
     }
     Ok(())
 }
@@ -340,6 +347,17 @@ mod tests {
             s.pools[0].workspaces.pop();
         });
         assert!(err.contains("workspaces, config says"), "{err}");
+    }
+
+    #[test]
+    fn a_previous_workspace_out_of_range_is_found() {
+        let mut state = desktop();
+        let count = state.pools[0].workspaces.len();
+        state.pools[0].previous = Some(count - 1);
+        check(&state).unwrap();
+        state.pools[0].previous = Some(count);
+        let err = check(&state).unwrap_err();
+        assert!(err.contains("previous workspace"), "{err}");
     }
 
     #[test]

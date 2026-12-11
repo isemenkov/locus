@@ -34,4 +34,7 @@ exclude_re = [
     # On equal heads both sides yield the same u32 and the other stays for
     # the next call.
     "replace < with <= in <impl Iterator for Ascending<A, B>>::next",
+    # Only the capacity the `configured` map starts with; the map grows to
+    # the same entries.
+    'replace \+ with \* in State::observe',
 ]

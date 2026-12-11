@@ -7,6 +7,16 @@ pins one release through its `tag`; `locus-bar`, `locus-wallpaper` and
 `locus-polkit` must come from the same one. Every change has its own version; versions marked
 `(untagged)` have no tag and are reached only through a branch or commit.
 
+## [0.7.5] - 2026-12-11 (untagged)
+
+### Changed
+
+- The window manager's debug invariants reject a previous workspace out
+  of the pool's range; the range check in the `Last` workspace target,
+  which never failed, is gone. One equivalent mutant is excluded with
+  its reason. Both come from the 2026-12-11 mutation run. No behaviour
+  changes.
+
 ## [0.7.4] - 2026-12-11 (untagged)
 
 ### Added

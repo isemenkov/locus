@@ -83,8 +83,8 @@ then wait. Runs go through `make mutants`, which caps their memory,
 locally or in the `Mutants` workflow on a Hetzner server created for
 the run ([cloud runs](architecture/testing.md#cloud-runs)). A diff run (`git diff master > mutants.diff`, then
 `make mutants ARGS="--in-diff mutants.diff"`) takes minutes; a full run
-with one worker took 2.3 hours, parallel workers are meant to bring it
-well under one.
+took 46 minutes with 2 workers on a Hetzner `cx43` (2026-12-11), 2.3
+hours with one worker before.
 
 | When | Run |
 |---|---|

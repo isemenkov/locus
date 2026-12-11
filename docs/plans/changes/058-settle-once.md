@@ -177,8 +177,10 @@ id and server type, and correct the "recorded: within noise" line.
 Phases A–C implemented 2026-11-30: `cargo test -p locus-wm`,
 `cargo test -p locus-compositor`, clippy on both and `cargo fmt` pass in
 the container; every seed log replays with unchanged effects. Full
-check left to CI. Phase D (`Profile` run on Hetzner) and the mutants
-diff run of `locus-wm` pending approval. Phase D runs as phase C of
+check left to CI. The full mutation run of 2026-12-11 covers this
+change's `locus-wm` code and replaces the diff run; its two misses are
+handled by [change 067](067-mutants-2026-12-11.md). Phase D (`Profile`
+run on Hetzner) is pending approval and runs as phase C of
 [change 066](066-frame-time-split.md); the actuals go to the budgets
 table in [testing.md](../../architecture/testing.md#budgets), not to the
 step 16 plan, which is a record.
