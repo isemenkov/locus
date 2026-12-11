@@ -292,7 +292,7 @@ fn store_lookup_lock_unlock_and_clear() {
         assert_eq!((unlocked, locked), (vec![], vec![item.clone()]));
         let item_proxy = proxy(&conn, item.as_str(), ITEM).await;
         let refused = item_proxy
-            .call::<_, _, WireSecret>("GetSecret", &(session.clone(),))
+            .call::<_, _, (WireSecret,)>("GetSecret", &(session.clone(),))
             .await
             .unwrap_err();
         assert!(refused.to_string().contains("IsLocked"), "{refused}");
@@ -310,10 +310,22 @@ fn store_lookup_lock_unlock_and_clear() {
             std::slice::from_ref(&item)
         );
         assert_eq!(driver.kinds()[2..], ["unlock", "Wrong", "Done"]);
-        let got: WireSecret = item_proxy
-            .call("GetSecret", &(session.clone(),))
+        let reply = item_proxy
+            .call_method("GetSecret", &(session.clone(),))
             .await
             .unwrap();
+        // zbus parses `oayays` and `(oayays)` to the same `Signature`; only
+        // the length-prefixed string in the header tells them apart.
+        let signature = b"\x08(oayays)\0";
+        assert!(
+            reply
+                .data()
+                .windows(signature.len())
+                .any(|bytes| bytes == signature),
+            "GetSecret must reply with one struct: {:?}",
+            reply.data()
+        );
+        let (got,): (WireSecret,) = reply.body().deserialize().unwrap();
         assert_eq!(got.value, b"s3cret");
 
         let _: OwnedObjectPath = item_proxy.call("Delete", &()).await.unwrap();
@@ -357,7 +369,7 @@ fn a_dh_session_carries_secrets_encrypted() {
             .await
             .unwrap();
         let item = OwnedObjectPath::try_from(prompt(&conn, &prompt_path).await.1).unwrap();
-        let got: WireSecret = proxy(&conn, item.as_str(), ITEM)
+        let (got,): (WireSecret,) = proxy(&conn, item.as_str(), ITEM)
             .await
             .call("GetSecret", &(path,))
             .await

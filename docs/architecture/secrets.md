@@ -90,7 +90,9 @@ meanwhile. Secret Service API 0.2:
   it; a write to a missing `default` first shows the create card for
   `login`.
 - `Item`: `Delete`, `GetSecret`, `SetSecret`, `Locked`, `Attributes`,
-  `Label`, `Created`, `Modified`.
+  `Label`, `Created`, `Modified`. `GetSecret` returns a one-element tuple
+  in Rust: zbus writes a bare struct as the whole message body, `oayays`,
+  where the API wants one `(oayays)` argument.
 - `Session.Close`; `Prompt.Prompt`, `Prompt.Dismiss`, `Completed`.
 - Errors: `org.freedesktop.Secret.Error.IsLocked`, `.NoSession`,
   `.NoSuchObject`; an unknown session algorithm is

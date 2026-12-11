@@ -7,6 +7,15 @@ pins one release through its `tag`; `locus-bar`, `locus-wallpaper` and
 `locus-polkit` must come from the same one. Every change has its own version; versions marked
 `(untagged)` have no tag and are reached only through a branch or commit.
 
+## [0.7.3] - 2026-12-11 (untagged)
+
+### Fixed
+
+- Apps can read the secrets they stored in `locus-secrets`: the reply to
+  `GetSecret` held four separate values instead of one struct, and
+  clients that check it (Gramdy) refused it with "expected Struct, found
+  Path". Stored secrets are intact.
+
 ## [0.7.2] - 2026-12-10 (untagged)
 
 ### Added

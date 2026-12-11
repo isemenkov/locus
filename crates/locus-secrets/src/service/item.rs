@@ -93,7 +93,8 @@ impl ItemObject {
         &self,
         session: OwnedObjectPath,
         #[zbus(header)] header: Header<'_>,
-    ) -> Result<WireSecret, ServiceError> {
+        // A bare struct would become the whole body, `oayays`, not one argument.
+    ) -> Result<(WireSecret,), ServiceError> {
         let owner = sender(&header)?;
         let state = lock(&self.shared);
         let transport = state.transport(session.as_str(), &owner)?;
@@ -108,12 +109,12 @@ impl ItemObject {
         let (parameters, value) = transport
             .encrypt(&item.secret.0)
             .map_err(ServiceError::failed)?;
-        Ok(WireSecret {
+        Ok((WireSecret {
             session,
             parameters,
             value,
             content_type: item.content_type.clone(),
-        })
+        },))
     }
 
     async fn set_secret(

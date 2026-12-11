@@ -233,6 +233,7 @@ is added with status `planned` and updated when the change lands.
 | 062 | `serde_json` 1.0.154 is vulnerable (RUSTSEC-2026-0649, -0650) and `pin-project-lite` 0.2.18 yanked (`cargo deny` fails): move both to fixed releases | [062-serde-json-advisories](plans/changes/062-serde-json-advisories.md) | done |
 | 063 | GTK3 apps (Gramdy, Tauri) blink and both sides spin: Locus answers every KDE decoration `request_mode(Client)` with `Server` and GTK3 asks again forever; answer with the mode asked | [063-kde-decoration-echo](plans/changes/063-kde-decoration-echo.md) | implemented, hand check pending |
 | 064 | Screen sharing through the portal stops after one frame (`xdg-desktop-portal-wlr` 0.8.4 stalls on `wlr-screencopy`) and cannot share single windows: add `ext-image-copy-capture-v1` with output and window sources | [064-image-copy-capture](plans/changes/064-image-copy-capture.md) | implemented, hand check pending |
+| 065 | Apps cannot read stored secrets from `locus-secrets` (Gramdy: "expected Struct, found Path"): `Item.GetSecret` replies with four arguments instead of one `(oayays)` struct | [065-getsecret-reply-signature](plans/changes/065-getsecret-reply-signature.md) | implemented, hand check pending |
 
 ## Dependency notes
 Steps 1-7 are pure crates: build and test without GPU, seat or Wayland
