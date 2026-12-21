@@ -245,6 +245,7 @@ fn config() -> Config {
         "OZONE_PLATFORM",
         "ELECTRON_OZONE_PLATFORM_HINT",
         "MOZ_ENABLE_WAYLAND",
+        "WEBKIT_DISABLE_DMABUF_RENDERER",
         "_JAVA_AWT_WM_NONREPARENTING",
     ]))
     .autostart(cmd(["dunst"]))
