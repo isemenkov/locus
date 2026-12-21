@@ -7,6 +7,23 @@ pins one release through its `tag`; `locus-bar`, `locus-wallpaper` and
 `locus-polkit` must come from the same one. Every change has its own version; versions marked
 `(untagged)` have no tag and are reached only through a branch or commit.
 
+## [0.7.6] - 2026-12-21 (untagged)
+
+### Added
+
+- `cargo xtask ci` fails when the `locus` binary imports a
+  libdisplay-info function outside `di_info_*`: the `libdisplay-info`
+  crate only has bindings for the 0.3 headers, and only those functions
+  kept their ABI in 0.4.
+
+### Fixed
+
+- Locus starts again on hosts with libdisplay-info 0.4 (soname 4), such
+  as Arch since 2026-12-21: the dev image builds libdisplay-info 0.4.0,
+  so built binaries link `libdisplay-info.so.4` instead of the
+  `libdisplay-info.so.3` those hosts no longer have. Binaries built
+  before this version need soname 3.
+
 ## [0.7.5] - 2026-12-11 (untagged)
 
 ### Changed

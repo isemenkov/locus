@@ -182,6 +182,15 @@ expect_used = "warn"
   and the dir holds anything else: artifacts of an old toolchain are
   never reused and only fill the disk. A plain `cargo build` does not
   check.
+- The image builds libdisplay-info 0.4.0 from its upstream tag
+  (trixie ships 0.2), so every binary it links, the user's config
+  binary included, needs `libdisplay-info.so.4` on the host: Arch's
+  `libdisplay-info` 0.4 (change 068). The `libdisplay-info` crate
+  0.3.0, the newest, has bindings for the 0.3 headers only; `edid.rs`
+  calls only `info.h` functions, whose ABI 0.4 keeps, while the CTA,
+  EDID and DisplayID structs changed. `cargo xtask ci` fails when the
+  `locus` binary imports a `di_` symbol outside `di_info_*`
+  (`nm -D --undefined-only`).
 - `make clean-target` empties the `target` volume and `target/` and
   keeps the registry and git volumes; `make clean` drops those too.
 - The `profiling` profile, also in `.cargo/config.toml`, inherits

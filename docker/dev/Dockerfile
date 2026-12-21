@@ -11,7 +11,7 @@ FROM rust:1.100.0-trixie AS libdisplay-info
 RUN apt-get update \
  && apt-get install -y --no-install-recommends meson ninja-build hwdata python3 \
  && rm -rf /var/lib/apt/lists/*
-RUN git clone --depth 1 --branch 0.3.0 https://gitlab.freedesktop.org/emersion/libdisplay-info.git /src \
+RUN git clone --depth 1 --branch 0.4.0 https://gitlab.freedesktop.org/emersion/libdisplay-info.git /src \
  && meson setup /build /src --prefix=/usr/local --buildtype=release \
  && meson install -C /build --destdir /opt/libdisplay-info
 
@@ -45,7 +45,7 @@ RUN apt-get update \
       xterm \
  && rm -rf /var/lib/apt/lists/*
 COPY --from=xwayland-satellite /opt/xwayland-satellite/bin/xwayland-satellite /usr/local/bin/
-# Trixie ships libdisplay-info 0.2 (soname 2); hosts like Arch ship 0.3 (soname 3).
+# Trixie ships libdisplay-info 0.2 (soname 2); hosts like Arch ship 0.4 (soname 4).
 COPY --from=libdisplay-info /opt/libdisplay-info/usr/local/ /usr/local/
 RUN ldconfig
 

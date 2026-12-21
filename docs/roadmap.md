@@ -236,6 +236,7 @@ is added with status `planned` and updated when the change lands.
 | 065 | Apps cannot read stored secrets from `locus-secrets` (Gramdy: "expected Struct, found Path"): `Item.GetSecret` replies with four arguments instead of one `(oayays)` struct | [065-getsecret-reply-signature](plans/changes/065-getsecret-reply-signature.md) | implemented, hand check pending |
 | 066 | Frame statistics split into build, render and real CPU time (a live session misses the 1 ms budget and the cause is not visible); profile runs compare with the last profiled commit; from the 2026-12-11 profile run | [066-frame-time-split](plans/changes/066-frame-time-split.md) | phases A and B implemented, measurements pending |
 | 067 | The 2 mutants the full run of 2026-12-11 missed, both equivalent: exclude a capacity hint, drop a range check that never fails and assert it in the debug invariants | [067-mutants-2026-12-11](plans/changes/067-mutants-2026-12-11.md) | implemented, mutants diff run pending |
+| 068 | Locus does not start on Arch after `libdisplay-info` 0.4.0 (soname 4): the dev container builds 0.4.0; a CI check keeps the compositor to the `di_info_*` functions the 0.3 bindings still match | [068-libdisplay-info-0-4](plans/changes/068-libdisplay-info-0-4.md) | done (0.7.6, tag due) |
 
 ## Dependency notes
 Steps 1-7 are pure crates: build and test without GPU, seat or Wayland

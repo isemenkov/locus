@@ -1,5 +1,6 @@
 mod deps;
 mod deps_check;
+mod display_info;
 mod install;
 mod mutants;
 mod profile;
@@ -88,8 +89,10 @@ commands:
   slow-tests <junit.xml>
           fail when a test of a pure crate took over half its time limit in
           the nextest `mutants` profile (.config/nextest.toml)
-  ci      lint, test, deny, template; with NEXTEST_PROFILE=ci also
-          slow-tests on the ci profile's JUnit report
+  ci      lint, test, the libdisplay-info symbol check (locus imports
+          only di_info_* functions), deny, template; with
+          NEXTEST_PROFILE=ci also slow-tests on the ci profile's JUnit
+          report
 
 lint, test and ci first empty the target dir when it holds artifacts of
 another Rust release";
@@ -143,6 +146,7 @@ pub(crate) fn ci() -> Result<()> {
             Path::new(slow_tests::CI_JUNIT),
         )?;
     }
+    display_info::run()?;
     deny()?;
     template::run()?;
     release::warn_tag_due(&workspace_root())
