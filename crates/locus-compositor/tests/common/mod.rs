@@ -490,6 +490,8 @@ pub(crate) struct ClientData {
     pub(crate) button_serial: Option<u32>,
     /// Bound outputs with their `name` once received.
     outputs: Vec<(WlOutput, Option<String>)>,
+    /// Sizes of every `wl_output.mode` received.
+    pub(crate) modes: Vec<(i32, i32)>,
     pub(crate) layers: Vec<LayerData>,
     pub(crate) pointer_events: Vec<PointerEvent>,
     pub(crate) windows: Vec<Window>,
@@ -1283,8 +1285,11 @@ impl Dispatch<WlOutput, usize> for ClientData {
         _: &Connection,
         _: &QueueHandle<Self>,
     ) {
-        if let wayland_client::protocol::wl_output::Event::Name { name } = event {
-            state.outputs[index].1 = Some(name);
+        use wayland_client::protocol::wl_output::Event;
+        match event {
+            Event::Name { name } => state.outputs[index].1 = Some(name),
+            Event::Mode { width, height, .. } => state.modes.push((width, height)),
+            _ => {}
         }
     }
 }

@@ -7,9 +7,9 @@ use std::num::NonZeroU32;
 use locus_core::{
     Action, ColumnInfo, ColumnSnapshot, ColumnWidth, Command, Direction, LayoutKind, Logical,
     OutputInfo, OutputName, OutputRef, OutputSnapshot, OverlaySnapshot, OwnerSnapshot, Point,
-    PresetName, Proportion, Rect, ScratchpadName, ScratchpadSnapshot, ScratchpadStatus,
-    ScrollOffset, Size, StateChange, StateSnapshot, TrackDirection, TrackSnapshot, WidthDelta,
-    WindowId, WorkspaceId, WorkspaceRef, WorkspaceSnapshot,
+    PresetName, Proportion, Rect, ScaleChange, ScratchpadName, ScratchpadSnapshot,
+    ScratchpadStatus, ScrollOffset, Size, StateChange, StateSnapshot, TrackDirection,
+    TrackSnapshot, WidthDelta, WindowId, WorkspaceId, WorkspaceRef, WorkspaceSnapshot,
 };
 use locus_ipc::{
     Codec, Envelope, ErrorCode, Event, IpcError, JsonLines, KeyboardLayout, LineBuffer,
@@ -101,6 +101,14 @@ fn output_ref() -> impl Strategy<Value = OutputRef> {
     ]
 }
 
+fn scale_change() -> impl Strategy<Value = ScaleChange> {
+    prop_oneof![
+        (0.25..8.0).prop_map(ScaleChange::Set),
+        (-8.0..8.0).prop_map(ScaleChange::By),
+        Just(ScaleChange::Reset),
+    ]
+}
+
 fn action() -> impl Strategy<Value = Action> {
     prop_oneof![
         Just(Action::FocusNext),
@@ -129,6 +137,12 @@ fn action() -> impl Strategy<Value = Action> {
         Just(Action::Close),
         vec(text(), 1..4).prop_map(|argv| Action::Spawn(Command::new(argv).unwrap())),
         any::<bool>().prop_map(Action::PowerOutputs),
+        (prop::option::of(Just("DP-1")), scale_change()).prop_map(|(output, change)| {
+            Action::ScaleOutput {
+                output: output.map(|name| OutputName::new(name).unwrap()),
+                change,
+            }
+        }),
         Just(Action::NextKeyboardLayout),
         Just(Action::PrevKeyboardLayout),
         Just(Action::Lock),

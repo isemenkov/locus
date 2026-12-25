@@ -60,6 +60,7 @@ impl LocusState {
                     "preset app showed no matching window in time; opening the next one"
                 ),
                 Effect::OutputPower { on } => self.set_power(on),
+                Effect::ScaleOutput { id, change } => self.scale_changes.push((id, change)),
                 Effect::SwitchKeyboardLayout { forward } => self.switch_keyboard_layout(forward),
                 Effect::Lock => self.start_locker(),
                 Effect::Broadcast(change) => {

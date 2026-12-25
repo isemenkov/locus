@@ -7,8 +7,8 @@ use std::time::Duration;
 
 use common::{Scenario, fixed, num, pad_def, pad_name, prop, rule, rules, size, window};
 use locus_core::{
-    Action, ColumnWidth, Command, Direction, LayoutKind, OutputName, OutputRef, ScratchpadName,
-    TrackDirection, WidthDelta, WindowId, WindowProps, WindowRole, WorkspaceRef,
+    Action, ColumnWidth, Command, Direction, LayoutKind, OutputName, OutputRef, ScaleChange,
+    ScratchpadName, TrackDirection, WidthDelta, WindowId, WindowProps, WindowRole, WorkspaceRef,
 };
 use locus_layout::LayoutStyle;
 use locus_rules::{RuleEffects, RuleSet};
@@ -158,6 +158,12 @@ fn action() -> impl Strategy<Value = Action> {
         1 => Just(Action::Close),
         1 => Just(Action::Spawn(Command::new(["foot"]).unwrap())),
         1 => any::<bool>().prop_map(Action::PowerOutputs),
+        1 => prop::sample::select(&[None, Some("test-2"), Some("nope")][..]).prop_map(|name| {
+            Action::ScaleOutput {
+                output: name.map(|name| OutputName::new(name).unwrap()),
+                change: ScaleChange::By(0.25),
+            }
+        }),
         1 => Just(Action::Lock),
         1 => Just(Action::Quit),
     ]

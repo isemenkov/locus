@@ -46,6 +46,10 @@ pub struct Proportion(f32);            // finite, 0 < p <= 1
 
 pub type Rect<U> = euclid::Rect<f64, U>;   // also Point, Size, Vector
 pub type Scale = euclid::Scale<f64, Logical, Physical>;
+
+pub const SCALE_RANGE: RangeInclusive<f64> = 0.25..=8.0;
+pub const SCALE_DENOMINATOR: f64 = 120.0;   // wp_fractional_scale_v1
+pub fn round_scale(scale: f64) -> f64;      // nearest valid scale
 ```
 
 - Logical geometry is `f64` throughout. Scroll offsets, proportional
@@ -63,6 +67,11 @@ pub type Scale = euclid::Scale<f64, Logical, Physical>;
   with a type-level guarantee.
 - IDs are newtypes over `NonZero*` (`Option<WindowId>` stays 8 bytes) and
   are never reused within a session.
+- The range and step of a display scale live here once: config validation,
+  `locusctl` and `ScaleChange::apply(current, original)` use them. `apply`
+  always returns a finite scale in range and a multiple of 1/120 (given a
+  valid `current` and `original`); a target that is not finite changes
+  nothing.
 - `Action` (the command vocabulary, [wm](wm.md)) and `Clock` live here too:
 
 ```rust

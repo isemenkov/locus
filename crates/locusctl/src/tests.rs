@@ -3,7 +3,7 @@ use std::num::{NonZeroU32, NonZeroU64};
 use clap::{CommandFactory, Parser};
 use locus_core::{
     Action, ColumnWidth, Command, Direction, LayoutKind, OutputName, OutputRef, PresetName,
-    Proportion, ScratchpadName, TrackDirection, WidthDelta, WindowId, WorkspaceNumber,
+    Proportion, ScaleChange, ScratchpadName, TrackDirection, WidthDelta, WindowId, WorkspaceNumber,
     WorkspaceRef,
 };
 
@@ -92,6 +92,20 @@ fn spelling(action: &Action) -> Vec<String> {
             "power-outputs".into(),
             if *on { "on" } else { "off" }.into(),
         ],
+        Action::ScaleOutput { output, change } => {
+            let mut words = vec![
+                "scale-output".into(),
+                match change {
+                    ScaleChange::Set(scale) => scale.to_string(),
+                    ScaleChange::By(step) => format!("{step:+}"),
+                    ScaleChange::Reset => "reset".into(),
+                },
+            ];
+            if let Some(output) = output {
+                words.extend(["--output".into(), output.to_string()]);
+            }
+            words
+        }
         Action::NextKeyboardLayout => vec!["next-keyboard-layout".into()],
         Action::PrevKeyboardLayout => vec!["prev-keyboard-layout".into()],
         Action::Lock => vec!["lock".into()],
@@ -118,6 +132,13 @@ fn output(target: &OutputRef) -> String {
         OutputRef::Dir(Direction::Right) => "right".into(),
         OutputRef::Dir(Direction::Up) => "up".into(),
         OutputRef::Dir(Direction::Down) => "down".into(),
+    }
+}
+
+fn scale(output: Option<&str>, change: ScaleChange) -> Action {
+    Action::ScaleOutput {
+        output: output.map(|name| OutputName::new(name).unwrap()),
+        change,
     }
 }
 
@@ -177,6 +198,13 @@ fn every_action() -> Vec<Action> {
         Action::Spawn(Command::new(["true"]).unwrap()),
         Action::PowerOutputs(false),
         Action::PowerOutputs(true),
+        scale(None, ScaleChange::Set(1.5)),
+        scale(None, ScaleChange::By(0.25)),
+        scale(None, ScaleChange::By(-0.25)),
+        scale(None, ScaleChange::Reset),
+        scale(Some("DP-1"), ScaleChange::Set(2.0)),
+        scale(Some("DP-1"), ScaleChange::By(-0.25)),
+        scale(Some("DP-1"), ScaleChange::Reset),
         Action::NextKeyboardLayout,
         Action::PrevKeyboardLayout,
         Action::Lock,
@@ -207,6 +235,14 @@ fn spawn_takes_arguments_with_or_without_separator() {
 }
 
 #[test]
+fn scale_output_takes_its_flag_before_a_negative_step() {
+    assert_eq!(
+        action(&["scale-output", "--output", "DP-1", "-0.25"]),
+        scale(Some("DP-1"), ScaleChange::By(-0.25))
+    );
+}
+
+#[test]
 fn action_json_accepts_any_action() {
     assert_eq!(
         action(&["json", r#"{"type":"set_layout","args":"grid"}"#]),
@@ -230,6 +266,13 @@ fn bad_values_are_usage_errors() {
         &["action", "set-column-width", "0px"],
         &["action", "toggle-scratchpad", "my term"],
         &["action", "run-preset", "my apps"],
+        &["action", "scale-output"],
+        &["action", "scale-output", "9"],
+        &["action", "scale-output", "0"],
+        &["action", "scale-output", "abc"],
+        &["action", "scale-output", "inf"],
+        &["action", "scale-output", "+nan"],
+        &["action", "scale-output", "1.5", "--output", ""],
         &["action", "move-column", "up"],
         &["action", "focus-window", "0"],
         &["action", "focus-window", "w3"],

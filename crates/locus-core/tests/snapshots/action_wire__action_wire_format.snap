@@ -88,6 +88,15 @@ expression: actions
     "args": false
   },
   {
+    "type": "scale_output",
+    "args": {
+      "output": "DP-1",
+      "change": {
+        "by": -0.25
+      }
+    }
+  },
+  {
     "type": "next_keyboard_layout"
   },
   {

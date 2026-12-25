@@ -1,7 +1,10 @@
 use std::collections::{HashMap, HashSet};
 use std::time::Duration;
 
-use locus_core::{Action, Command, PresetName, ScratchpadName, WorkspaceNumber, WorkspaceRef};
+use locus_core::{
+    Action, Command, PresetName, SCALE_DENOMINATOR, SCALE_RANGE, ScaleChange, ScratchpadName,
+    WorkspaceNumber, WorkspaceRef, round_scale,
+};
 use locus_wm::WmConfig;
 
 use crate::builder::BuildError;
@@ -20,9 +23,6 @@ use crate::{
 pub(crate) const MAX_ANIMATION: Duration = Duration::from_millis(1000);
 pub(crate) const MAX_SCRATCHPAD_TIMEOUT: Duration = Duration::from_secs(60);
 pub(crate) const MAX_PRESET_TIMEOUT: Duration = Duration::from_secs(60);
-const SCALES: std::ops::RangeInclusive<f64> = 0.25..=8.0;
-/// `wp_fractional_scale_v1` denominator: scales are multiples of 1/120.
-const SCALE_STEP: f64 = 120.0;
 
 /// A [`Config`] that passed [`Config::validate`], with its rules compiled.
 /// The only way to obtain one is through validation.
@@ -238,6 +238,14 @@ impl Config {
     }
 }
 
+fn scale_range() -> String {
+    format!(
+        "a number in {}..={}",
+        SCALE_RANGE.start(),
+        SCALE_RANGE.end()
+    )
+}
+
 struct Validator<'a> {
     config: &'a Config,
     errors: Vec<ConfigError>,
@@ -414,6 +422,28 @@ impl Validator<'_> {
             Action::ToggleScratchpad(name) => self.check_pad(name, context, at),
             Action::RunPreset(name) => self.check_preset(name, context, at),
             Action::Spawn(command) => self.check_command(command, context, at),
+            Action::ScaleOutput {
+                change: ScaleChange::Set(scale),
+                ..
+            } if !SCALE_RANGE.contains(scale) => self.push(
+                ConfigErrorKind::InvalidScale {
+                    context: context(),
+                    value: *scale,
+                    expected: scale_range(),
+                },
+                at,
+            ),
+            Action::ScaleOutput {
+                change: ScaleChange::By(step),
+                ..
+            } if !step.is_finite() => self.push(
+                ConfigErrorKind::InvalidScale {
+                    context: context(),
+                    value: *step,
+                    expected: "a finite step".to_owned(),
+                },
+                at,
+            ),
             _ => {}
         }
     }
@@ -573,14 +603,12 @@ impl Validator<'_> {
                 );
             }
             if let Some(scale) = output.scale {
-                if !(scale.is_finite() && SCALES.contains(&scale)) {
-                    error(
-                        "scale",
-                        scale.to_string(),
-                        format!("a number in {}..={}", SCALES.start(), SCALES.end()),
-                    );
-                } else if (scale * SCALE_STEP - (scale * SCALE_STEP).round()).abs() > 1e-6 {
-                    let near = (scale * SCALE_STEP).round() / SCALE_STEP;
+                if !(scale.is_finite() && SCALE_RANGE.contains(&scale)) {
+                    error("scale", scale.to_string(), scale_range());
+                } else if (scale * SCALE_DENOMINATOR - (scale * SCALE_DENOMINATOR).round()).abs()
+                    > 1e-6
+                {
+                    let near = round_scale(scale);
                     error(
                         "scale",
                         scale.to_string(),

@@ -8,6 +8,25 @@ pins one release through its `tag`; the client programs (`locus-bar`,
 `locus-lock`) must come from the same one. Every change has its own version; versions marked
 `(untagged)` have no tag and are reached only through a branch or commit.
 
+## [0.9.0] - 2026-12-25 (untagged)
+
+### Added
+
+- `Action::ScaleOutput` and `locusctl action scale-output` set, step or
+  reset the scale of a display in the running session, without a rebuild
+  or a new login. The scale lasts until the session ends, also when the
+  display is unplugged and plugged in again.
+
+### Changed
+
+- **Breaking:** the new `Action` variant breaks an exhaustive `match` on
+  `Action`.
+
+### Fixed
+
+- A display that is switched off is no longer redrawn when its place or
+  size changes.
+
 ## [0.8.1] - 2026-12-25 (untagged)
 
 ### Added

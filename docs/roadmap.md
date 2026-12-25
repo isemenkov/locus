@@ -242,7 +242,7 @@ is added with status `planned` and updated when the change lands.
 | 071 | Dependency refresh: 77 compatible lock updates (`zbus` 6.8), `smithay` 0.7.1, `resvg` 0.51, `libdisplay-info` 0.4 bindings (its CI symbol check goes away), Rust 1.101, newer tools | [071-dependency-refresh](plans/changes/071-dependency-refresh.md) | phases A to D done (0.7.8, tag due); E waits for the Rust 1.101 image |
 | 072 | Lock screen: `locus-lock`, clock, password field and a small logo as `gtklock` shows them, started by `Action::Lock` and `locusctl lock`, password checked by PAM; locking completes with displays off | [072-lock-screen](plans/changes/072-lock-screen.md) | implemented (0.8.0, tag due), hand check pending |
 | 073 | `make arch-package`: an Arch Linux package of the release build, installed and removed by pacman, with versioned library dependencies | [073-arch-package](plans/changes/073-arch-package.md) | implemented (0.8.1), hand check pending |
-| 074 | Live display scale: `Action::ScaleOutput` and `locusctl action scale-output` set, step or reset the scale of a display in the running session | [074-live-display-scale](plans/changes/074-live-display-scale.md) | planned |
+| 074 | Live display scale: `Action::ScaleOutput` and `locusctl action scale-output` set, step or reset the scale of a display in the running session | [074-live-display-scale](plans/changes/074-live-display-scale.md) | implemented (0.9.0, tag due), hand check pending |
 | 075 | Login screen on by default: the Arch package depends on greetd and enables `locus-greeter.service` on the first install, unless another display manager is enabled | [075-login-screen-by-default](plans/changes/075-login-screen-by-default.md) | planned |
 
 ## Dependency notes

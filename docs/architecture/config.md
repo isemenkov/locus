@@ -97,7 +97,8 @@ fn config_is_valid() {
   builder `.output(Output::new("eDP-1").scale(1.5).position(0, 0))`
   (`.mode`, `.mode_at`, `.off`). udev applies all of it; headless and
   winit outputs take the configured scale (physical size kept) and
-  position. `input: InputConfig { touchpad: TouchpadConfig { tap,
+  position. `Action::ScaleOutput` changes the scale of a running session
+  ([compositor](compositor.md)). `input: InputConfig { touchpad: TouchpadConfig { tap,
   natural_scroll, disable_while_typing, accel_speed, accel_profile,
   middle_emulation, click_method }, mouse: MouseConfig { natural_scroll,
   accel_speed, accel_profile }, cursor: CursorConfig { hide_after_ms },
@@ -161,7 +162,8 @@ fn config_is_valid() {
   1 ms..=60 s;
   workspace definitions in range and unique; bindings (duplicate chord,
   workspace numbers in range, pads and presets defined, non-empty spawn
-  commands;
+  commands, and for `ScaleOutput` (`invalid_scale`) a `Set` in
+  `0.25..=8` and a finite `By`;
   then wheel bindings the same, `duplicate_wheel_binding` on the same
   modifiers and direction);
   autostart commands; scratchpads (unique, non-empty command, claimed by

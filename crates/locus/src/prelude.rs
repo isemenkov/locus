@@ -15,8 +15,8 @@ pub use locus_config::{
 };
 pub use locus_core::{
     Action, ColumnWidth, Command, Direction, LayoutKind, OutputName, OutputRef, PresetName,
-    ScratchpadName, TrackDirection, WidthDelta, WindowProps, WindowRole, WorkspaceNumber,
-    WorkspaceRef,
+    ScaleChange, ScratchpadName, TrackDirection, WidthDelta, WindowProps, WindowRole,
+    WorkspaceNumber, WorkspaceRef,
 };
 
 pub const SUPER: Modifiers = Modifiers::SUPER;

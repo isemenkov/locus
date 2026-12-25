@@ -7,8 +7,8 @@ use common::{
     redraws, rule, rules,
 };
 use locus_core::{
-    Action, Direction, Logical, OutputInfo, OutputName, OutputRef, Rect, StateChange, WorkspaceId,
-    WorkspaceRef,
+    Action, Direction, Logical, OutputInfo, OutputName, OutputRef, Rect, ScaleChange, StateChange,
+    WorkspaceId, WorkspaceRef,
 };
 use locus_rules::{RuleEffects, RuleSet};
 use locus_wm::{Effect, WmConfig};
@@ -180,6 +180,33 @@ fn focus_output_by_name_and_next_prev_without_wrap() {
 
     assert_eq!(s.act(Action::FocusOutput(name("nope"))), NONE);
     assert_eq!(s.act(Action::FocusOutput(name("test-3"))), NONE);
+}
+
+#[test]
+fn scale_output_names_the_focused_or_the_given_output() {
+    let scale = |output: Option<&str>| Action::ScaleOutput {
+        output: output.map(|name| OutputName::new(name).unwrap()),
+        change: ScaleChange::By(0.25),
+    };
+    let effect = |n| Effect::ScaleOutput {
+        id: output_id(n),
+        change: ScaleChange::By(0.25),
+    };
+    let mut s = Scenario::desktop();
+    s.output_at(1920.0, 0.0, 1920.0, 1080.0);
+    let before = s.snapshot();
+    assert_eq!(s.act(scale(None)), [effect(1)]);
+    assert_eq!(s.act(scale(Some("test-2"))), [effect(2)]);
+    assert_eq!(s.act(scale(Some("nope"))), NONE);
+    assert_eq!(s.snapshot(), before, "the model waits for OutputChanged");
+
+    s.act(Action::FocusOutput(OutputRef::Next));
+    assert_eq!(s.act(scale(None)), [effect(2)]);
+
+    s.remove_output(output_id(2));
+    s.remove_output(output_id(1));
+    assert_eq!(s.act(scale(None)), NONE);
+    assert_eq!(s.act(scale(Some("test"))), NONE);
 }
 
 #[test]

@@ -279,6 +279,27 @@ fn a_mode_or_scale_change_sends_constraints_before_the_failure() {
 }
 
 #[test]
+fn a_capture_goes_on_through_the_scale_action() {
+    let mut h = small();
+    let mut portal = portal(&mut h, 0);
+    portal.captured(&mut h);
+    let _frame = portal.capture(&mut h);
+    let mut ipc = h.ipc();
+    let reply = ipc.request(
+        &mut h.comp,
+        json!({"type": "action", "action": {
+            "type": "scale_output", "args": {"change": {"set": 2.0}}
+        }}),
+    );
+    assert_eq!(reply["type"], "ok", "{reply}");
+    let mut heard = portal.heard(&mut h);
+    let mut app = app(&mut h);
+    redraw(&mut h, &mut app);
+    heard.extend(portal.heard(&mut h));
+    assert_eq!(heard, READY, "the pixel size did not change");
+}
+
+#[test]
 fn a_capture_waits_while_the_session_is_locked() {
     let mut h = small();
     let mut portal = portal(&mut h, 0);

@@ -21,6 +21,19 @@ pub type Rect<U> = euclid::Rect<f64, U>;
 pub type Vector<U> = euclid::Vector2D<f64, U>;
 pub type Scale = euclid::Scale<f64, Logical, Physical>;
 
+/// The scales a display can have.
+pub const SCALE_RANGE: std::ops::RangeInclusive<f64> = 0.25..=8.0;
+
+/// `wp_fractional_scale_v1` denominator: scales are multiples of 1/120.
+pub const SCALE_DENOMINATOR: f64 = 120.0;
+
+/// The nearest multiple of 1/120 in [`SCALE_RANGE`].
+#[must_use]
+pub fn round_scale(scale: f64) -> f64 {
+    ((scale * SCALE_DENOMINATOR).round() / SCALE_DENOMINATOR)
+        .clamp(*SCALE_RANGE.start(), *SCALE_RANGE.end())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

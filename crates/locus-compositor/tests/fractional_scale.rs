@@ -5,7 +5,7 @@ mod common;
 use common::{Client, ClientData, Harness, OUTPUT, Toplevel, config, key};
 use locus_compositor::OutputSpec;
 use locus_config::{Key, Modifiers};
-use locus_core::{Action, OutputRef};
+use locus_core::{Action, OutputRef, ScaleChange};
 use wayland_client::protocol::wl_surface::WlSurface;
 use wayland_client::{Connection, Dispatch, Proxy, QueueHandle};
 use wayland_protocols::wp::fractional_scale::v1::client::{
@@ -59,6 +59,29 @@ fn preferred_scale_on_enter_and_on_change() {
     h.idle();
     client.roundtrip(&mut h.comp);
     assert_eq!(scales(&client).last(), Some(&240));
+}
+
+#[test]
+fn the_scale_action_reaches_clients() {
+    let scale = |change| Action::ScaleOutput {
+        output: None,
+        change,
+    };
+    let mut h = Harness::new(
+        config()
+            .bind(Modifiers::SUPER, Key::minus, scale(ScaleChange::By(0.25)))
+            .bind(Modifiers::SUPER, Key::l, scale(ScaleChange::Reset))
+            .build(),
+    );
+    let mut client = h.client();
+    let a = window(&mut h, &mut client, "a");
+    let _scale = follow(&mut client, &a.surface);
+    for (key, expected) in [(key::MINUS, 150), (key::MINUS, 180), (key::L, 120)] {
+        h.press(&[key::LEFTMETA, key]);
+        h.idle();
+        client.roundtrip(&mut h.comp);
+        assert_eq!(scales(&client).last(), Some(&expected));
+    }
 }
 
 #[test]

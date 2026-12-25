@@ -65,7 +65,6 @@ pub(super) struct OutputSurface {
     /// Render and scan-out feedback for surfaces drawn here.
     pub(super) feedback: Option<SurfaceFeedback>,
     pub(super) cache: RenderCache,
-    spec: OutputSpec,
     configured_position: Option<(i32, i32)>,
 }
 
@@ -365,7 +364,6 @@ impl LocusState {
                         held: Held::default(),
                         feedback,
                         cache,
-                        spec: lit.spec,
                         configured_position: lit.configured_position,
                     },
                 );
@@ -387,7 +385,6 @@ impl LocusState {
             info!("off by configuration");
             return None;
         }
-        let placements = self.udev_placements();
         let device = self
             .backend
             .udev()?
@@ -406,22 +403,28 @@ impl LocusState {
             warn!("no free CRTC for this connector; it stays dark");
             return None;
         };
-        let scale = config.as_ref().and_then(|c| c.scale).unwrap_or(1.0);
-        let pixels = (modes[index].width, modes[index].height);
-        let size = outputs::logical_size(pixels, scale);
         let mut physical = edid::physical(device.drm.device(), info);
         physical.refresh_mhz = Mode::from(mode).refresh;
-        physical.pixels = Some((
-            i32::try_from(pixels.0).unwrap_or(i32::MAX),
-            i32::try_from(pixels.1).unwrap_or(i32::MAX),
-        ));
+        let pixels = (
+            i32::try_from(modes[index].width).unwrap_or(i32::MAX),
+            i32::try_from(modes[index].height).unwrap_or(i32::MAX),
+        );
+        physical.pixels = Some(pixels);
+        let mut spec = OutputSpec {
+            name: name.clone(),
+            position: (0, 0),
+            size: pixels,
+            scale: 1.0,
+            physical,
+        };
+        let OutputSpec { size, scale, .. } = self.resolved(&spec);
         let configured_position = config.as_ref().and_then(|c| c.position);
-        let mut placements = placements;
+        let mut placements = self.udev_placements();
         placements.push(Placement {
             size,
             position: configured_position,
         });
-        let position = outputs::arrange(&placements)
+        spec.position = outputs::arrange(&placements)
             .last()
             .copied()
             .unwrap_or((0, 0));
@@ -430,23 +433,17 @@ impl LocusState {
                 "{}x{}@{}",
                 pixels.0,
                 pixels.1,
-                f64::from(physical.refresh_mhz) / 1000.0
+                f64::from(spec.physical.refresh_mhz) / 1000.0
             ),
             scale,
-            position = ?position,
-            make = physical.make,
-            model = physical.model,
-            serial = physical.serial,
+            position = ?spec.position,
+            make = spec.physical.make,
+            model = spec.physical.model,
+            serial = spec.physical.serial,
             "output connected"
         );
         Some(Lit {
-            spec: OutputSpec {
-                name: name.clone(),
-                position,
-                size,
-                scale,
-                physical,
-            },
+            spec,
             mode,
             crtc,
             configured_position,
@@ -455,35 +452,42 @@ impl LocusState {
 
     /// Every lit output's placement, in device and connector order.
     fn udev_placements(&mut self) -> Vec<Placement> {
+        self.udev_surfaces()
+            .into_iter()
+            .filter_map(|(id, position)| {
+                let entry = self.outputs.iter().find(|entry| entry.id == id)?;
+                Some(Placement {
+                    size: self.resolved(&entry.spec).size,
+                    position,
+                })
+            })
+            .collect()
+    }
+
+    /// Every lit output with its configured position.
+    fn udev_surfaces(&mut self) -> Vec<(OutputId, Option<(i32, i32)>)> {
         self.backend.udev().map_or_else(Vec::new, |udev| {
             udev.devices
                 .iter()
                 .flat_map(|d| &d.surfaces)
-                .map(|s| Placement {
-                    size: s.spec.size,
-                    position: s.configured_position,
-                })
+                .map(|s| (s.id, s.configured_position))
                 .collect()
         })
     }
 
-    /// Moves outputs whose place changed since a connector came or went.
-    fn udev_arrange(&mut self) {
+    /// Moves outputs whose place changed since a connector came or went, or
+    /// an output got another scale.
+    pub(crate) fn udev_arrange(&mut self) {
         let placements = self.udev_placements();
         let positions = outputs::arrange(&placements);
-        let Some(udev) = self.backend.udev() else {
-            return;
-        };
         let mut moved = Vec::new();
-        for (surface, position) in udev
-            .devices
-            .iter_mut()
-            .flat_map(|d| &mut d.surfaces)
-            .zip(positions)
-        {
-            if surface.spec.position != position {
-                surface.spec.position = position;
-                moved.push((surface.id, surface.spec.clone()));
+        for ((id, _), position) in self.udev_surfaces().into_iter().zip(positions) {
+            if let Some(entry) = self.outputs.iter().find(|entry| entry.id == id)
+                && entry.spec.position != position
+            {
+                let mut spec = entry.spec.clone();
+                spec.position = position;
+                moved.push((id, spec));
             }
         }
         for (id, spec) in moved {

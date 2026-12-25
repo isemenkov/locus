@@ -11,6 +11,7 @@
 )]
 
 use locus_config::{ModeConfig, OutputConfig};
+use locus_core::{Logical, Point, Rect};
 use tracing::warn;
 
 use crate::OutputSpec;
@@ -126,31 +127,53 @@ pub(crate) fn logical_size(size: (u32, u32), scale: f64) -> (i32, i32) {
     (w.max(1), h.max(1))
 }
 
-/// `spec` with the configured scale (its logical size follows, its
-/// physical size stays) and position applied. Applying it twice changes
-/// nothing.
-pub(crate) fn configured(spec: &OutputSpec, config: Option<&OutputConfig>) -> OutputSpec {
+/// `spec` with the `session` scale, else the configured one (its logical
+/// size follows, its physical size stays), and the configured position
+/// applied. Applying it twice changes nothing.
+pub(crate) fn configured(
+    spec: &OutputSpec,
+    config: Option<&OutputConfig>,
+    session: Option<f64>,
+) -> OutputSpec {
     let mut spec = spec.clone();
-    let Some(config) = config else {
-        return spec;
-    };
-    if let Some(scale) = config.scale
+    if let Some(scale) = session.or_else(|| config?.scale)
         && (scale - spec.scale).abs() > f64::EPSILON
     {
-        let rescale = |v: i32| f64::from(v) * spec.scale / scale;
-        spec.size = match spec.physical.pixels {
-            Some((w, h)) => logical_size((w.unsigned_abs(), h.unsigned_abs()), scale),
-            None => (
-                crate::convert::round(rescale(spec.size.0)).max(1),
-                crate::convert::round(rescale(spec.size.1)).max(1),
-            ),
-        };
+        let (w, h) = spec.pixels();
+        spec.size = logical_size((w.unsigned_abs(), h.unsigned_abs()), scale);
+        spec.physical.pixels = Some((w, h));
         spec.scale = scale;
     }
-    if let Some(position) = config.position {
+    if let Some(position) = config.and_then(|c| c.position) {
         spec.position = position;
     }
     spec
+}
+
+/// Which of `others` share an area with `rect`; a common edge is none.
+pub(crate) fn overlapping<'a>(
+    rect: &Rect<Logical>,
+    others: impl IntoIterator<Item = (&'a str, Rect<Logical>)>,
+) -> Vec<&'a str> {
+    others
+        .into_iter()
+        .filter(|(_, other)| rect.intersects(other))
+        .map(|(name, _)| name)
+        .collect()
+}
+
+/// The point of `after` that shows the pixel `at` was on in `before`, the
+/// same display with another scale or place.
+pub(crate) fn same_spot(
+    at: Point<Logical>,
+    before: &Rect<Logical>,
+    after: &Rect<Logical>,
+) -> Point<Logical> {
+    let offset = at - before.origin;
+    Point::new(
+        after.origin.x + offset.x * after.size.width / before.size.width,
+        after.origin.y + offset.y * after.size.height / before.size.height,
+    )
 }
 
 #[cfg(test)]
@@ -291,11 +314,91 @@ mod tests {
         config.scale = Some(2.0);
         config.position = Some((100, 50));
         let spec = OutputSpec::new("winit", 1920, 1080);
-        let once = configured(&spec, Some(&config));
+        let once = configured(&spec, Some(&config), None);
         assert_eq!(once.size, (960, 540));
         assert!((once.scale - 2.0).abs() < f64::EPSILON);
         assert_eq!(once.position, (100, 50));
-        assert_eq!(configured(&once, Some(&config)), once);
-        assert_eq!(configured(&spec, None), spec);
+        assert_eq!(configured(&once, Some(&config), None), once);
+        assert_eq!(configured(&spec, None, None), spec);
+    }
+
+    #[test]
+    fn a_session_scale_wins_over_the_configured_one() {
+        let mut config = OutputConfig::new(OutputName::new("winit").unwrap());
+        config.scale = Some(2.0);
+        let spec = OutputSpec::new("winit", 1920, 1080);
+        let scaled = configured(&spec, Some(&config), Some(1.5));
+        assert_eq!(scaled.size, (1280, 720));
+        assert!((scaled.scale - 1.5).abs() < f64::EPSILON);
+        assert_eq!(configured(&spec, None, Some(1.5)), scaled);
+    }
+
+    #[test]
+    fn any_scale_keeps_the_pixels() {
+        let spec = OutputSpec::new("winit", 1921, 1081);
+        for step in 30..=960 {
+            let scale = f64::from(step) / 120.0;
+            let scaled = configured(&spec, None, Some(scale));
+            assert_eq!(scaled.pixels(), (1921, 1081), "{scale}");
+        }
+    }
+
+    #[test]
+    fn neighbours_follow_a_scale_change() {
+        let sizes = |scale| logical_size((2880, 1800), scale);
+        for (scale, right) in [(2.0, 1440), (1.5, 1920), (1.0, 2880)] {
+            let (w, h) = sizes(scale);
+            assert_eq!(
+                arrange(&[at(w, h, None), at(1920, 1080, None)]),
+                [(0, 0), (right, 0)],
+                "none configured, {scale}"
+            );
+            assert_eq!(
+                arrange(&[at(w, h, Some((0, 0))), at(1920, 1080, None)]),
+                [(0, 0), (right, 0)],
+                "scaled one configured, {scale}"
+            );
+            assert_eq!(
+                arrange(&[at(w, h, None), at(1920, 1080, Some((0, 0)))]),
+                [(1920, 0), (0, 0)],
+                "neighbour configured, {scale}"
+            );
+            assert_eq!(
+                arrange(&[at(w, h, Some((0, 0))), at(1920, 1080, Some((1920, 0)))]),
+                [(0, 0), (1920, 0)],
+                "both configured, {scale}"
+            );
+        }
+    }
+
+    fn rect(x: f64, y: f64, w: f64, h: f64) -> Rect<Logical> {
+        Rect::new(Point::new(x, y), locus_core::Size::new(w, h))
+    }
+
+    #[test]
+    fn overlapping_displays_are_named() {
+        let others = [
+            ("DP-1", rect(1920.0, 0.0, 1920.0, 1080.0)),
+            ("DP-2", rect(0.0, 1200.0, 1920.0, 1080.0)),
+        ];
+        let at_15 = rect(0.0, 0.0, 1920.0, 1200.0);
+        assert_eq!(overlapping(&at_15, others), [""; 0], "edges touch");
+        let at_1 = rect(0.0, 0.0, 2880.0, 1800.0);
+        assert_eq!(overlapping(&at_1, others), ["DP-1", "DP-2"]);
+    }
+
+    #[test]
+    fn a_point_stays_on_its_pixel() {
+        let before = rect(1920.0, 0.0, 1920.0, 1080.0);
+        let after = rect(1280.0, 0.0, 1280.0, 720.0);
+        assert_eq!(
+            same_spot(Point::new(2880.0, 270.0), &before, &after),
+            Point::new(1920.0, 180.0)
+        );
+        assert_eq!(
+            same_spot(before.origin, &before, &after),
+            after.origin,
+            "the corner"
+        );
     }
 }

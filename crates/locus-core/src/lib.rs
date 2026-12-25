@@ -12,11 +12,16 @@ mod names;
 mod snapshot;
 mod window;
 
-pub use action::{Action, Command, Direction, OutputRef, TrackDirection, WorkspaceRef};
+pub use action::{
+    Action, Command, Direction, OutputRef, ScaleChange, TrackDirection, WorkspaceRef,
+};
 pub use change::{ColumnInfo, OutputInfo, ScratchpadStatus, StateChange, TrackSnapshot};
 pub use clock::{Clock, ManualClock, SystemClock};
 pub use error::CoreError;
-pub use geometry::{Logical, Physical, Point, Rect, Scale, Size, Vector};
+pub use geometry::{
+    Logical, Physical, Point, Rect, SCALE_DENOMINATOR, SCALE_RANGE, Scale, Size, Vector,
+    round_scale,
+};
 pub use id::{FromRawId, IdSequence, OutputId, WindowId, WorkspaceId, WorkspaceNumber};
 pub use layout::{ColumnWidth, LayoutKind, Proportion, ScrollOffset, WidthDelta};
 pub use names::{OutputName, PresetName, ScratchpadName};

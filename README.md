@@ -177,6 +177,36 @@ cargo test             # validates the config
 cargo build --release  # target/release/my-locus is your compositor
 ```
 
+### Display scale
+
+Set it per display in the config, as a multiple of 1/120 from 0.25 to 8:
+
+```rust
+.output(Output::new("eDP-1").scale(1.5))
+```
+
+To try another value in the running session, without a rebuild:
+
+```sh
+locusctl action scale-output 1.5
+locusctl action scale-output +0.25
+locusctl action scale-output 2 --output DP-1
+locusctl action scale-output reset
+```
+
+Without `--output` this is the focused display; `locusctl state` lists the
+names. The scale lasts until the session ends, also when the display is
+unplugged in between; `reset` goes back to the configured one. To keep a
+value, copy it into the config: the log of Locus shows it as `output scale`.
+Displays without a configured `position` move so they still touch.
+
+No key does this by default. To bind a pair:
+
+```rust
+.bind(SUPER | CTRL, Key::equal, Action::ScaleOutput { output: None, change: ScaleChange::By(0.25) })
+.bind(SUPER | CTRL, Key::minus, Action::ScaleOutput { output: None, change: ScaleChange::By(-0.25) })
+```
+
 The [template README](config-template/README.md) covers the bar and
 wallpaper programs, screen sharing, locking, X11 apps and starting Locus
 from a display manager.

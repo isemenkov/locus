@@ -105,7 +105,7 @@ locus-compositor/src/
   no DPI guessing), a place from `arrange` (configured positions kept,
   others left to right after the rightmost configured edge, top-aligned)
   and its EDID make/model/serial; outputs that move when a connector
-  comes or goes get `OutputChanged`. Hotplug (`UdevEvent::Changed`)
+  comes or goes, or another output is scaled, get `OutputChanged`. Hotplug (`UdevEvent::Changed`)
   rescans; a removed secondary GPU removes its outputs; a removed primary
   GPU logs `backend` and quits. Session pause: DRM paused, libinput
   suspended, intercepted held keys dropped, pacing `Paused`; resume:
@@ -238,6 +238,19 @@ locus-compositor/src/
   nothing, the outputs stay in `wm`; any input turns them on again and
   is delivered. `zwlr_output_power_management_v1` drives the same
   per-output switch.
+- **Display scale.** `Action::ScaleOutput` → `Effect::ScaleOutput`, which
+  only queues the change: `handle_all` applies it once the effects of the
+  event are done, because `change_output` feeds `wm` a new event whose
+  configures the older ones must not overwrite. `OutputEntry.spec` is the
+  output as its backend describes it; `resolved` puts the session scale,
+  else the configured one, and the configured position over it. Session
+  scales are kept by connector name, so an unplugged display gets its
+  scale back; `Reset` removes the entry. The mode never changes: no
+  modeset, and output captures keep their size. udev then runs `arrange`,
+  so displays without a configured position move along; a configured one
+  that overlaps another now gets a `warn!`. The cursor stays on the same
+  pixel of the display it is on, also when that display moves. An `info!`
+  line names the output and the new scale.
 - **Pointer constraints.** `zwp_relative_pointer_v1` gets libinput's
   accelerated and raw deltas on every relative motion. A constraint
   activates when its surface has both pointer and keyboard focus (and the
@@ -452,7 +465,8 @@ locus-compositor/src/
   session's X display or removed, and without the host's
   `WAYLAND_SOCKET`, so a client that cannot use this session
   fails instead of opening on the host; `Redraw` marks an output
-  dirty; `OutputPower` switches every output's display; `Exit` stops the loop and leaves children running. `Broadcast`
+  dirty; `OutputPower` switches every output's display; `ScaleOutput`
+  is queued (Display scale); `Exit` stops the loop and leaves children running. `Broadcast`
   becomes a `locus_ipc::Event`, encoded once and queued on every
   connection subscribed to its topic, in effect order. `StartAnimation` goes to the
   compositor's `AnimationSet<WindowId>` (retargeting a running one). A
@@ -464,7 +478,8 @@ locus-compositor/src/
 - **Keys.** A press whose chord matches a binding becomes
   `Event::Action` and is intercepted, and so is that key's release.
   Holding it repeats the action at the xkb repeat delay/rate, except
-  `Spawn`, `Close`, `Quit` and `ToggleScratchpad`. Clients repeat the
+  `Spawn`, `Close`, `Lock`, `Quit`, `ToggleScratchpad`, `RunPreset`, the
+  keyboard layout switches and `ScaleOutput`. Clients repeat the
   keys they receive from `wl_keyboard.repeat_info`.
 - **Frames.** `Redraw`, commits and an animating previous frame call
   `schedule_frame(output)`: headless marks the output dirty, winit asks

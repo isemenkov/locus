@@ -80,6 +80,12 @@ pub enum ConfigErrorKind {
         count: NonZeroU8,
         context: String,
     },
+    #[error("{context} has scale {value}; expected {expected}")]
+    InvalidScale {
+        context: String,
+        value: f64,
+        expected: String,
+    },
     #[error("workspace {number} is defined more than once")]
     DuplicateWorkspaceDef { number: WorkspaceNumber },
     #[error("animation duration {ms} ms exceeds the limit of {} ms", crate::validate::MAX_ANIMATION.as_millis())]
@@ -157,6 +163,7 @@ impl ConfigErrorKind {
             Self::UndefinedPreset { .. } => "undefined_preset",
             Self::PresetTimeout { .. } => "preset_timeout",
             Self::WorkspaceOutOfRange { .. } => "workspace_out_of_range",
+            Self::InvalidScale { .. } => "invalid_scale",
             Self::DuplicateWorkspaceDef { .. } => "duplicate_workspace_def",
             Self::AnimationDuration { .. } => "animation_duration",
             Self::ScratchpadTimeout { .. } => "scratchpad_timeout",
@@ -310,6 +317,11 @@ mod tests {
                 count: NonZeroU8::MIN,
                 context: String::new(),
             },
+            ConfigErrorKind::InvalidScale {
+                context: String::new(),
+                value: 0.0,
+                expected: String::new(),
+            },
             ConfigErrorKind::DuplicateWorkspaceDef { number },
             ConfigErrorKind::AnimationDuration { ms: 0 },
             ConfigErrorKind::ScratchpadTimeout { ms: 0 },
@@ -373,6 +385,7 @@ mod tests {
                 | ConfigErrorKind::UndefinedPreset { .. }
                 | ConfigErrorKind::PresetTimeout { .. }
                 | ConfigErrorKind::WorkspaceOutOfRange { .. }
+                | ConfigErrorKind::InvalidScale { .. }
                 | ConfigErrorKind::DuplicateWorkspaceDef { .. }
                 | ConfigErrorKind::AnimationDuration { .. }
                 | ConfigErrorKind::ScratchpadTimeout { .. }

@@ -163,9 +163,10 @@ impl LocusState {
         }
     }
 
-    /// Spawning, closing, locking, quitting, toggling, running presets and switching
-    /// keyboard layouts do not repeat: holding the key would open a
-    /// terminal per repeat.
+    /// Spawning, closing, locking, quitting, toggling, running presets,
+    /// switching keyboard layouts and scaling displays do not repeat:
+    /// holding the key would open a terminal, or resize every window, per
+    /// repeat.
     fn repeat_timer(
         &self,
         action: &Action,
@@ -181,6 +182,7 @@ impl LocusState {
                 | Action::RunPreset(_)
                 | Action::NextKeyboardLayout
                 | Action::PrevKeyboardLayout
+                | Action::ScaleOutput { .. }
         ) {
             return None;
         }

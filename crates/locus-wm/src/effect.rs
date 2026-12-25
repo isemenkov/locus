@@ -1,9 +1,11 @@
-use locus_core::{Command, Logical, OutputId, PresetName, Rect, Size, StateChange, WindowId};
+use locus_core::{
+    Command, Logical, OutputId, PresetName, Rect, ScaleChange, Size, StateChange, WindowId,
+};
 
 /// What the compositor must do after an event.
 ///
 /// Within one [`State::handle`](crate::State::handle) call effects come in
-/// this order: `RequestClose`, `Spawn`, `OutputPower`,
+/// this order: `RequestClose`, `Spawn`, `OutputPower`, `ScaleOutput`,
 /// `SwitchKeyboardLayout`, `Lock` and `Exit` in the order the action asked
 /// for them, then `PresetGaveUp` and the `Spawn` of the next preset app;
 /// `Configure` (outputs in connection order, each by
@@ -54,6 +56,12 @@ pub enum Effect {
     OutputPower {
         on: bool,
     },
+    /// Changes the scale of a display. The model is unchanged until the
+    /// [`Event::OutputChanged`](crate::Event::OutputChanged) this leads to.
+    ScaleOutput {
+        id: OutputId,
+        change: ScaleChange,
+    },
     /// The keyboard's next (`forward`) or previous xkb layout.
     SwitchKeyboardLayout {
         forward: bool,
@@ -77,6 +85,7 @@ impl Effect {
             Self::Spawn(_) => "spawn",
             Self::PresetGaveUp { .. } => "preset_gave_up",
             Self::OutputPower { .. } => "output_power",
+            Self::ScaleOutput { .. } => "scale_output",
             Self::SwitchKeyboardLayout { .. } => "switch_keyboard_layout",
             Self::Lock => "lock",
             Self::Broadcast(_) => "broadcast",

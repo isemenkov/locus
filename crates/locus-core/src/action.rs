@@ -2,7 +2,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     ColumnWidth, CoreError, LayoutKind, OutputName, PresetName, ScratchpadName, WidthDelta,
-    WindowId, WorkspaceNumber,
+    WindowId, WorkspaceNumber, round_scale,
 };
 
 /// The command vocabulary. Keybindings, IPC, bar clicks and gestures all
@@ -37,6 +37,12 @@ pub enum Action {
     /// Turns every output's display off (`false`) or back on; any input
     /// turns them on again.
     PowerOutputs(bool),
+    /// Changes the scale of a display for this session; without `output`,
+    /// of the focused one.
+    ScaleOutput {
+        output: Option<OutputName>,
+        change: ScaleChange,
+    },
     /// The keyboard's next xkb layout, wrapping around.
     NextKeyboardLayout,
     PrevKeyboardLayout,
@@ -82,6 +88,36 @@ pub enum OutputRef {
     Next,
     Prev,
     Dir(Direction),
+}
+
+/// A change to a display's scale.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ScaleChange {
+    /// Rounded and clamped by [`round_scale`].
+    Set(f64),
+    /// Added to the current scale, then as `Set`.
+    By(f64),
+    /// Back to the scale the display has without any change.
+    Reset,
+}
+
+impl ScaleChange {
+    /// The scale after this change to `current`; `original` is what
+    /// `Reset` goes back to. A target that is not finite leaves `current`.
+    #[must_use]
+    pub fn apply(self, current: f64, original: f64) -> f64 {
+        let target = match self {
+            Self::Set(scale) => scale,
+            Self::By(step) => current + step,
+            Self::Reset => return original,
+        };
+        if target.is_finite() {
+            round_scale(target)
+        } else {
+            current
+        }
+    }
 }
 
 /// Program plus arguments, executed directly without a shell.
@@ -142,6 +178,41 @@ mod tests {
         assert_eq!(cmd.program(), "foot");
         assert_eq!(cmd.args(), ["-e", "htop"]);
         assert_eq!(Command::new(["foot"]).unwrap().args(), [] as [String; 0]);
+    }
+
+    #[test]
+    fn scale_change_table() {
+        for (change, current, expected) in [
+            (ScaleChange::Set(1.5), 1.0, 1.5),
+            (ScaleChange::Set(1.31), 1.0, 157.0 / 120.0),
+            (ScaleChange::Set(0.0), 1.0, 0.25),
+            (ScaleChange::Set(9.0), 1.0, 8.0),
+            (ScaleChange::Set(f64::NAN), 1.5, 1.5),
+            (ScaleChange::By(0.25), 1.0, 1.25),
+            (ScaleChange::By(-0.25), 1.25, 1.0),
+            (ScaleChange::By(-0.25), 0.25, 0.25),
+            (ScaleChange::By(0.25), 7.9, 8.0),
+            (ScaleChange::By(f64::INFINITY), 1.5, 1.5),
+            (ScaleChange::Reset, 3.0, 2.0),
+        ] {
+            let scale = change.apply(current, 2.0);
+            assert!((scale - expected).abs() < 1e-12, "{change:?}: {scale}");
+        }
+    }
+
+    proptest::proptest! {
+        #[test]
+        fn a_changed_scale_is_always_valid(
+            value in proptest::num::f64::ANY,
+            step in proptest::bool::ANY,
+            current in 30_u32..=960,
+        ) {
+            let change = if step { ScaleChange::By(value) } else { ScaleChange::Set(value) };
+            let scale = change.apply(f64::from(current) / crate::SCALE_DENOMINATOR, 1.0);
+            let steps = scale * crate::SCALE_DENOMINATOR;
+            proptest::prop_assert!(scale.is_finite() && crate::SCALE_RANGE.contains(&scale));
+            proptest::prop_assert!((steps - steps.round()).abs() < 1e-9);
+        }
     }
 
     #[test]

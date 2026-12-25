@@ -33,7 +33,10 @@ pub enum Action {
     SendToOutput { target: OutputRef, follow: bool },
     ToggleScratchpad(ScratchpadName),
     Close, Spawn(Command), PowerOutputs(bool), Lock, Quit,
+    ScaleOutput { output: Option<OutputName>, change: ScaleChange },   // None = focused
 }
+
+pub enum ScaleChange { Set(f64), By(f64), Reset }
 
 pub enum Effect {
     Configure { id: WindowId, size: Size<Logical>, visible: bool, fullscreen: bool },
@@ -42,6 +45,7 @@ pub enum Effect {
     RequestClose(WindowId),
     Spawn(Command),
     OutputPower { on: bool },            // the model is unchanged
+    ScaleOutput { id: OutputId, change: ScaleChange },   // OutputChanged follows
     Lock,                                // start the lock screen
     Broadcast(locus_core::StateChange),
     Redraw(OutputId),
@@ -89,7 +93,8 @@ impl State {
   stays the same once its scroll is stored.
   Every `Configure`, `SetKeyboardFocus`, `StartAnimation`, `Broadcast` and
   `Redraw` comes from that diff, so no handler can forget one. Effect
-  order within one `handle`: `RequestClose`/`Spawn`/`OutputPower`/`Exit`,
+  order within one `handle`: `RequestClose`/`Spawn`/`OutputPower`/
+  `ScaleOutput`/`Exit`,
   then `PresetGaveUp` and the next preset app's `Spawn`, `Configure`
   (outputs in connection order, each by workspace then track order; then
   dialogs in map order; then scratchpads in config order),
@@ -203,6 +208,9 @@ impl State {
   `OutputAdded` adopts it. `FocusOutput`/`SendToOutput` resolve
   `Name`, `Next`/`Prev` (sorted by area origin, no wrap) and `Dir`
   (nearest centre strictly that way, then across, then by id).
+  `ScaleOutput` resolves the name or the focused output and only asks:
+  the model's scale changes with the `OutputChanged` the compositor sends
+  back. An unknown name or no output is a no-op.
 - **Workspace targets.** `FocusWorkspace`/`SendToWorkspace` resolve
   `WorkspaceRef` on the focused pool: `Number`, `Next`/`Prev` (index ± 1,
   no wrap) and `Last`, the pool's previously active workspace. Every

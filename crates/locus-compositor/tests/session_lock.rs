@@ -188,6 +188,15 @@ fn ipc_actions_are_refused_while_locked() {
     );
     assert_eq!(reply["type"], "error", "{reply}");
     assert_eq!(reply["code"], "locked", "{reply}");
+    let area = h.snapshot().outputs[0].area;
+    let reply = ipc.request(
+        &mut h.comp,
+        json!({"type": "action", "action": {
+            "type": "scale_output", "args": {"change": {"set": 2.0}}
+        }}),
+    );
+    assert_eq!(reply["code"], "locked", "{reply}");
+    assert_eq!(h.snapshot().outputs[0].area, area);
     let reply = ipc.request(&mut h.comp, json!({"type": "state"}));
     assert_eq!(reply["type"], "state");
     let reply = ipc.request(

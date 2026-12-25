@@ -250,6 +250,11 @@ impl State {
             }
             Action::Spawn(command) => outbox.commands.push(Effect::Spawn(command)),
             Action::PowerOutputs(on) => outbox.commands.push(Effect::OutputPower { on }),
+            Action::ScaleOutput { output, change } => {
+                if let Some(id) = self.output_or_focused(output) {
+                    outbox.commands.push(Effect::ScaleOutput { id, change });
+                }
+            }
             Action::NextKeyboardLayout => outbox
                 .commands
                 .push(Effect::SwitchKeyboardLayout { forward: true }),

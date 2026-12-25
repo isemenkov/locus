@@ -12,7 +12,7 @@ use locus_config::{
     ScratchpadDef, TemperatureOptions, TitleOptions, TrayOptions, VolumeOptions, Wallpaper,
     WallpaperImage, Wheel, WidgetConfig, WidgetStyle, WorkspaceDef, WorkspacesOptions, cmd,
 };
-use locus_core::{Action, ScratchpadName, WindowProps, WorkspaceNumber, WorkspaceRef};
+use locus_core::{Action, ScaleChange, ScratchpadName, WindowProps, WorkspaceNumber, WorkspaceRef};
 
 fn errors(config: Config) -> ConfigErrors {
     config.validate().unwrap_err()
@@ -1446,6 +1446,49 @@ fn output_checks() {
         .build()
         .validate()
         .unwrap();
+}
+
+#[test]
+fn scale_actions_in_bindings() {
+    let scale = |change| Action::ScaleOutput {
+        output: None,
+        change,
+    };
+    for (change, needle) in [
+        (
+            ScaleChange::Set(0.0),
+            "scale 0; expected a number in 0.25..=8",
+        ),
+        (
+            ScaleChange::Set(9.0),
+            "scale 9; expected a number in 0.25..=8",
+        ),
+        (ScaleChange::Set(f64::NAN), "scale NaN"),
+        (
+            ScaleChange::By(f64::NAN),
+            "scale NaN; expected a finite step",
+        ),
+    ] {
+        assert_only(
+            Config::builder()
+                .bind(Modifiers::SUPER, Key::a, scale(change))
+                .build(),
+            "invalid_scale",
+            &format!("binding 0 `SUPER+a` has {needle}"),
+        );
+    }
+    for change in [
+        ScaleChange::Set(8.0),
+        ScaleChange::Set(1.31),
+        ScaleChange::By(-0.25),
+        ScaleChange::Reset,
+    ] {
+        Config::builder()
+            .bind(Modifiers::SUPER, Key::a, scale(change))
+            .build()
+            .validate()
+            .unwrap();
+    }
 }
 
 #[test]

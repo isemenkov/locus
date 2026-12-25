@@ -148,10 +148,19 @@ binding pair. Architecture files, changelog.
 
 | Planned | Implemented | Why |
 | --- | --- | --- |
+| A backend hook stores the new scale and logical size in the udev surface's spec | The spec moved from the udev surface to `OutputEntry` (every backend); placements read the resolved size from it. The hook, `Backend::output_changed`, only makes winit drop its damage tracker | One copy instead of two that can differ; `Reset` needs the backend's own scale on headless and winit too. winit's tracker is made for one scale |
+| A capture in progress gets new constraints | It goes on undisturbed, and the test checks that | An output capture is as large as the mode, which a scale change does not touch |
+| Cursor kept on the scaled display | Also when it is on a display that moves because of the change | Same jump otherwise |
+| Not mentioned | `change_output` asks for a frame through `schedule_frame` instead of marking the output dirty | A display that is off, or on udev waiting for a vblank, would have been rendered at once |
+| Not mentioned | The physical pixels are fixed before rescaling an output that gives none (headless, winit) | Rounding the logical size and back changed the mode at large scales |
+| Not mentioned | `locus-core` has `proptest` as a dev-dependency | For the planned proptest; already a workspace dependency |
 
 ## Status
 
-Planned, waiting for approval.
+Implemented in 0.9.0 (untagged); the hand check on a TTY and the full CI
+run are pending. A tag is due (breaking change); it waits for the
+maintainer. `layout` clamps a fixed column to the usable width, so that
+risk is closed; X11 apps are part of the hand check.
 
 | Deferred | Why | Where it would go |
 | --- | --- | --- |

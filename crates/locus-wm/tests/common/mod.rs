@@ -218,7 +218,7 @@ impl FakeCompositor {
                 Effect::SwitchKeyboardLayout { forward } => self.layout_switches.push(*forward),
                 Effect::Lock => self.locks += 1,
                 Effect::PresetGaveUp { command, .. } => self.gave_up.push(command.clone()),
-                Effect::Broadcast(_) | Effect::Redraw(_) => {}
+                Effect::ScaleOutput { .. } | Effect::Broadcast(_) | Effect::Redraw(_) => {}
             }
         }
     }
@@ -337,6 +337,7 @@ fn rank(effect: &Effect) -> u8 {
         | Effect::Spawn(_)
         | Effect::PresetGaveUp { .. }
         | Effect::OutputPower { .. }
+        | Effect::ScaleOutput { .. }
         | Effect::SwitchKeyboardLayout { .. }
         | Effect::Lock
         | Effect::Exit => 0,
@@ -874,6 +875,7 @@ pub(crate) fn fmt_effect(effect: &Effect) -> String {
         }
         Effect::Redraw(output) => format!("redraw output {output}"),
         Effect::OutputPower { on } => format!("output_power {}", if *on { "on" } else { "off" }),
+        Effect::ScaleOutput { id, change } => format!("scale_output {id} {change:?}"),
         Effect::SwitchKeyboardLayout { forward } => format!(
             "switch_keyboard_layout {}",
             if *forward { "next" } else { "prev" }

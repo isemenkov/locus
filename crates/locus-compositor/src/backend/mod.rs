@@ -116,6 +116,9 @@ pub(crate) trait Backend {
     )]
     fn output_removed(&mut self, _id: OutputId) {}
 
+    /// The mode, scale or place of `id` changed.
+    fn output_changed(&mut self, _id: OutputId) {}
+
     /// Turns the display of `id` on or off.
     fn set_power(&mut self, _id: OutputId, _on: bool) {}
 
@@ -208,6 +211,10 @@ impl AnyBackend {
 
     pub(crate) fn hold(&mut self, id: OutputId, presented: Presented) -> Option<Presented> {
         self.inner().hold(id, presented)
+    }
+
+    pub(crate) fn output_changed(&mut self, id: OutputId) {
+        self.inner().output_changed(id);
     }
 
     pub(crate) fn set_power(&mut self, id: OutputId, on: bool) {

@@ -7,7 +7,8 @@ use std::time::{Duration, Instant};
 use locus_config::{Appearance, InputConfig, KeyboardConfig, OutputConfig};
 use locus_core::hash::FastSet;
 use locus_core::{
-    Action, Clock, IdSequence, Logical, OutputId, OutputName, Point, Rect, Scale, Size, WindowId,
+    Action, Clock, IdSequence, Logical, OutputId, OutputName, Point, Rect, Scale, ScaleChange, Size,
+    WindowId,
 };
 use locus_ipc::KeyboardLayout;
 use locus_render::Planner;
@@ -79,6 +80,8 @@ use crate::{CompositorError, OutputSpec, convert, frame, outputs};
 pub(crate) struct OutputEntry {
     pub(crate) id: OutputId,
     pub(crate) output: Output,
+    /// As the backend describes it, before the configured or session scale.
+    pub(crate) spec: OutputSpec,
     /// Global logical coordinates, the space `wm` areas live in.
     pub(crate) rect: Rect<Logical>,
     /// `rect` minus layer-shell exclusive zones: what `wm` arranges in.
@@ -253,6 +256,10 @@ pub(crate) struct LocusState {
     pub(crate) windows: Windows,
     pub(crate) outputs: Vec<OutputEntry>,
     output_ids: IdSequence<OutputId>,
+    /// Scales set in this session, by output name; kept while unplugged.
+    session_scales: HashMap<String, f64>,
+    /// Asked for by the effects being applied, done once they all are.
+    pub(crate) scale_changes: Vec<(OutputId, ScaleChange)>,
     /// The window `SetKeyboardFocus` last named.
     pub(crate) focus: Option<WindowId>,
     pub(crate) animations: AnimationSet<WindowId>,
@@ -413,6 +420,8 @@ impl LocusState {
             windows: Windows::default(),
             outputs: Vec::new(),
             output_ids: IdSequence::new(),
+            session_scales: HashMap::new(),
+            scale_changes: Vec::new(),
             focus: None,
             animations: AnimationSet::new(),
             shown: HashMap::new(),
@@ -490,6 +499,9 @@ impl LocusState {
         }
         self.apply(effects);
         self.enter_pending_outputs();
+        for (id, change) in std::mem::take(&mut self.scale_changes) {
+            self.scale_output(id, change);
+        }
     }
 
     /// A window that has not drawn yet is on the output `wm` predicts for
@@ -675,8 +687,18 @@ impl LocusState {
             .find(|config| config.name.as_str() == name)
     }
 
+    /// `spec` with the scale and position its output gets.
+    pub(crate) fn resolved(&self, spec: &OutputSpec) -> OutputSpec {
+        outputs::configured(
+            spec,
+            self.output_config(&spec.name),
+            self.session_scales.get(&spec.name).copied(),
+        )
+    }
+
     pub(crate) fn add_output(&mut self, spec: &OutputSpec) -> Option<OutputId> {
-        let spec = &outputs::configured(spec, self.output_config(&spec.name));
+        let native = spec.clone();
+        let spec = &self.resolved(spec);
         let Ok(name) = OutputName::new(spec.name.clone()) else {
             warn!(name = spec.name, "output name rejected; output ignored");
             return None;
@@ -703,6 +725,7 @@ impl LocusState {
         self.outputs.push(OutputEntry {
             id,
             output,
+            spec: native,
             rect,
             area: rect,
             global,
@@ -725,13 +748,14 @@ impl LocusState {
     }
 
     pub(crate) fn change_output(&mut self, id: OutputId, spec: &OutputSpec) {
-        let spec = &outputs::configured(spec, self.output_config(&spec.name));
+        let native = spec.clone();
+        let spec = &self.resolved(spec);
         let Some(entry) = self.outputs.iter_mut().find(|entry| entry.id == id) else {
             return;
         };
         configure_output(&entry.output, spec);
+        entry.spec = native;
         entry.rect = spec.rect();
-        entry.dirty = true;
         self.scales_stale = true;
         layer_map_for_output(&entry.output).arrange();
         let zone = layer_map_for_output(&entry.output).non_exclusive_zone();
@@ -746,6 +770,63 @@ impl LocusState {
         });
         self.lock_output_changed(id);
         self.keep_cursor_on_outputs();
+        self.backend.output_changed(id);
+        self.schedule_frame(id);
+    }
+
+    /// Changes the scale of output `id` until the session ends. Displays
+    /// without a configured position move along, and the cursor stays on
+    /// its pixel.
+    fn scale_output(&mut self, id: OutputId, change: ScaleChange) {
+        let Some(entry) = self.outputs.iter().find(|entry| entry.id == id) else {
+            return;
+        };
+        let spec = entry.spec.clone();
+        let current = entry.output.current_scale().fractional_scale();
+        let original = outputs::configured(&spec, self.output_config(&spec.name), None).scale;
+        let scale = change.apply(current, original);
+        if change == ScaleChange::Reset {
+            self.session_scales.remove(&spec.name);
+        }
+        if (scale - current).abs() <= f64::EPSILON {
+            return;
+        }
+        if change != ScaleChange::Reset {
+            self.session_scales.insert(spec.name.clone(), scale);
+        }
+        info!(output = spec.name, scale, "output scale");
+        let anchor = self.cursor.and_then(|cursor| {
+            let on = self.outputs.iter().find(|e| e.rect.contains(cursor))?;
+            Some((on.id, on.rect, cursor))
+        });
+        self.change_output(id, &spec);
+        #[cfg(feature = "udev")]
+        self.udev_arrange();
+        if let Some((on, before, cursor)) = anchor
+            && let Some(entry) = self.outputs.iter().find(|entry| entry.id == on)
+        {
+            let to = outputs::same_spot(cursor, &before, &entry.rect);
+            self.move_cursor(to);
+            self.pointer_stale = true;
+        }
+        self.warn_overlaps(id);
+    }
+
+    fn warn_overlaps(&self, id: OutputId) {
+        let Some(entry) = self.outputs.iter().find(|entry| entry.id == id) else {
+            return;
+        };
+        let others = self
+            .outputs
+            .iter()
+            .filter(|other| other.id != id)
+            .map(|other| (other.spec.name.as_str(), other.rect));
+        for other in outputs::overlapping(&entry.rect, others) {
+            warn!(
+                output = entry.spec.name,
+                other, "displays overlap at this scale; their configured positions are kept"
+            );
+        }
     }
 
     #[cfg_attr(
@@ -924,12 +1005,8 @@ impl LocusState {
 }
 
 fn configure_output(output: &Output, spec: &OutputSpec) {
-    let pixels = spec.physical.pixels.unwrap_or((
-        convert::round(f64::from(spec.size.0) * spec.scale),
-        convert::round(f64::from(spec.size.1) * spec.scale),
-    ));
     let mode = Mode {
-        size: pixels.into(),
+        size: spec.pixels().into(),
         refresh: spec.physical.refresh_mhz,
     };
     output.change_current_state(
@@ -942,6 +1019,14 @@ fn configure_output(output: &Output, spec: &OutputSpec) {
 }
 
 impl OutputSpec {
+    /// The mode in physical pixels.
+    pub(crate) fn pixels(&self) -> (i32, i32) {
+        self.physical.pixels.unwrap_or((
+            convert::round(f64::from(self.size.0) * self.scale),
+            convert::round(f64::from(self.size.1) * self.scale),
+        ))
+    }
+
     pub(crate) fn rect(&self) -> Rect<Logical> {
         Rect::new(
             Point::new(f64::from(self.position.0), f64::from(self.position.1)),

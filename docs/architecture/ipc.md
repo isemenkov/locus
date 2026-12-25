@@ -156,7 +156,7 @@ pub struct IpcError { pub code: ErrorCode, pub message: String }   // "{code}: {
   (`focus-next`, `focus-window 3`, `move-column left`, `resize-column -10%`,
   `set-column-width 800px`, `focus-workspace 3|next|prev|last`,
   `send-to-workspace 2 --follow`, `focus-output DP-1|left`,
-  `toggle-scratchpad term`, `run-preset claude`, `spawn -- foot -e htop`,
+  `toggle-scratchpad term`, `run-preset claude`, `scale-output +0.25 --output DP-1`, `spawn -- foot -e htop`,
   …) converted by an
   exhaustive `match`, plus `action json '<Action>'`; a test spells every
   `Action` through the CLI. `version`, `workspaces`, `windows` print one

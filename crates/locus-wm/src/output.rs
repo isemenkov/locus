@@ -1,4 +1,4 @@
-use locus_core::{Direction, Logical, OutputId, OutputRef, Rect, Scale};
+use locus_core::{Direction, Logical, OutputId, OutputName, OutputRef, Rect, Scale};
 
 use crate::State;
 use crate::model::{Location, OutputSlot, Owner, PadState, Pool};
@@ -92,6 +92,15 @@ impl State {
         if let Some(pool) = self.resolve_output(target) {
             self.focused = pool;
         }
+    }
+
+    /// The connected output called `name`, or the focused one for `None`.
+    pub(crate) fn output_or_focused(&self, name: Option<OutputName>) -> Option<OutputId> {
+        let pool = match name {
+            Some(name) => self.resolve_output(&OutputRef::Name(name))?,
+            None => self.focused,
+        };
+        self.pools[pool].output.as_ref().map(|slot| slot.id)
     }
 
     /// Sends the track focus of the focused output's active workspace to

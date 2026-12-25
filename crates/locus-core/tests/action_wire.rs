@@ -5,9 +5,9 @@ use std::num::{NonZeroU8, NonZeroU32, NonZeroU64};
 
 use locus_core::{
     Action, ColumnInfo, ColumnWidth, Command, Direction, LayoutKind, OutputId, OutputInfo,
-    OutputName, OutputRef, Point, PresetName, Proportion, Rect, ScratchpadName, ScratchpadStatus,
-    ScrollOffset, Size, StateChange, TrackDirection, TrackSnapshot, WidthDelta, WindowId,
-    WorkspaceId, WorkspaceNumber, WorkspaceRef,
+    OutputName, OutputRef, Point, PresetName, Proportion, Rect, ScaleChange, ScratchpadName,
+    ScratchpadStatus, ScrollOffset, Size, StateChange, TrackDirection, TrackSnapshot, WidthDelta,
+    WindowId, WorkspaceId, WorkspaceNumber, WorkspaceRef,
 };
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -64,6 +64,10 @@ fn action_fixture(witness: &Action) -> Action {
         Action::Close => Action::Close,
         Action::Spawn(_) => Action::Spawn(Command::new(["foot", "-e", "htop"]).unwrap()),
         Action::PowerOutputs(_) => Action::PowerOutputs(false),
+        Action::ScaleOutput { .. } => Action::ScaleOutput {
+            output: Some(output_name()),
+            change: ScaleChange::By(-0.25),
+        },
         Action::NextKeyboardLayout => Action::NextKeyboardLayout,
         Action::PrevKeyboardLayout => Action::PrevKeyboardLayout,
         Action::Lock => Action::Lock,
@@ -148,6 +152,10 @@ fn all_actions() -> Vec<Action> {
         Action::Close,
         Action::Spawn(Command::new(["true"]).unwrap()),
         Action::PowerOutputs(true),
+        Action::ScaleOutput {
+            output: None,
+            change: ScaleChange::Reset,
+        },
         Action::NextKeyboardLayout,
         Action::PrevKeyboardLayout,
         Action::Lock,
@@ -213,6 +221,26 @@ fn state_change_wire_format() {
     let changes = all_state_changes();
     insta::assert_json_snapshot!(changes);
     changes.iter().for_each(assert_round_trip);
+}
+
+#[test]
+fn scale_change_wire_format() {
+    for (change, json) in [
+        (ScaleChange::Set(1.5), r#"{"set":1.5}"#),
+        (ScaleChange::By(0.25), r#"{"by":0.25}"#),
+        (ScaleChange::Reset, r#""reset""#),
+    ] {
+        assert_eq!(serde_json::to_string(&change).unwrap(), json);
+        assert_round_trip(&change);
+    }
+    let action = r#"{"type":"scale_output","args":{"change":"reset"}}"#;
+    assert_eq!(
+        serde_json::from_str::<Action>(action).unwrap(),
+        Action::ScaleOutput {
+            output: None,
+            change: ScaleChange::Reset
+        }
+    );
 }
 
 #[test]

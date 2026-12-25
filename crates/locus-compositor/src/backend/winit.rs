@@ -128,10 +128,9 @@ impl LocusState {
     fn winit_event(&mut self, event: &WinitEvent) {
         match event {
             WinitEvent::Resized { .. } => {
-                let AnyBackend::Winit(winit) = &mut self.backend else {
+                let AnyBackend::Winit(winit) = &self.backend else {
                     return;
                 };
-                winit.damage = None;
                 let spec = spec(&winit.backend);
                 if let Some(id) = self.output_named(OUTPUT).map(|o| o.id) {
                     self.change_output(id, &spec);
@@ -228,6 +227,11 @@ impl Backend for Winit {
                 f64::from(mode.size.h),
             )
         })
+    }
+
+    /// The damage tracker is made for one size and scale.
+    fn output_changed(&mut self, _id: OutputId) {
+        self.damage = None;
     }
 
     fn schedule_frame(&mut self, _id: OutputId) -> bool {

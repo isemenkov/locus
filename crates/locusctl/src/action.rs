@@ -3,8 +3,8 @@ use std::num::{NonZeroU32, NonZeroU64};
 use clap::{Subcommand, ValueEnum};
 use locus_core::{
     Action, ColumnWidth, Command, Direction, LayoutKind, OutputName, OutputRef, PresetName,
-    Proportion, ScratchpadName, TrackDirection, WidthDelta, WindowId, WorkspaceNumber,
-    WorkspaceRef,
+    Proportion, SCALE_RANGE, ScaleChange, ScratchpadName, TrackDirection, WidthDelta, WindowId,
+    WorkspaceNumber, WorkspaceRef,
 };
 
 /// One subcommand per [`Action`], plus `json` for any action as JSON.
@@ -80,6 +80,14 @@ pub(crate) enum ActionCmd {
     },
     /// Turn every output's display off or on (any input turns them on)
     PowerOutputs { state: Power },
+    /// Scale a display until the session ends: `1.5`, `+0.25`, `-0.25` or `reset`
+    ScaleOutput {
+        #[arg(value_parser = parse_scale, allow_negative_numbers = true)]
+        change: ScaleChange,
+        /// The display's name; the focused one if left out
+        #[arg(long, value_parser = parse_output_name)]
+        output: Option<OutputName>,
+    },
     /// Switch the keyboard to its next layout
     NextKeyboardLayout,
     /// Switch the keyboard to its previous layout
@@ -146,6 +154,7 @@ impl From<ActionCmd> for Action {
                 Err(_) => unreachable!("clap requires at least one argument"),
             },
             ActionCmd::PowerOutputs { state } => Self::PowerOutputs(state == Power::On),
+            ActionCmd::ScaleOutput { change, output } => Self::ScaleOutput { output, change },
             ActionCmd::NextKeyboardLayout => Self::NextKeyboardLayout,
             ActionCmd::PrevKeyboardLayout => Self::PrevKeyboardLayout,
             ActionCmd::Lock => Self::Lock,
@@ -222,6 +231,33 @@ fn parse_output(s: &str) -> Result<OutputRef, String> {
         "down" => OutputRef::Dir(Direction::Down),
         _ => OutputRef::Name(OutputName::new(s).map_err(|err| err.to_string())?),
     })
+}
+
+fn parse_output_name(s: &str) -> Result<OutputName, String> {
+    OutputName::new(s).map_err(|err| err.to_string())
+}
+
+/// `1.5` sets, `+0.25` and `-0.25` step.
+fn parse_scale(s: &str) -> Result<ScaleChange, String> {
+    if s == "reset" {
+        return Ok(ScaleChange::Reset);
+    }
+    let value = s
+        .parse::<f64>()
+        .ok()
+        .filter(|value| value.is_finite())
+        .ok_or_else(|| format!("{s:?} is not a scale like 1.5, a step like +0.25, or reset"))?;
+    if s.starts_with(['+', '-']) {
+        Ok(ScaleChange::By(value))
+    } else if SCALE_RANGE.contains(&value) {
+        Ok(ScaleChange::Set(value))
+    } else {
+        Err(format!(
+            "{s:?} must be a number in {}..={}",
+            SCALE_RANGE.start(),
+            SCALE_RANGE.end()
+        ))
+    }
 }
 
 fn parse_window(s: &str) -> Result<WindowId, String> {
