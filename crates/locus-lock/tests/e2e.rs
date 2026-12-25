@@ -56,6 +56,10 @@ fn script(path: &Path, body: &str) {
 
 /// With `check` as the password check, or `locus-lock`'s own.
 fn start(check: Option<&str>) -> Session {
+    start_on(OutputSpec::new(LEFT, 1280, 720), check)
+}
+
+fn start_on(left: OutputSpec, check: Option<&str>) -> Session {
     let dir = tempfile::tempdir().unwrap();
     let ipc_dir = dir.path().join("locus");
     std::fs::create_dir(&ipc_dir).unwrap();
@@ -85,10 +89,7 @@ fn start(check: Option<&str>) -> Session {
     let comp = Compositor::new(
         config,
         BackendChoice::Headless(HeadlessSpec {
-            outputs: vec![
-                OutputSpec::new(LEFT, 1280, 720),
-                OutputSpec::new(RIGHT, 800, 600).at(1280, 0),
-            ],
+            outputs: vec![left, OutputSpec::new(RIGHT, 800, 600).at(1280, 0)],
             socket: SocketSpec::Path(dir.path().join("wayland-test")),
             ipc: IpcSpec::Path(ipc_dir.join("ipc.sock")),
             lock: ClientSpec::Command(lock),
@@ -184,6 +185,19 @@ fn the_right_password_unlocks_also_after_the_locker_was_killed() {
     s.ask_for_lock();
     s.wait_for("the next lock", |s| s.comp.is_locked());
     assert_eq!(s.comp.lock_spawns(), 3);
+}
+
+/// 1919x1079 pixels: the shm pool rounds that buffer up to 64 bytes.
+#[test]
+fn it_shows_and_unlocks_when_the_image_is_smaller_than_its_buffer() {
+    let left = OutputSpec::new(LEFT, 1371, 771).scale(1.4);
+    let mut s = start_on(left, Some(CHECK));
+    s.ask_for_lock();
+    s.wait_for_screens();
+    assert_eq!(s.comp.lock_spawns(), 1);
+    s.wait_for_log(&["start"]);
+    s.type_keys(&[KEY_O, KEY_K, KEY_ENTER]);
+    s.wait_for("the unlock", |s| !s.comp.is_locked());
 }
 
 #[test]

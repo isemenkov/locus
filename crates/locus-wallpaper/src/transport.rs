@@ -420,7 +420,8 @@ impl App {
             };
             let buffer = match pool.create_buffer(bw, bh, bw * 4, wl_shm::Format::Xrgb8888) {
                 Ok((buffer, canvas)) => {
-                    canvas.copy_from_slice(pixels);
+                    // The slot is rounded up to 64 bytes.
+                    canvas[..pixels.len()].copy_from_slice(pixels);
                     buffer
                 }
                 Err(err) => {

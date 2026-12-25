@@ -281,6 +281,21 @@ fn a_later_output_gets_a_surface() {
     s.wait_colour("HDMI-A-2", Some(RED));
 }
 
+/// 1919x1079 pixels: the shm pool rounds that buffer up to 64 bytes.
+#[test]
+fn it_shows_when_the_image_is_smaller_than_its_buffer() {
+    let dir = tempfile::tempdir().unwrap();
+    let red = solid(dir.path(), "red.png", RED, ImageFormat::Png);
+    let mut s = Session::start(dir, &builder().wallpaper(&red).build());
+    let output = OutputSpec::new("HDMI-A-2", 1371, 771);
+    s.comp.add_output(&output.at(0, 720).scale(1.4));
+    s.wait_colour("HDMI-A-2", Some(RED));
+    assert_eq!(
+        s.comp.background_buffer_size("HDMI-A-2"),
+        Some((1919, 1079))
+    );
+}
+
 #[test]
 fn an_idle_session_and_the_same_image_commit_nothing() {
     let dir = tempfile::tempdir().unwrap();

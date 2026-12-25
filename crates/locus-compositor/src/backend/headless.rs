@@ -145,7 +145,7 @@ impl Backend for Headless {
     fn render(
         &mut self,
         id: OutputId,
-        _output: &Output,
+        output: &Output,
         rect: Rect<Logical>,
         _background: Color,
         frame: &Frame,
@@ -196,7 +196,10 @@ impl Backend for Headless {
                 },
                 CursorImage::Surface { surface, hotspot } => CursorShown::Surface {
                     id: surface.id().protocol_id(),
-                    at: at(cursor.at - hotspot.to_f64()),
+                    at: at(cursor.at
+                        - hotspot
+                            .to_f64()
+                            .downscale(output.current_scale().fractional_scale())),
                 },
             }
         });

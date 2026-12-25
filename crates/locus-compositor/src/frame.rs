@@ -371,18 +371,17 @@ fn cursor(state: &mut LocusState, index: usize) -> Option<CursorDraw> {
     let position = state.cursor.filter(|&c| entry.rect.contains(c))?;
     let local = position - entry.rect.origin.to_vector();
     let at = utils::Point::from((local.x, local.y));
-    let scale = entry.output.current_scale().fractional_scale();
-    let image = cursor_image(state, scale)?;
+    let image = cursor_image(state)?;
     Some(CursorDraw { at, image })
 }
 
-/// What the cursor looks like at `scale`; `None` when a client hid it.
-fn cursor_image(state: &mut LocusState, scale: f64) -> Option<CursorImage> {
+/// What the cursor looks like; `None` when a client hid it.
+fn cursor_image(state: &mut LocusState) -> Option<CursorImage> {
     let image = match &state.cursor_status {
         CursorImageStatus::Hidden => return None,
         CursorImageStatus::Named(icon) => CursorImage::Named {
             name: icon.name(),
-            icon: state.cursors.get(icon.name(), scale),
+            icon: state.cursors.get(icon.name()),
             millis: u64::try_from(state.started.elapsed().as_millis()).unwrap_or(0),
         },
         CursorImageStatus::Surface(surface) => {
@@ -426,7 +425,7 @@ pub(crate) fn window_picture(
     let cursor = cursor.and_then(|at| {
         Some(CursorDraw {
             at: (at.x, at.y).into(),
-            image: cursor_image(state, scale)?,
+            image: cursor_image(state)?,
         })
     });
     Some(WindowPicture {

@@ -55,7 +55,7 @@ locus-compositor/src/
   ipc_server.rs     IPC listener + connection sources, request dispatch, event fan-out, caps
   pointer.rs        PointerInput (any backend) → hit-test, enter/leave/motion/button/axis, click-to-focus,
                     focus follows mouse, wheel bindings, clamp (relative motion across outputs), cursor status
-  cursor.rs         xcursor theme loading per name × pixel size, built-in arrow, animation frames
+  cursor.rs         xcursor theme loading per name, built-in arrow, animation frames
   outputs.rs        pure: pick_mode, arrange, configured (output config over a backend's spec)
   pacing.rs         pure: per-output vblank pacing state (Idle / Pending { redraw } / Paused)
                     and the frame held for its vblank
@@ -370,11 +370,11 @@ locus-compositor/src/
   the cursor; pointer motion onto no client surface resets it to
   `default`. The cursor is not a `locus-render` layer: `frame.rs` adds it
   to the frame of the output it is on, and `elements.rs` draws it on top
-  (`Kind::Cursor`, so `DrmCompositor` uses the cursor plane): a client
-  surface at cursor − hotspot (it gets frame callbacks; its commits
+  (`Kind::Cursor`, so `DrmCompositor` uses the cursor plane) at scale 1
+  whatever the output's, so `XCURSOR_SIZE` is physical pixels: a client
+  surface with its hotspot at the cursor (it gets frame callbacks; its commits
   redraw), or a theme image from `cursor.rs` (`XCURSOR_THEME`/
-  `XCURSOR_SIZE`, default `default`/24, loaded at size × output scale,
-  nearest nominal size, multi-frame cursors animated by their delays;
+  `XCURSOR_SIZE`, default `default`/24, nearest nominal size, multi-frame cursors animated by their delays;
   unknown names → `default`, no `default` → a built-in arrow). Hidden →
   nothing. Idle hiding (`input.cursor.hide_after_ms` > 0, as sway's
   `hide_cursor`): pointer input of any kind stamps `pointer_idle`; a

@@ -1,7 +1,7 @@
 //! Named cursor images: an xcursor theme (`XCURSOR_THEME`, default
-//! `default`) at `XCURSOR_SIZE` (default 24) logical pixels, loaded at the
-//! output's scale and cached per name and pixel size. An unknown name falls
-//! back to `default`, a theme without `default` to a built-in arrow.
+//! `default`) at `XCURSOR_SIZE` (default 24) physical pixels, whatever the
+//! output's scale, cached per name. An unknown name falls back to
+//! `default`, a theme without `default` to a built-in arrow.
 
 #![cfg_attr(
     not(any(feature = "winit", feature = "udev")),
@@ -25,17 +25,15 @@ type Loader = Box<dyn FnMut(&str) -> Option<Vec<Image>>>;
 
 pub(crate) struct Cursors {
     load: Loader,
-    /// Logical pixels.
+    /// Physical pixels.
     size: u32,
-    icons: HashMap<(String, u32), Rc<Icon>>,
+    icons: HashMap<String, Rc<Icon>>,
 }
 
-/// One cursor at one pixel size: a single frame or an animation.
+/// One cursor: a single frame or an animation.
 #[derive(Debug)]
 pub(crate) struct Icon {
     frames: Vec<IconFrame>,
-    /// Physical pixels per logical pixel the frames were loaded for.
-    pub(crate) scale: f64,
 }
 
 #[derive(Debug)]
@@ -91,43 +89,36 @@ impl Cursors {
         }
     }
 
-    /// The cursor `name` for an output at `scale`.
-    pub(crate) fn get(&mut self, name: &str, scale: f64) -> Rc<Icon> {
-        let pixels = pixel_size(self.size, scale);
-        let key = (name.to_owned(), pixels);
-        if let Some(icon) = self.icons.get(&key) {
+    /// The cursor `name`.
+    pub(crate) fn get(&mut self, name: &str) -> Rc<Icon> {
+        if let Some(icon) = self.icons.get(name) {
             return icon.clone();
         }
         let icon = self
-            .load_icon(name, pixels, scale)
+            .load_icon(name)
             .or_else(|| {
                 debug!(name, "cursor not in the theme; using default");
-                self.load_icon(DEFAULT_NAME, pixels, scale)
+                self.load_icon(DEFAULT_NAME)
             })
             .unwrap_or_else(|| {
                 warn!("cursor theme has no default cursor; using the built-in arrow");
-                Icon::arrow(scale)
+                Icon::arrow()
             });
         let icon = Rc::new(icon);
-        self.icons.insert(key, icon.clone());
+        self.icons.insert(name.to_owned(), icon.clone());
         icon
     }
 
-    fn load_icon(&mut self, name: &str, pixels: u32, scale: f64) -> Option<Icon> {
+    fn load_icon(&mut self, name: &str) -> Option<Icon> {
         let images = (self.load)(name)?;
-        Icon::from_images(&images, pixels, scale)
+        Icon::from_images(&images, self.size)
     }
-}
-
-/// Physical pixels for `size` logical pixels at `scale`.
-fn pixel_size(size: u32, scale: f64) -> u32 {
-    u32::try_from(crate::convert::round(f64::from(size) * scale).max(1)).unwrap_or(size)
 }
 
 impl Icon {
     /// The images whose nominal size is nearest `pixels`, smaller ones
     /// losing ties; `None` when there are none.
-    fn from_images(images: &[Image], pixels: u32, scale: f64) -> Option<Self> {
+    fn from_images(images: &[Image], pixels: u32) -> Option<Self> {
         let nominal = images
             .iter()
             .map(|image| image.size)
@@ -137,7 +128,7 @@ impl Icon {
             .filter(|image| image.size == nominal)
             .filter_map(IconFrame::from_image)
             .collect();
-        (!frames.is_empty()).then_some(Self { frames, scale })
+        (!frames.is_empty()).then_some(Self { frames })
     }
 
     /// The frame shown `millis` into the animation.
@@ -159,20 +150,14 @@ impl Icon {
         self.frames.len() > 1
     }
 
-    /// A black arrow with a white outline, scaled to the output.
-    fn arrow(scale: f64) -> Self {
-        let factor = u32::try_from(crate::convert::round(scale.ceil()).max(1)).unwrap_or(1);
-        let height = u32::try_from(ARROW.len()).unwrap_or(0);
-        let width =
-            u32::try_from(ARROW.iter().map(|row| row.len()).max().unwrap_or(0)).unwrap_or(0);
-        let (w, h) = (width * factor, height * factor);
+    /// A black arrow with a white outline.
+    fn arrow() -> Self {
+        let h = u32::try_from(ARROW.len()).unwrap_or(0);
+        let w = u32::try_from(ARROW.iter().map(|row| row.len()).max().unwrap_or(0)).unwrap_or(0);
         let mut argb = vec![0u8; (w * h * 4) as usize];
         for y in 0..h {
             for x in 0..w {
-                let cell = ARROW[(y / factor) as usize]
-                    .as_bytes()
-                    .get((x / factor) as usize)
-                    .copied();
+                let cell = ARROW[y as usize].as_bytes().get(x as usize).copied();
                 let pixel: [u8; 4] = match cell {
                     Some(b'#') => [0, 0, 0, 0xff],
                     Some(b'.') => [0xff, 0xff, 0xff, 0xff],
@@ -192,10 +177,8 @@ impl Icon {
             pixels_rgba: argb,
             pixels_argb: Vec::new(),
         };
-        let frames = IconFrame::from_image(&image).into_iter().collect();
         Self {
-            frames,
-            scale: f64::from(factor),
+            frames: IconFrame::from_image(&image).into_iter().collect(),
         }
     }
 }
@@ -297,38 +280,37 @@ mod tests {
     #[test]
     fn unknown_names_fall_back_to_default() {
         let (mut cursors, loads) = theme(&[("default", &[(24, 0)])]);
-        let icon = cursors.get("wait", 1.0);
+        let icon = cursors.get("wait");
         assert_eq!(icon.frame(0).size, (24, 24));
         assert_eq!(*loads.borrow(), ["wait", "default"]);
-        cursors.get("wait", 1.0);
-        assert_eq!(loads.borrow().len(), 2, "cached per name and size");
+        cursors.get("wait");
+        assert_eq!(loads.borrow().len(), 2, "cached per name");
     }
 
     #[test]
     fn a_theme_without_default_gets_the_builtin_arrow() {
         let (mut cursors, _) = theme(&[]);
-        let icon = cursors.get("text", 1.0);
+        let icon = cursors.get("text");
         assert_eq!(icon.frame(0).hotspot, (0, 0));
         assert_eq!(icon.frame(0).size, (11, 17));
-        let doubled = cursors.get("text", 2.0);
-        assert_eq!(doubled.frame(0).size, (22, 34));
-        assert!((doubled.scale - 2.0).abs() < f64::EPSILON);
     }
 
     #[test]
-    fn scale_picks_the_nearest_nominal_size() {
-        let (mut cursors, _) = theme(&[("default", &[(24, 0), (32, 0), (48, 0), (64, 0)])]);
-        assert_eq!(cursors.get("default", 1.0).frame(0).size, (24, 24));
-        let hidpi = cursors.get("default", 2.0);
-        assert_eq!(hidpi.frame(0).size, (48, 48));
-        assert_eq!(hidpi.frame(0).hotspot, (12, 6));
-        assert_eq!(cursors.get("default", 1.5).frame(0).size, (32, 32));
+    fn the_nearest_nominal_size_is_picked() {
+        let (mut cursors, _) = theme(&[
+            ("default", &[(16, 0), (24, 0), (32, 0), (48, 0)]),
+            ("text", &[(16, 0), (30, 0), (48, 0)]),
+        ]);
+        let icon = cursors.get("default");
+        assert_eq!(icon.frame(0).size, (24, 24));
+        assert_eq!(icon.frame(0).hotspot, (6, 3));
+        assert_eq!(cursors.get("text").frame(0).size, (30, 30));
     }
 
     #[test]
     fn animated_cursors_pick_the_frame_by_time() {
         let (mut cursors, _) = theme(&[("wait", &[(24, 100), (24, 50), (24, 50), (32, 10)])]);
-        let icon = cursors.get("wait", 1.0);
+        let icon = cursors.get("wait");
         assert!(icon.animated());
         let index = |ms| {
             let frame = icon.frame(ms);

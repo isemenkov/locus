@@ -16,7 +16,8 @@ use smithay::backend::renderer::element::solid::SolidColorRenderElement;
 use smithay::backend::renderer::element::surface::{
     WaylandSurfaceRenderElement, render_elements_from_surface_tree,
 };
-use smithay::backend::renderer::element::{Kind, render_elements};
+use smithay::backend::renderer::element::utils::RescaleRenderElement;
+use smithay::backend::renderer::element::{Element, Kind, render_elements};
 use smithay::backend::renderer::gles::{GlesRenderer, GlesTexture};
 use smithay::backend::renderer::sync::SyncPoint;
 use smithay::backend::renderer::{
@@ -38,7 +39,8 @@ render_elements! {
     Clipped=RoundedClip<R>,
     Solid=SolidColorRenderElement,
     Border=Border,
-    Cursor=MemoryRenderBufferRenderElement<R>,
+    Cursor=RescaleRenderElement<MemoryRenderBufferRenderElement<R>>,
+    CursorSurface=RescaleRenderElement<WaylandSurfaceRenderElement<R>>,
 }
 
 /// What every GPU backend's renderer can do.
@@ -354,7 +356,8 @@ fn origin(r: Rect<Logical>) -> utils::Point<f64, utils::Logical> {
     (r.origin.x, r.origin.y).into()
 }
 
-/// The cursor image with its hotspot at the cursor.
+/// The cursor image with its hotspot at the cursor, at scale 1 whatever
+/// the output's.
 fn cursor_elements<R>(
     renderer: &mut R,
     cursor: &CursorDraw,
@@ -364,41 +367,42 @@ fn cursor_elements<R>(
     R: OutputRenderer,
     R::TextureId: Texture + Send + Clone + 'static,
 {
+    let at: utils::Point<i32, utils::Physical> = cursor.at.to_physical_precise_round(scale);
     match &cursor.image {
         CursorImage::Named { icon, millis, .. } => {
             let image = icon.frame(*millis);
-            let ratio = scale / icon.scale;
-            let hotspot = utils::Point::<f64, utils::Physical>::from((
-                f64::from(image.hotspot.0) * ratio,
-                f64::from(image.hotspot.1) * ratio,
-            ));
-            let location = cursor.at.to_physical(scale) - hotspot;
-            let size = utils::Size::<i32, utils::Logical>::from((
-                crate::convert::round(f64::from(image.size.0) / icon.scale).max(1),
-                crate::convert::round(f64::from(image.size.1) / icon.scale).max(1),
-            ));
+            let corner = at - utils::Point::from(image.hotspot);
             match MemoryRenderBufferRenderElement::from_buffer(
                 renderer,
-                location,
+                corner.to_f64(),
                 &image.buffer,
                 None,
                 None,
-                Some(size),
+                Some(image.size.into()),
                 Kind::Cursor,
             ) {
-                Ok(element) => out.push(element.into()),
+                Ok(element) => out.push(unscaled(element, corner, scale).into()),
                 Err(err) => warn!(%err, "cursor image not uploaded"),
             }
         }
         CursorImage::Surface { surface, hotspot } => {
-            let at = (cursor.at - hotspot.to_f64()).to_physical_precise_round(scale);
+            let corner = at - utils::Point::from((hotspot.x, hotspot.y));
             out.extend(
-                tree(renderer, surface, at, scale, Kind::Cursor)
+                tree(renderer, surface, corner, scale, Kind::Cursor)
                     .into_iter()
-                    .map(OutputElement::from),
+                    .map(|element| unscaled(element, corner, scale).into()),
             );
         }
     }
+}
+
+/// `element`, drawn for an output at `scale`, at scale 1 around `corner`.
+fn unscaled<E: Element>(
+    element: E,
+    corner: utils::Point<i32, utils::Physical>,
+    scale: f64,
+) -> RescaleRenderElement<E> {
+    RescaleRenderElement::from_element(element, corner, 1.0 / scale)
 }
 
 /// Popups of the layer surfaces of `level`, top first.
@@ -461,4 +465,50 @@ where
     R::TextureId: Texture + Send + Clone + 'static,
 {
     render_elements_from_surface_tree(renderer, surface, at, scale, 1.0, kind)
+}
+
+#[cfg(test)]
+mod tests {
+    use smithay::backend::renderer::element::Id;
+    use smithay::backend::renderer::utils::CommitCounter;
+
+    use super::*;
+
+    /// A 24x24 logical image at `at`, as big as the output's scale makes it.
+    struct Image {
+        id: Id,
+        at: utils::Point<i32, utils::Physical>,
+    }
+
+    impl Element for Image {
+        fn id(&self) -> &Id {
+            &self.id
+        }
+
+        fn current_commit(&self) -> CommitCounter {
+            CommitCounter::default()
+        }
+
+        fn src(&self) -> utils::Rectangle<f64, utils::Buffer> {
+            utils::Rectangle::from_size((24.0, 24.0).into())
+        }
+
+        fn geometry(&self, scale: utils::Scale<f64>) -> utils::Rectangle<i32, utils::Physical> {
+            let size = utils::Size::<i32, utils::Logical>::from((24, 24));
+            utils::Rectangle::new(self.at, size.to_physical_precise_round(scale))
+        }
+    }
+
+    #[test]
+    fn a_cursor_has_one_size_at_every_scale() {
+        for scale in [1.0, 1.25, 1.4, 1.5, 1.75, 2.0, 3.0] {
+            let at = (301, 207).into();
+            let image = Image { id: Id::new(), at };
+            assert_eq!(
+                unscaled(image, at, scale).geometry(scale.into()),
+                utils::Rectangle::new(at, (24, 24).into()),
+                "scale {scale}"
+            );
+        }
+    }
 }

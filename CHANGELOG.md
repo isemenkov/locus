@@ -8,6 +8,23 @@ pins one release through its `tag`; the client programs (`locus-bar`,
 `locus-lock`) must come from the same one. Every change has its own version; versions marked
 `(untagged)` have no tag and are reached only through a branch or commit.
 
+## [0.10.0] - 2026-12-25 (untagged)
+
+### Changed
+
+- **Breaking:** the cursor no longer grows with the scale of a display.
+  `XCURSOR_SIZE` (default 24) is its size in physical pixels everywhere;
+  set a bigger one for a bigger cursor. Cursors drawn by apps follow.
+
+## [0.9.2] - 2026-12-25 (untagged)
+
+### Fixed
+
+- The login screen, the lock screen, the password prompts and the
+  wallpaper crashed on displays of some sizes, such as 1920x1080 at scale
+  1.4. The lock screen then left the session locked with no password
+  field.
+
 ## [0.9.1] - 2026-12-25 (untagged)
 
 ### Changed

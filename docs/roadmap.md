@@ -244,6 +244,8 @@ is added with status `planned` and updated when the change lands.
 | 073 | `make arch-package`: an Arch Linux package of the release build, installed and removed by pacman, with versioned library dependencies | [073-arch-package](plans/changes/073-arch-package.md) | implemented (0.8.1), hand check pending |
 | 074 | Live display scale: `Action::ScaleOutput` and `locusctl action scale-output` set, step or reset the scale of a display in the running session | [074-live-display-scale](plans/changes/074-live-display-scale.md) | implemented (0.9.0, tag due), hand check pending |
 | 075 | Login screen on by default: the Arch package depends on greetd and enables `locus-greeter.service` on the first install, unless another display manager is enabled | [075-login-screen-by-default](plans/changes/075-login-screen-by-default.md) | implemented (0.9.1), hand check pending |
+| 076 | Fix the crash of the login screen, lock screen, prompts and wallpaper at display sizes whose image is not a multiple of 64 bytes, such as 1920x1080 at scale 1.4 | [076-odd-buffer-sizes](plans/changes/076-odd-buffer-sizes.md) | implemented (0.9.2, tag due), hand check pending |
+| 077 | Cursor at scale 1: `XCURSOR_SIZE` physical pixels on every display, whatever its scale, for theme cursors and cursors drawn by apps | [077-cursor-scale-one](plans/changes/077-cursor-scale-one.md) | implemented (0.10.0, tag due), hand check pending |
 
 ## Dependency notes
 Steps 1-7 are pure crates: build and test without GPU, seat or Wayland

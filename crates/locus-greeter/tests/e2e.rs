@@ -76,6 +76,14 @@ struct Screen {
 /// A compositor in greeter mode whose greeter sees `passwd` as the
 /// machine's users.
 fn start(dir: tempfile::TempDir, passwd: &str) -> Result<Screen, CompositorError> {
+    start_on(OutputSpec::new(OUTPUT, 1280, 720), dir, passwd)
+}
+
+fn start_on(
+    output: OutputSpec,
+    dir: tempfile::TempDir,
+    passwd: &str,
+) -> Result<Screen, CompositorError> {
     let bin = dir.path().join("bin");
     std::fs::create_dir(&bin).unwrap();
     let getent = bin.join("getent");
@@ -109,7 +117,7 @@ fn start(dir: tempfile::TempDir, passwd: &str) -> Result<Screen, CompositorError
     let comp = Compositor::new(
         config,
         BackendChoice::Headless(HeadlessSpec {
-            outputs: vec![OutputSpec::new(OUTPUT, 1280, 720)],
+            outputs: vec![output],
             socket: SocketSpec::Path(dir.path().join("wayland-test")),
             ipc: IpcSpec::Path(ipc_dir.join("ipc.sock")),
             greeter: ClientSpec::Command(greeter),
@@ -208,6 +216,16 @@ fn a_wrong_then_right_password_starts_the_session_and_ends_the_compositor() {
     );
     s.wait_for("the compositor to quit", |s| !s.comp.is_running());
     s.comp.run().unwrap();
+}
+
+/// 1919x1079 pixels: the shm pool rounds that buffer up to 64 bytes.
+#[test]
+fn the_card_shows_when_the_image_is_smaller_than_its_buffer() {
+    let dir = tempfile::tempdir().unwrap();
+    let _requests = fake_greetd(&dir.path().join("greetd.sock"));
+    let output = OutputSpec::new(OUTPUT, 1371, 771).scale(1.4);
+    let mut s = start_on(output, dir, TWO_USERS).unwrap();
+    s.wait_for_card();
 }
 
 #[test]

@@ -60,6 +60,25 @@ fn a_client_cursor_surface_is_drawn_at_its_hotspot() {
 }
 
 #[test]
+fn a_client_cursors_hotspot_is_in_physical_pixels() {
+    let output = locus_compositor::OutputSpec::new(OUTPUT, 1920, 1080).scale(2.0);
+    let mut h = Harness::with_outputs(config().build(), vec![output]);
+    let mut client = h.client();
+    pointed_window(&mut h, &mut client);
+    let cursor = client.surface();
+    client.draw(&mut h.comp, &cursor, 16, 16);
+    client.set_cursor(&mut h.comp, Some(&cursor), (4, 6), None);
+    h.idle();
+    assert_eq!(
+        shown(&h),
+        Some(CursorShown::Surface {
+            id: cursor.id().protocol_id(),
+            at: (398.0, 297.0),
+        })
+    );
+}
+
+#[test]
 fn a_null_cursor_hides_it() {
     let mut h = Harness::new(config().build());
     let mut client = h.client();
