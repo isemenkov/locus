@@ -26,7 +26,7 @@ locus/
     locus/                    composition root: `run(config)`, default config, `locus` binary
     locusctl/                 CLI binary over locus-ipc
   assets/                     locus_logo.png, built into locus-greeter and locus-lock
-  dist/                       session and login screen launchers, session entry, portals file, sample greetd config
+  dist/                       session and login screen launchers, session entry, portals file, sample greetd config; arch/ holds the Arch package's PKGBUILD, install script and login screen unit
   config-template/            starter user-config crate (copied to ~/.config/locus); own [workspace],
                               tested by `cargo xtask template` against the checkout
   xtask/                      dev automation: lint, test, deny, deps (DAG check), snap, template, ci, run-nested, release-check, dist, bench, profile, mutants, mutants-due, mutants-summary, slow-tests
@@ -250,6 +250,11 @@ Like `make stage` it holds the user's config build when there is one;
   hand; nothing checks it.
 - `libgbm` has no such name in Arch's `mesa`, and EGL and GLES are loaded
   at run time, so `mesa` and `libglvnd` are named as packages.
+- `greetd` is a dependency: the package adds `locus-greeter.service`, and
+  `locus.install` enables it on the first install, unless another display
+  manager is enabled (change 075,
+  [greeter.md](greeter.md#on-by-default)). The package owns no file in
+  `/etc`.
 
 ## Dependency check
 

@@ -11,6 +11,7 @@ license=(MIT)
 # refuses an upgrade to another soname until Locus is rebuilt.
 depends=(
     glibc
+    greetd
     libgcc
     libglvnd
     mesa
@@ -24,7 +25,6 @@ depends=(
     libxkbcommon.so
 )
 optdepends=(
-    'greetd: login screen'
     'xwayland-satellite: X11 apps'
     'xdg-desktop-portal-wlr: screen sharing'
     'xdg-desktop-portal-gtk: file choosers and other portals'
@@ -33,7 +33,11 @@ optdepends=(
     'rust: compile your own config'
 )
 options=(!strip !debug)
+install=locus.install
+source=(locus-greeter.service)
+sha256sums=(SKIP)
 
 package() {
     cp -r --no-preserve=ownership "${LOCUS_STAGE:?is not set; run make arch-package}/." "$pkgdir/"
+    install -Dm644 "$srcdir/locus-greeter.service" "$pkgdir/usr/lib/systemd/system/locus-greeter.service"
 }

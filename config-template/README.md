@@ -274,7 +274,8 @@ the journal (`journalctl --user -t locus`), or to
 
 Locus also has a login screen of its own for greetd, `locus-greeter`. It
 takes this config's look, keyboard, input and outputs, and no other part
-of it; the checkout's `README.md` tells how to set it up.
+of it. The Arch package turns it on; the checkout's `README.md` tells how
+to set it up otherwise.
 
 ## Reporting a bug
 

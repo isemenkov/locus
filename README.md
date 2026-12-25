@@ -22,7 +22,8 @@ Rust crate you compile.
   (KeePassXC users turn it off, see the
   [config README](config-template/README.md#passwords-and-keyrings)).
 - **Login screen** (`locus-greeter`): the same password card at boot,
-  under [greetd](https://git.sr.ht/~kennylevinsen/greetd); optional.
+  under [greetd](https://git.sr.ht/~kennylevinsen/greetd); on by
+  default with the Arch package.
 - **Lock screen** (`locus-lock`): clock and password field, checked by
   PAM, started by a key or `locusctl lock`.
 - **IPC** over a Unix socket, driven by `locusctl`.
@@ -68,8 +69,9 @@ make arch-package
 sudo pacman -U dist-bin/locus-<version>-1-x86_64.pkg.tar.zst
 ```
 
-After editing your config or updating the checkout, run both again.
-`sudo pacman -R locus` removes it. When an upgrade is refused because
+After editing your config or updating the checkout, run both again. The
+first install also turns on the [login screen](#login-screen) for the next
+boot. `sudo pacman -R locus` removes it. When an upgrade is refused because
 `locus` needs a library's old version, rebuild the package against the
 new one: the dev container has to have that version too.
 
@@ -96,27 +98,51 @@ installed on your machine and the path of the checkout.
 
 ## Login screen
 
-Optional: boot into Locus's own login screen instead of the text console
-login. greetd checks the password and starts the session; Locus draws the
-screen. Nothing below happens by itself, and `make install` does not touch
-`/etc`. Go in this order, so a mistake cannot lock you out
-(with the Arch package, read `/usr/share` for `/usr/local/share`):
+Locus has its own login screen in place of the text console login. greetd
+checks the password and starts the session; Locus draws the screen.
 
-1. Install greetd (Arch: `pacman -S greetd`, which also brings the text
-   login `agreety` and the `greeter` user) and Locus as above.
-2. Move variables your session needs from `~/.bash_profile` to
-   `~/.profile`: greetd reads only `/etc/profile` and `~/.profile`.
-3. Try it on a spare VT, from a root console (Ctrl+Alt+F3, log in, become
-   root) that stays open:
+greetd reads only `/etc/profile` and `~/.profile`: move variables your
+session needs from `~/.bash_profile` to `~/.profile`.
 
-   ```sh
-   sed 's/^vt = .*/vt = 7/' /usr/local/share/locus/greetd.toml > /root/greetd-try.toml
-   greetd --config /root/greetd-try.toml
-   ```
+### With the Arch package
 
-   The login screen shows on VT 7. Log in, log out, then return with
-   Ctrl+Alt+F3 and stop greetd with Ctrl+C.
-4. Enable it:
+It is on by default: the first install enables `locus-greeter.service`,
+and the login screen shows from the next boot. When another display
+manager is enabled, the install leaves it alone and says so. An upgrade
+changes nothing, so if you installed the package before it did this, turn
+the login screen on yourself:
+
+```sh
+systemctl disable gdm              # the display manager you have, if any
+systemctl enable locus-greeter     # on
+systemctl disable locus-greeter    # off: back to the console login
+```
+
+Try it before the first reboot, on a spare VT, from a root console
+(Ctrl+Alt+F3, log in, become root) that stays open:
+
+```sh
+sed 's/^vt = .*/vt = 7/' /usr/share/locus/greetd.toml > /root/greetd-try.toml
+greetd --config /root/greetd-try.toml
+```
+
+The login screen shows on VT 7. Log in, log out, then return with
+Ctrl+Alt+F3 and stop greetd with Ctrl+C.
+
+The service runs greetd with `/usr/share/locus/greetd.toml`;
+`/etc/greetd/config.toml` is not read. It needs the default target to be
+`graphical.target`, as it is on Arch (`systemctl get-default`).
+
+### With `make install`
+
+`make install` does not touch `/etc`, so the login screen is off until you
+set it up. Go in this order, so a mistake cannot lock you out:
+
+1. Install greetd, its text login `agreety` and a `greeter` user (Arch:
+   `pacman -S greetd` brings all three), and Locus as above.
+2. Try it as [above](#with-the-arch-package), with
+   `/usr/local/share/locus/greetd.toml`.
+3. Enable it:
 
    ```sh
    cp /etc/greetd/config.toml /etc/greetd/config.toml.orig
@@ -124,12 +150,14 @@ screen. Nothing below happens by itself, and `make install` does not touch
    systemctl enable greetd
    ```
 
-   If another display manager is enabled, disable it first.
+   If another display manager is enabled, disable it first. To go back to
+   the console login: `systemctl disable greetd`.
+
+### When it fails
 
 When the login screen cannot run, `agreety` asks on the console instead;
 the reason is in `journalctl -t locus-greeter`. The other consoles
-(Ctrl+Alt+F2 and up) keep their text login. To go back to the console
-login: `systemctl disable greetd`.
+(Ctrl+Alt+F2 and up) keep their text login.
 
 The screen uses the installed `locus`, so run `make stage` and
 `sudo make install` (or build and install the Arch package) after changing

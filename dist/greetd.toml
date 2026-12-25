@@ -1,4 +1,5 @@
-# A greetd config for the Locus login screen. Copy it to
+# A greetd config for the Locus login screen. The Arch package's
+# locus-greeter.service reads it from here; elsewhere, copy it to
 # /etc/greetd/config.toml.
 
 [terminal]

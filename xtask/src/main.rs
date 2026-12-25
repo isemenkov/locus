@@ -22,8 +22,8 @@ usage: cargo xtask <command>
 commands:
   lint    rustfmt check, clippy (-D warnings, all features and locus-bar
           without its default ones), dependency DAG check, the session
-          entry, the launchers, the Arch PKGBUILD and ci/hetzner.sh
-          (desktop-file-validate, shellcheck) when installed
+          entry, the launchers, the Arch PKGBUILD and install script, and
+          ci/hetzner.sh (desktop-file-validate, shellcheck) when installed
   test    cargo nextest run + doctests (profile from NEXTEST_PROFILE)
   deny    cargo deny check
   deps    dependency DAG check

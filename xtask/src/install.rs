@@ -122,7 +122,7 @@ pub(crate) fn run(args: &[String]) -> Result<()> {
 
 /// `desktop-file-validate` on the session entry and `shellcheck` on the
 /// launchers of the session and the login screen, the Arch PKGBUILD and
-/// `ci/hetzner.sh`, each when installed. The entry's
+/// install script, and `ci/hetzner.sh`, each when installed. The entry's
 /// `DesktopNames` is not in the desktop entry spec but is what display
 /// managers read the desktop name from, so that one complaint is expected.
 pub(crate) fn lint_dist() -> Result<()> {
@@ -147,6 +147,7 @@ pub(crate) fn lint_dist() -> Result<()> {
         "dist/locus-session",
         "dist/locus-greeter-session",
         "dist/arch/PKGBUILD",
+        "dist/arch/locus.install",
         "ci/hetzner.sh",
     ] {
         match Command::new("shellcheck").arg(script).status() {

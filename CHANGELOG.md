@@ -8,6 +8,16 @@ pins one release through its `tag`; the client programs (`locus-bar`,
 `locus-lock`) must come from the same one. Every change has its own version; versions marked
 `(untagged)` have no tag and are reached only through a branch or commit.
 
+## [0.9.1] - 2026-12-25 (untagged)
+
+### Changed
+
+- The Arch package depends on greetd and turns the Locus login screen on
+  for the next boot when it is first installed, unless another display
+  manager is enabled. Upgrades leave it as it is, removing the package
+  turns it off. `systemctl disable locus-greeter` goes back to the console
+  login.
+
 ## [0.9.0] - 2026-12-25 (untagged)
 
 ### Added

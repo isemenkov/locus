@@ -15,7 +15,7 @@ Decisions already made in the design discussion, restated as constraints:
 | Config | dwl-style: Rust code compiled into the binary. |
 | State | Stateless across restarts; full workspace memory within a session. |
 | Visuals | Configurable gaps, borders, rounded corners, colours (manual or system theme). Short functional animations (100–200 ms). |
-| Login | greetd logs users in; Locus draws its login screen and holds no privilege. A login screen that fails falls back to a text login. |
+| Login | greetd logs users in; Locus draws its login screen and holds no privilege. A login screen that fails falls back to a text login. On by default with the Arch package, unless another display manager is enabled. |
 | Lock screen | Locus's own, checked by PAM as the user, no privilege. It locks only once the password check works, and only an accepted password unlocks. Other `ext-session-lock-v1` lockers keep working. |
 | IPC | Socket API + `locusctl` CLI; bar and scripts are clients. |
 

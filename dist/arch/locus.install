@@ -1,0 +1,43 @@
+# shellcheck shell=bash
+# No post_upgrade: an upgrade must not enable a login screen the user
+# turned off.
+
+post_install() {
+    local link=/etc/systemd/system/display-manager.service
+    if [ -e "$link" ] || [ -L "$link" ]; then
+        local current
+        current=$(basename "$(readlink "$link")")
+        cat <<EOF
+The Locus login screen is off: ${current:-another display manager} is enabled.
+To use the Locus one from the next boot:
+  systemctl disable ${current:-display-manager.service}
+  systemctl enable locus-greeter
+EOF
+        return 0
+    fi
+    if ! systemctl enable locus-greeter.service; then
+        echo "The Locus login screen could not be enabled. To try again: systemctl enable locus-greeter"
+        return 0
+    fi
+    cat <<'EOF'
+The Locus login screen shows from the next boot.
+  Try it before that, as root on a text console (Ctrl+Alt+F3). It shows on
+  VT 7; Ctrl+Alt+F3 and Ctrl+C end it:
+    sed 's/^vt = .*/vt = 7/' /usr/share/locus/greetd.toml > /root/greetd-try.toml
+    greetd --config /root/greetd-try.toml
+  Turn it off: systemctl disable locus-greeter
+  Sessions started from it read ~/.profile, not ~/.bash_profile.
+EOF
+    local target
+    target=$(systemctl get-default 2>/dev/null)
+    if [ -n "$target" ] && [ "$target" != graphical.target ]; then
+        cat <<EOF
+  This system boots into $target, where it does not start. To change that:
+    systemctl set-default graphical.target
+EOF
+    fi
+}
+
+pre_remove() {
+    systemctl disable locus-greeter.service
+}

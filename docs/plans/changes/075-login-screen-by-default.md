@@ -119,10 +119,16 @@ it now applies to everyone who installs the package.
 
 | Planned | Implemented | Why |
 | --- | --- | --- |
+| Version `0.8.1` → `0.8.2` | `0.9.0` → `0.9.1` (untagged), still a patch | Change 074 landed first as `0.9.0` |
+| `dist/greetd.toml` unchanged | Its comment names the unit that reads it | It told everyone to copy the file to `/etc/greetd` |
+| The unit is a plain copy of `greetd.service` | The start limit is in `[Unit]` as `StartLimitIntervalSec` | Its documented place; the original uses the old spelling in `[Service]` |
+| Install script tested with a stand-in `systemctl` | Real `systemctl --root` on scratch directories | Also checks the alias links |
+| Package built from a staged tree | Staged tree with a stub binary | The release binaries do not affect what is checked; the hand check runs `make arch-package` |
 
 ## Status
 
-Planned, waiting for approval.
+Implemented on 2026-12-25 (`0.9.1`). The listed automatic tests pass; the
+full check is left to CI. The hand check by the maintainer is pending.
 
 | Deferred | Why | Where it would go |
 | --- | --- | --- |

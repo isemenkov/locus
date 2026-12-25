@@ -18,6 +18,8 @@ crates/locus-greeter/src/
 
 dist/locus-greeter-session   what greetd runs: greeter mode, then agreety when it fails
 dist/greetd.toml             sample greetd config, installed as share/locus/greetd.toml
+dist/arch/locus-greeter.service   the Arch package's unit: greetd with that config
+dist/arch/locus.install      enables the unit on the first install
 ```
 
 ## Chain
@@ -40,6 +42,27 @@ greetd ── locus-session (the user), once the greeter is gone
 - The installed `locus` is the user's config build (`make stage`), so the
   login screen has the user's outputs, scale, layouts and colours.
 - The VT switch keys work, as the way to a text console.
+
+## On by default
+
+The Arch package turns the login screen on (change 075,
+[plan](../plans/changes/075-login-screen-by-default.md)); `make install`
+only copies files, and the README has the manual steps.
+
+- `locus-greeter.service` is a copy of Arch's `greetd.service` with
+  `--config /usr/share/locus/greetd.toml` and a conflict with
+  `greetd.service`. `/etc/greetd/config.toml` belongs to the greetd
+  package and is neither read nor changed. A later greetd may change its
+  own unit; the copy follows by hand.
+- `post_install` enables it, for the next boot: starting it would take
+  VT 1 from the session pacman runs in. It does nothing but print the
+  commands when `/etc/systemd/system/display-manager.service` exists. That
+  link is the alias of both units and of other display managers, so
+  systemd enables only one of them.
+- There is no `post_upgrade`, so a login screen the user turned off stays
+  off. `pre_remove` disables the unit and does not stop it.
+- The service starts only with `graphical.target`; the install message
+  says so when that is not the default target.
 
 ## Supervision
 
