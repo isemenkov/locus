@@ -8,7 +8,9 @@ pins one release through its `tag`; the client programs (`locus-bar`,
 `locus-lock`) must come from the same one. Every change has its own version; versions marked
 `(untagged)` have no tag and are reached only through a branch or commit.
 
-## [0.11.0] - 2026-12-25 (untagged)
+## [0.11.0] - 2026-12-25
+
+IPC protocol version 1; event log format version 1.
 
 ### Added
 
@@ -1184,5 +1186,6 @@ version 1.
   from GDM or SDDM.
 - `locusctl debug frames` reports no damage share on the udev backend.
 
+[0.11.0]: https://github.com/isemenkov/locus/releases/tag/v0.11.0
 [0.5.13]: https://github.com/isemenkov/locus/releases/tag/v0.5.13
 [0.1.0]: https://github.com/isemenkov/locus/releases/tag/v0.1.0
