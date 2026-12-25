@@ -1,0 +1,39 @@
+# shellcheck shell=bash disable=SC2034,SC2154
+# Packs the tree `make arch-package` staged; compiles nothing.
+pkgname=locus
+pkgver=${LOCUS_VERSION:?is not set; run make arch-package}
+pkgrel=1
+pkgdesc='Scrolling tiling Wayland compositor configured in Rust'
+arch=(x86_64)
+url=https://github.com/isemenkov/locus
+license=(MIT)
+# makepkg adds the version the binaries link to each lib*.so, so pacman
+# refuses an upgrade to another soname until Locus is rebuilt.
+depends=(
+    glibc
+    libgcc
+    libglvnd
+    mesa
+    polkit
+    libdisplay-info.so
+    libinput.so
+    libpam.so
+    libpipewire-0.3.so
+    libseat.so
+    libudev.so
+    libxkbcommon.so
+)
+optdepends=(
+    'greetd: login screen'
+    'xwayland-satellite: X11 apps'
+    'xdg-desktop-portal-wlr: screen sharing'
+    'xdg-desktop-portal-gtk: file choosers and other portals'
+    'swayidle: lock and blank when idle'
+    'ttf-jetbrains-mono-nerd: bar icons'
+    'rust: compile your own config'
+)
+options=(!strip !debug)
+
+package() {
+    cp -r --no-preserve=ownership "${LOCUS_STAGE:?is not set; run make arch-package}/." "$pkgdir/"
+}

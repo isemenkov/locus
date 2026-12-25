@@ -235,6 +235,22 @@ expect_used = "warn"
   rules about 0.2 µs slower. Fat LTO was a little faster on frames but
   took 2.09× the default's build; thin LTO alone gained next to nothing.
 
+## Arch package
+
+`make arch-package` (change 073) runs `make stage PREFIX=/usr`, so the
+binaries are compiled in the dev container, then packs `stage/` with
+`makepkg` on the host into `dist-bin/`. `dist/arch/PKGBUILD` compiles
+nothing and takes the version and the staged tree from the environment.
+Like `make stage` it holds the user's config build when there is one;
+`CONFIG=` packs the default.
+
+- Linked libraries are named in `depends` as `libfoo.so`; `makepkg` adds
+  the soname version the binaries link, so pacman refuses an upgrade that
+  would stop Locus from starting. A newly linked library is added there by
+  hand; nothing checks it.
+- `libgbm` has no such name in Arch's `mesa`, and EGL and GLES are loaded
+  at run time, so `mesa` and `libglvnd` are named as packages.
+
 ## Dependency check
 
 Last checked: 2026-12-25

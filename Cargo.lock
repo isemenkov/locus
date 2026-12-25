@@ -1773,7 +1773,7 @@ checksum = "32a66949e030da00e8c7d4434b251670a91556f4144941d37452769c25d58a53"
 
 [[package]]
 name = "locus"
-version = "0.8.0"
+version = "0.8.1"
 dependencies = [
  "insta",
  "locus-compositor",
@@ -1787,7 +1787,7 @@ dependencies = [
 
 [[package]]
 name = "locus-anim"
-version = "0.8.0"
+version = "0.8.1"
 dependencies = [
  "insta",
  "locus-core",
@@ -1799,7 +1799,7 @@ dependencies = [
 
 [[package]]
 name = "locus-bar"
-version = "0.8.0"
+version = "0.8.1"
 dependencies = [
  "async-channel",
  "async-executor",
@@ -1833,7 +1833,7 @@ dependencies = [
 
 [[package]]
 name = "locus-compositor"
-version = "0.8.0"
+version = "0.8.1"
 dependencies = [
  "divan",
  "libdisplay-info",
@@ -1859,7 +1859,7 @@ dependencies = [
 
 [[package]]
 name = "locus-config"
-version = "0.8.0"
+version = "0.8.1"
 dependencies = [
  "bitflags 2.13.2",
  "insta",
@@ -1875,7 +1875,7 @@ dependencies = [
 
 [[package]]
 name = "locus-core"
-version = "0.8.0"
+version = "0.8.1"
 dependencies = [
  "euclid",
  "insta",
@@ -1886,7 +1886,7 @@ dependencies = [
 
 [[package]]
 name = "locus-greeter"
-version = "0.8.0"
+version = "0.8.1"
 dependencies = [
  "calloop 0.14.5",
  "locus-compositor",
@@ -1907,7 +1907,7 @@ dependencies = [
 
 [[package]]
 name = "locus-ipc"
-version = "0.8.0"
+version = "0.8.1"
 dependencies = [
  "insta",
  "locus-core",
@@ -1920,7 +1920,7 @@ dependencies = [
 
 [[package]]
 name = "locus-layout"
-version = "0.8.0"
+version = "0.8.1"
 dependencies = [
  "divan",
  "insta",
@@ -1933,7 +1933,7 @@ dependencies = [
 
 [[package]]
 name = "locus-lock"
-version = "0.8.0"
+version = "0.8.1"
 dependencies = [
  "calloop 0.14.5",
  "jiff",
@@ -1954,7 +1954,7 @@ dependencies = [
 
 [[package]]
 name = "locus-polkit"
-version = "0.8.0"
+version = "0.8.1"
 dependencies = [
  "async-channel",
  "calloop 0.14.5",
@@ -1977,7 +1977,7 @@ dependencies = [
 
 [[package]]
 name = "locus-prompt"
-version = "0.8.0"
+version = "0.8.1"
 dependencies = [
  "calloop 0.14.5",
  "cosmic-text",
@@ -1995,7 +1995,7 @@ dependencies = [
 
 [[package]]
 name = "locus-render"
-version = "0.8.0"
+version = "0.8.1"
 dependencies = [
  "divan",
  "insta",
@@ -2008,7 +2008,7 @@ dependencies = [
 
 [[package]]
 name = "locus-rules"
-version = "0.8.0"
+version = "0.8.1"
 dependencies = [
  "divan",
  "globset",
@@ -2023,7 +2023,7 @@ dependencies = [
 
 [[package]]
 name = "locus-secrets"
-version = "0.8.0"
+version = "0.8.1"
 dependencies = [
  "aes",
  "argon2",
@@ -2056,7 +2056,7 @@ dependencies = [
 
 [[package]]
 name = "locus-wallpaper"
-version = "0.8.0"
+version = "0.8.1"
 dependencies = [
  "calloop 0.14.5",
  "image",
@@ -2078,7 +2078,7 @@ dependencies = [
 
 [[package]]
 name = "locus-wm"
-version = "0.8.0"
+version = "0.8.1"
 dependencies = [
  "divan",
  "insta",
@@ -2093,7 +2093,7 @@ dependencies = [
 
 [[package]]
 name = "locusctl"
-version = "0.8.0"
+version = "0.8.1"
 dependencies = [
  "clap",
  "locus-core",
@@ -4352,7 +4352,7 @@ checksum = "e450f9b2ed1dff33c94c12589a87338689467b9c4f5d8a5710bd09a847d2c8a7"
 
 [[package]]
 name = "xtask"
-version = "0.8.0"
+version = "0.8.1"
 dependencies = [
  "anyhow",
  "cargo_metadata",

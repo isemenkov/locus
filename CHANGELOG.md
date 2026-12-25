@@ -8,6 +8,15 @@ pins one release through its `tag`; the client programs (`locus-bar`,
 `locus-lock`) must come from the same one. Every change has its own version; versions marked
 `(untagged)` have no tag and are reached only through a branch or commit.
 
+## [0.8.1] - 2026-12-25 (untagged)
+
+### Added
+
+- `make arch-package` builds an Arch Linux package of Locus, so pacman
+  installs, upgrades and removes it. pacman refuses a library upgrade the
+  package was not built for, instead of leaving a Locus that does not
+  start.
+
 ## [0.8.0] - 2026-12-25 (untagged)
 
 ### Added

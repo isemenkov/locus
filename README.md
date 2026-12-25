@@ -57,12 +57,50 @@ This installs `locus`, `locus-bar`, `locus-wallpaper`, `locus-polkit`, `locus-se
 config and a sample greetd config. `locus-session` starts your compiled config
 (`~/.config/locus/target/release/my-locus`) when it exists, else `locus`.
 
+### Arch package
+
+On Arch, `make arch-package` does the same build and packs it for pacman
+into `dist-bin/`. It needs `makepkg` (`pacman -S base-devel`) and prints
+the install command:
+
+```sh
+make arch-package
+sudo pacman -U dist-bin/locus-<version>-1-x86_64.pkg.tar.zst
+```
+
+After editing your config or updating the checkout, run both again.
+`sudo pacman -R locus` removes it. When an upgrade is refused because
+`locus` needs a library's old version, rebuild the package against the
+new one: the dev container has to have that version too.
+
+If you installed with `sudo make install` before, remove those files in
+the same step: `/usr/local/bin` comes first in `PATH`, so the old programs
+would be started by the new compositor. As one command, which removes them
+only once the package is installed:
+
+```sh
+sudo sh -c 'pacman -U dist-bin/locus-<version>-1-x86_64.pkg.tar.zst &&
+    cd /usr/local &&
+    rm -rf bin/locus bin/locus-bar bin/locus-wallpaper bin/locus-polkit \
+        bin/locus-secrets bin/locus-greeter bin/locus-lock bin/locusctl \
+        bin/locus-session bin/locus-greeter-session \
+        share/locus share/licenses/locus \
+        share/wayland-sessions/locus.desktop \
+        share/xdg-desktop-portal/locus-portals.conf'
+```
+
+The package holds your `~/.config/locus` build when there is one. To give
+it to somebody else, build it with `make arch-package CONFIG=`, which
+packs the default config. Its `.BUILDINFO` still lists the packages
+installed on your machine and the path of the checkout.
+
 ## Login screen
 
 Optional: boot into Locus's own login screen instead of the text console
 login. greetd checks the password and starts the session; Locus draws the
 screen. Nothing below happens by itself, and `make install` does not touch
-`/etc`. Go in this order, so a mistake cannot lock you out:
+`/etc`. Go in this order, so a mistake cannot lock you out
+(with the Arch package, read `/usr/share` for `/usr/local/share`):
 
 1. Install greetd (Arch: `pacman -S greetd`, which also brings the text
    login `agreety` and the `greeter` user) and Locus as above.
@@ -94,8 +132,8 @@ the reason is in `journalctl -t locus-greeter`. The other consoles
 login: `systemctl disable greetd`.
 
 The screen uses the installed `locus`, so run `make stage` and
-`sudo make install` after changing your config's outputs, keyboard or
-colours. Tab picks another user, Esc clears the field.
+`sudo make install` (or build and install the Arch package) after changing
+your config's outputs, keyboard or colours. Tab picks another user, Esc clears the field.
 
 ## Lock screen
 

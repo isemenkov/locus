@@ -18,7 +18,7 @@ GUI := docker compose run --rm gui
 MUTANTS_MEM_PERCENT ?= 80
 
 .DEFAULT_GOAL := help
-.PHONY: help build test lint fmt ci release deps-check profile mutants shell gui-shell nested stage install docker-build clean-target clean
+.PHONY: help build test lint fmt ci release deps-check profile mutants shell gui-shell nested stage install arch-package docker-build clean-target clean
 
 help: ## List targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-12s %s\n", $$1, $$2}'
@@ -112,6 +112,20 @@ install: ## Copy stage/ into PREFIX (run with sudo, no build)
 	test -d stage$(PREFIX) || { echo "run 'make stage' first" >&2; exit 1; }
 	mkdir -p $(DESTDIR)$(PREFIX)
 	cp -r --preserve=mode --remove-destination stage$(PREFIX)/. $(DESTDIR)$(PREFIX)/
+
+# makepkg on the host only packs the staged tree. CONFIG= packs the default
+# config instead of yours.
+arch-package: ## Arch package of the release build into dist-bin/
+	@command -v makepkg >/dev/null || { echo "make arch-package needs makepkg, on an Arch host" >&2; exit 1; }
+	@[ "$$(id -u)" -ne 0 ] || { echo "run make arch-package as a user; makepkg refuses root" >&2; exit 1; }
+	$(MAKE) stage PREFIX=/usr
+	mkdir -p dist-bin
+	@set -e; \
+	export LOCUS_VERSION=$$(sed -n '/^\[workspace.package\]/,/^\[/s/^version = "\(.*\)"/\1/p' Cargo.toml) \
+		LOCUS_STAGE="$(CURDIR)/stage" PKGDEST="$(CURDIR)/dist-bin" BUILDDIR="$(CURDIR)/dist-bin/makepkg"; \
+	cd dist/arch; \
+	makepkg --force --nodeps --cleanbuild --clean; \
+	echo "install it with: sudo pacman -U $$(makepkg --packagelist)"
 
 docker-build: ## Rebuild the dev images
 	docker compose build
