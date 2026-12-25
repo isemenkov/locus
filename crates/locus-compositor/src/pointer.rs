@@ -27,7 +27,8 @@
 //! Wheel bindings: steps of a wheel (or tilt wheel) with the held
 //! modifiers bound to an action run it once per 120 `v120` units, so
 //! high-resolution wheels fire once per detent; those axes are not sent
-//! to the client. Touchpad scrolling is never a binding.
+//! to the client. Touchpad scrolling is never a binding. When the fingers
+//! lift, the client gets `axis_stop` ([`stops`]).
 
 use std::time::{Duration, Instant};
 
@@ -91,13 +92,26 @@ pub(crate) enum PointerInput {
     Normalized { x: f64, y: f64 },
     /// A Linux evdev button code (`BTN_LEFT` = `0x110`).
     Button { code: u32, pressed: bool },
-    /// Scroll in logical pixels; `discrete` in wheel steps × 120.
+    /// Scroll in logical pixels; `discrete` in wheel steps × 120; `stop`
+    /// marks the axes (horizontal, vertical) whose scroll ended.
     Axis {
         source: AxisSource,
         dx: f64,
         dy: f64,
         discrete: Option<(i32, i32)>,
+        stop: (bool, bool),
     },
+}
+
+/// Whether an event ends the scroll on an axis: libinput reports lifted
+/// fingers as a last event with value 0. `amount` is `None` when the event
+/// does not carry the axis.
+#[cfg_attr(
+    not(any(feature = "winit", feature = "udev", feature = "test-support")),
+    allow(dead_code, reason = "headless alone has no input device")
+)]
+pub(crate) fn stops(source: AxisSource, amount: Option<f64>) -> bool {
+    source == AxisSource::Finger && amount == Some(0.0)
 }
 
 /// A backend's scroll event: logical pixels, and wheel steps × 120 when
@@ -117,11 +131,14 @@ pub(crate) fn axis<B: InputBackend>(event: &impl PointerAxisEvent<B>) -> Pointer
     let discrete = (event.amount_v120(Axis::Horizontal).is_some()
         || event.amount_v120(Axis::Vertical).is_some())
     .then(|| (steps(Axis::Horizontal), steps(Axis::Vertical)));
+    let source = event.source();
+    let stop = |axis| stops(source, event.amount(axis));
     PointerInput::Axis {
-        source: event.source(),
+        source,
         dx: amount(Axis::Horizontal),
         dy: amount(Axis::Vertical),
         discrete,
+        stop: (stop(Axis::Horizontal), stop(Axis::Vertical)),
     }
 }
 
@@ -245,7 +262,8 @@ impl LocusState {
                 dx,
                 dy,
                 discrete,
-            } => self.pointer_axis(source, (dx, dy), discrete, time),
+                stop,
+            } => self.pointer_axis(source, (dx, dy), discrete, stop, time),
         }
     }
 
@@ -256,6 +274,7 @@ impl LocusState {
         source: AxisSource,
         (dx, dy): (f64, f64),
         discrete: Option<(i32, i32)>,
+        stop: (bool, bool),
         time: u32,
     ) {
         let wheel_source = matches!(source, AxisSource::Wheel | AxisSource::WheelTilt);
@@ -263,9 +282,9 @@ impl LocusState {
         let mut frame = AxisFrame::new(time).source(source);
         let mut sent = false;
         let mut actions = Vec::new();
-        for (axis, value, steps) in [
-            (Axis::Horizontal, dx, discrete.map(|d| d.0)),
-            (Axis::Vertical, dy, discrete.map(|d| d.1)),
+        for (axis, value, steps, stopped) in [
+            (Axis::Horizontal, dx, discrete.map(|d| d.0), stop.0),
+            (Axis::Vertical, dy, discrete.map(|d| d.1), stop.1),
         ] {
             let steps = steps.filter(|&s| s != 0);
             if let Some(v120) = steps.filter(|_| wheel_source && !self.locked())
@@ -284,6 +303,10 @@ impl LocusState {
             }
             if let Some(steps) = steps {
                 frame = frame.v120(axis, steps);
+                sent = true;
+            }
+            if stopped {
+                frame = frame.stop(axis);
                 sent = true;
             }
         }

@@ -8,6 +8,14 @@ pins one release through its `tag`; the client programs (`locus-bar`,
 `locus-lock`) must come from the same one. Every change has its own version; versions marked
 `(untagged)` have no tag and are reached only through a branch or commit.
 
+## [0.11.1] - 2026-12-25 (untagged)
+
+### Fixed
+
+- Touchpad scrolling worked only some of the time in Firefox: apps were
+  never told that the fingers had lifted. They now are, so apps with
+  momentum scrolling also keep rolling after a flick.
+
 ## [0.11.0] - 2026-12-25
 
 IPC protocol version 1; event log format version 1.

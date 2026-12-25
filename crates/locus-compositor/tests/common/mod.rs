@@ -452,6 +452,9 @@ pub(crate) enum PointerEvent {
     Axis {
         value: f64,
     },
+    AxisStop {
+        horizontal: bool,
+    },
 }
 
 #[derive(Debug, Default)]
@@ -1328,7 +1331,7 @@ impl Dispatch<WlPointer, ()> for ClientData {
         _: &Connection,
         _: &QueueHandle<Self>,
     ) {
-        use wayland_client::protocol::wl_pointer::{ButtonState, Event};
+        use wayland_client::protocol::wl_pointer::{Axis, ButtonState, Event};
         let index = |surface: &WlSurface| state.surfaces.iter().position(|s| s == surface);
         let event = match event {
             Event::Enter {
@@ -1368,6 +1371,9 @@ impl Dispatch<WlPointer, ()> for ClientData {
                 }
             }
             Event::Axis { value, .. } => PointerEvent::Axis { value },
+            Event::AxisStop { axis, .. } => PointerEvent::AxisStop {
+                horizontal: axis == WEnum::Value(Axis::HorizontalScroll),
+            },
             _ => return,
         };
         state.pointer_events.push(event);

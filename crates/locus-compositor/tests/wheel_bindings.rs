@@ -124,12 +124,16 @@ fn touchpad_scroll_is_never_a_binding() {
     let mut h = harness();
     let mut client = setup(&mut h);
     h.comp.key(key::LEFTMETA, true);
-    h.comp.pointer_finger(0.0, -30.0);
+    h.comp.pointer_finger(None, Some(-30.0));
+    h.comp.pointer_finger(None, Some(0.0));
     client.roundtrip(&mut h.comp);
     h.comp.key(key::LEFTMETA, false);
     assert_eq!(
         client.data.pointer_events,
-        [PointerEvent::Axis { value: -30.0 }]
+        [
+            PointerEvent::Axis { value: -30.0 },
+            PointerEvent::AxisStop { horizontal: false },
+        ]
     );
     assert_eq!(focused(&h), Some(h.id("c")));
 }

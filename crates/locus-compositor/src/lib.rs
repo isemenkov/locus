@@ -1056,6 +1056,7 @@ mod test_support {
                 dx: 0.0,
                 dy,
                 discrete: Some((0, steps)),
+                stop: (false, false),
             });
         }
 
@@ -1067,16 +1068,23 @@ mod test_support {
                 dx: px(horizontal),
                 dy: px(vertical),
                 discrete: Some((horizontal, vertical)),
+                stop: (false, false),
             });
         }
 
-        /// Touchpad scroll in logical pixels.
-        pub fn pointer_finger(&mut self, dx: f64, dy: f64) {
+        /// Touchpad scroll in logical pixels, as libinput reports it:
+        /// `None` for an axis not scrolled, 0 when its scroll ends.
+        pub fn pointer_finger(&mut self, dx: Option<f64>, dy: Option<f64>) {
+            let source = smithay::backend::input::AxisSource::Finger;
             self.pointer(PointerInput::Axis {
-                source: smithay::backend::input::AxisSource::Finger,
-                dx,
-                dy,
+                source,
+                dx: dx.unwrap_or(0.0),
+                dy: dy.unwrap_or(0.0),
                 discrete: None,
+                stop: (
+                    crate::pointer::stops(source, dx),
+                    crate::pointer::stops(source, dy),
+                ),
             });
         }
 

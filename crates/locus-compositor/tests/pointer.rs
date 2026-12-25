@@ -218,8 +218,45 @@ fn axis_reaches_the_surface_under_the_cursor() {
     client.roundtrip(&mut h.comp);
     assert_eq!(
         client.data.pointer_events,
-        [PointerEvent::Axis { value: 15.0 }]
+        [PointerEvent::Axis { value: 15.0 }],
+        "a wheel never sends a stop"
     );
+}
+
+#[test]
+fn lifted_fingers_stop_each_scrolled_axis() {
+    let mut h = Harness::new(config().build());
+    let mut client = h.client();
+    shown(&mut client, &mut h, "a");
+    settle(&mut h, &mut client);
+    move_to(&mut h, &mut client, 100.0, 100.0);
+    let mut finger = |dx, dy| {
+        client.data.pointer_events.clear();
+        h.comp.pointer_finger(dx, dy);
+        client.roundtrip(&mut h.comp);
+        std::mem::take(&mut client.data.pointer_events)
+    };
+    let stop = |horizontal| PointerEvent::AxisStop { horizontal };
+
+    assert_eq!(
+        finger(None, Some(12.0)),
+        [PointerEvent::Axis { value: 12.0 }]
+    );
+    assert_eq!(finger(None, Some(0.0)), [stop(false)]);
+
+    assert_eq!(
+        finger(Some(5.0), Some(7.0)),
+        [
+            PointerEvent::Axis { value: 5.0 },
+            PointerEvent::Axis { value: 7.0 },
+        ]
+    );
+    assert_eq!(
+        finger(Some(0.0), Some(7.0)),
+        [stop(true), PointerEvent::Axis { value: 7.0 }],
+        "one axis stops while the other moves"
+    );
+    assert_eq!(finger(Some(0.0), Some(0.0)), [stop(true), stop(false)]);
 }
 
 #[test]

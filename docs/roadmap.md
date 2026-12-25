@@ -247,6 +247,7 @@ is added with status `planned` and updated when the change lands.
 | 076 | Fix the crash of the login screen, lock screen, prompts and wallpaper at display sizes whose image is not a multiple of 64 bytes, such as 1920x1080 at scale 1.4 | [076-odd-buffer-sizes](plans/changes/076-odd-buffer-sizes.md) | implemented (0.9.2, tag due), hand check pending |
 | 077 | Cursor at scale 1: `XCURSOR_SIZE` physical pixels on every display, whatever its scale, for theme cursors and cursors drawn by apps | [077-cursor-scale-one](plans/changes/077-cursor-scale-one.md) | implemented (0.10.0, tag due), hand check pending |
 | 078 | Animated backdrop on the login and lock screens: a maze that grows and is solved around the card and the clock; `F2` hides it, the config sets each screen's starting mode | [078-animated-backdrop](plans/changes/078-animated-backdrop.md) | implemented (0.11.0, tag due), hand check pending |
+| 079 | Touchpad scrolling works only some of the time: Locus drops the event that ends a touchpad scroll; send `wl_pointer.axis_stop` | [079-touchpad-scroll-stop](plans/changes/079-touchpad-scroll-stop.md) | implemented (0.11.1), tests and hand check pending |
 
 ## Dependency notes
 Steps 1-7 are pure crates: build and test without GPU, seat or Wayland

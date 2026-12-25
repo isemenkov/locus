@@ -364,6 +364,10 @@ locus-compositor/src/
   modifier set starts the count over. Bound axes are left out of the
   frame sent to the client, and an empty frame is not sent. Unbound
   axes, touchpad scroll and anything while locked reach the client.
+  Lifted fingers: libinput ends a touchpad scroll with value 0 on each
+  axis it moved; that becomes `wl_pointer.axis_stop`. Without it Firefox
+  takes every later scroll for the first gesture, tied to the area where
+  it began, and no app starts momentum scrolling.
 - **Cursor.** `SeatHandler::cursor_image` (`wl_pointer.set_cursor`, and
   `wp_cursor_shape_v1` mapped by Smithay to `CursorIcon` names; Smithay
   ignores stale serials) stores the status and redraws the output under
