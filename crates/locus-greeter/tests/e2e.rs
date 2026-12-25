@@ -25,6 +25,7 @@ const KEY_O: u32 = 24;
 const KEY_ENTER: u32 = 28;
 const KEY_K: u32 = 37;
 const KEY_N: u32 = 49;
+const KEY_F2: u32 = 60;
 
 fn read_request(stream: &mut UnixStream) -> Option<Value> {
     let mut length = [0; 4];
@@ -156,6 +157,28 @@ impl Screen {
         }
     }
 
+    /// The pixels of `output` around the middle, where the text is.
+    fn around(&self, output: &str) -> Vec<[u8; 4]> {
+        let (width, bytes) = self.comp.cover_pixels(output).unwrap();
+        let pixels = bytes.as_chunks::<4>().0;
+        let height = pixels.len() / width;
+        let middle = |i: usize| {
+            (i % width).abs_diff(width / 2) < 340 && (i / width).abs_diff(height / 2) < height / 3
+        };
+        let around = pixels.iter().enumerate().filter(|&(i, _)| !middle(i));
+        around.map(|(_, pixel)| *pixel).collect()
+    }
+
+    fn is_plain(&self, output: &str) -> bool {
+        let around = self.around(output);
+        around.iter().all(|pixel| *pixel == around[0])
+    }
+
+    fn dispatch_for(&mut self, time: Duration) {
+        let until = Instant::now() + time;
+        self.wait_for("some time", |_| Instant::now() >= until);
+    }
+
     fn wait_for_card(&mut self) {
         self.wait_for("the card", |s| {
             s.comp.frame(OUTPUT).is_some_and(|layers| {
@@ -236,4 +259,36 @@ fn without_users_the_compositor_fails() {
     s.wait_for("the compositor to give up", |s| !s.comp.is_running());
     let err = s.comp.run().unwrap_err();
     assert_eq!(err.code(), "greeter", "{err}");
+}
+
+#[test]
+fn the_maze_stops_with_the_display_and_with_f2() {
+    let dir = tempfile::tempdir().unwrap();
+    let requests = fake_greetd(&dir.path().join("greetd.sock"));
+    let mut s = start(dir, TWO_USERS).unwrap();
+    s.wait_for_card();
+    s.wait_for("the maze", |s| !s.is_plain(OUTPUT));
+
+    s.comp.power_outputs(false);
+    s.dispatch_for(Duration::from_millis(300));
+    let off = s.around(OUTPUT);
+    s.dispatch_for(Duration::from_secs(1));
+    assert!(
+        s.around(OUTPUT) == off,
+        "nothing moves on a display that is off"
+    );
+    s.comp.power_outputs(true);
+    s.wait_for("the maze to go on", |s| s.around(OUTPUT) != off);
+
+    s.type_keys(&[KEY_O, KEY_F2]);
+    s.wait_for("the plain screen", |s| s.is_plain(OUTPUT));
+    s.type_keys(&[KEY_F2]);
+    s.wait_for("the maze again", |s| !s.is_plain(OUTPUT));
+
+    s.request(&requests, "cancel_session");
+    s.request(&requests, "create_session");
+    s.type_keys(&[KEY_K, KEY_ENTER]);
+    let answer = s.request(&requests, "post_auth_message_response");
+    assert_eq!(answer["response"], "ok", "F2 typed nothing");
+    s.request(&requests, "start_session");
 }

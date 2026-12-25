@@ -13,8 +13,8 @@ use crate::config::Loc;
 use crate::layout::{LayoutError, LayoutStyle};
 use crate::rules::{Matcher, Pattern, Rule, RuleEffects, RuleError, RuleExample, RuleName};
 use crate::{
-    Appearance, BarConfig, Binding, ColorError, Config, ConfigErrorKind, InputConfig, Key,
-    KeyboardConfig, Modifiers, Output, Polkit, Secrets, Wallpaper, Wheel, WheelBinding,
+    Appearance, Backdrop, BarConfig, Binding, ColorError, Config, ConfigErrorKind, InputConfig,
+    Key, KeyboardConfig, Modifiers, Output, Polkit, Secrets, Wallpaper, Wheel, WheelBinding,
     WorkspaceDef,
 };
 
@@ -488,6 +488,15 @@ impl ConfigBuilder {
     /// another keyring is there.
     pub fn secrets(mut self, secrets: Secrets) -> Self {
         self.config.secrets = secrets.config;
+        self
+    }
+
+    /// The moving background of the login and the lock screen, and the
+    /// key that hides it.
+    #[track_caller]
+    pub fn backdrop(mut self, backdrop: Backdrop) -> Self {
+        self.config.backdrop = backdrop.config;
+        self.config.origins.backdrop = Some(Location::caller());
         self
     }
 

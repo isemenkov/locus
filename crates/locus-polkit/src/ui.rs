@@ -61,6 +61,7 @@ pub fn run(
         theme: Theme::new(&handoff.style()),
         text,
         lock: false,
+        backdrop: None,
     };
     let (helper_events, helper_channel) = calloop::channel::channel();
     let app = App {

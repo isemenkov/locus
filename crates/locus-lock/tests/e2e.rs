@@ -12,7 +12,7 @@ use locus_compositor::{
     BackendChoice, ClientSpec, Compositor, HeadlessSpec, IpcSpec, Layer, OutputSpec, ShellLevel,
     SocketSpec,
 };
-use locus_config::{Config, Key, KeyboardConfig, Modifiers};
+use locus_config::{Backdrop, BackdropMode, Config, Key, KeyboardConfig, Modifiers};
 use locus_core::{Action, Command};
 
 const LEFT: &str = "HDMI-A-1";
@@ -23,6 +23,7 @@ const KEY_O: u32 = 24;
 const KEY_ENTER: u32 = 28;
 const KEY_K: u32 = 37;
 const KEY_N: u32 = 49;
+const KEY_F2: u32 = 60;
 const KEY_SUPER: u32 = 125;
 
 /// Speaks the check's side: `Ready`, then a prompt for each `Start` and a
@@ -60,6 +61,10 @@ fn start(check: Option<&str>) -> Session {
 }
 
 fn start_on(left: OutputSpec, check: Option<&str>) -> Session {
+    start_with(left, check, BackdropMode::Animated)
+}
+
+fn start_with(left: OutputSpec, check: Option<&str>, backdrop: BackdropMode) -> Session {
     let dir = tempfile::tempdir().unwrap();
     let ipc_dir = dir.path().join("locus");
     std::fs::create_dir(&ipc_dir).unwrap();
@@ -83,6 +88,7 @@ fn start_on(left: OutputSpec, check: Option<&str>) -> Session {
             ..KeyboardConfig::default()
         })
         .bind(Modifiers::SUPER, Key::_1, Action::Lock)
+        .backdrop(Backdrop::new().lock(backdrop))
         .build()
         .validate()
         .unwrap();
@@ -138,6 +144,28 @@ impl Session {
                 })
             })
         });
+    }
+
+    /// The pixels of `output` around the middle, where the text is.
+    fn around(&self, output: &str) -> Vec<[u8; 4]> {
+        let (width, bytes) = self.comp.cover_pixels(output).unwrap();
+        let pixels = bytes.as_chunks::<4>().0;
+        let height = pixels.len() / width;
+        let middle = |i: usize| {
+            (i % width).abs_diff(width / 2) < 340 && (i / width).abs_diff(height / 2) < height / 3
+        };
+        let around = pixels.iter().enumerate().filter(|&(i, _)| !middle(i));
+        around.map(|(_, pixel)| *pixel).collect()
+    }
+
+    fn is_plain(&self, output: &str) -> bool {
+        let around = self.around(output);
+        around.iter().all(|pixel| *pixel == around[0])
+    }
+
+    fn dispatch_for(&mut self, time: Duration) {
+        let until = Instant::now() + time;
+        self.wait_for("some time", |_| Instant::now() >= until);
     }
 
     fn log(&self) -> Vec<String> {
@@ -223,4 +251,41 @@ fn its_own_check_starts_and_refuses_a_wrong_password() {
     assert!(s.comp.is_locked());
     assert_eq!(s.comp.lock_spawns(), 1);
     assert!(s.comp.lock_pid().is_some());
+}
+
+#[test]
+fn a_maze_runs_on_every_display_until_f2_hides_it() {
+    let mut s = start(Some(CHECK));
+    s.ask_for_lock();
+    s.wait_for_screens();
+    s.wait_for("the mazes", |s| !s.is_plain(LEFT) && !s.is_plain(RIGHT));
+    let before = s.around(LEFT);
+    s.wait_for("the maze to go on", |s| s.around(LEFT) != before);
+
+    s.type_keys(&[KEY_O, KEY_F2]);
+    s.wait_for("the plain screens", |s| {
+        s.is_plain(LEFT) && s.is_plain(RIGHT)
+    });
+    s.dispatch_for(Duration::from_millis(500));
+    assert!(s.is_plain(LEFT) && s.is_plain(RIGHT));
+    s.type_keys(&[KEY_F2]);
+    s.wait_for("the mazes again", |s| {
+        !s.is_plain(LEFT) && !s.is_plain(RIGHT)
+    });
+
+    s.type_keys(&[KEY_K, KEY_ENTER]);
+    s.wait_for("the unlock", |s| !s.comp.is_locked());
+    assert_eq!(s.log(), ["start", "answer ok"], "F2 typed nothing");
+}
+
+#[test]
+fn a_hidden_backdrop_starts_plain_and_unlocks() {
+    let left = OutputSpec::new(LEFT, 1280, 720);
+    let mut s = start_with(left, Some(CHECK), BackdropMode::Hidden);
+    s.ask_for_lock();
+    s.wait_for_screens();
+    s.dispatch_for(Duration::from_millis(500));
+    assert!(s.is_plain(LEFT) && s.is_plain(RIGHT));
+    s.type_keys(&[KEY_O, KEY_K, KEY_ENTER]);
+    s.wait_for("the unlock", |s| !s.comp.is_locked());
 }

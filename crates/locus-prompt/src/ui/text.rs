@@ -10,6 +10,8 @@ use cosmic_text::{
 use tiny_skia::Pixmap;
 use tracing::warn;
 
+use super::damage::Px;
+
 pub struct Text {
     fonts: FontSystem,
     swash: SwashCache,
@@ -114,7 +116,8 @@ impl Text {
         extent(&buffer)
     }
 
-    /// Draws `run` with its top-left at (`x`, `y`); returns its height.
+    /// Draws `run` with its top-left at (`x`, `y`); returns the pixels it
+    /// may have touched.
     pub fn draw(
         &mut self,
         pixmap: &mut Pixmap,
@@ -122,18 +125,19 @@ impl Text {
         x: f32,
         y: f32,
         color: locus_config::Color,
-    ) -> f32 {
+    ) -> Px {
+        let mut drawn = Px::default();
         let Some(mut buffer) = self.shape(run) else {
-            return 0.0;
+            return drawn;
         };
-        let (_, height) = extent(&buffer);
         let color = Color::rgba(color.r, color.g, color.b, color.a);
         let Self { fonts, swash, .. } = self;
         buffer.draw(fonts, swash, color, |gx, gy, w, h, c| {
             #[expect(clippy::cast_precision_loss, reason = "glyph pixel offsets are small")]
-            fill(pixmap, x + gx as f32, y + gy as f32, w, h, c);
+            let area = fill(pixmap, x + gx as f32, y + gy as f32, w, h, c);
+            drawn = drawn.union(area);
         });
-        height
+        drawn
     }
 }
 
@@ -166,11 +170,12 @@ fn installed(db: &Database, name: &str) -> Option<String> {
 }
 
 /// Source-over of a straight-alpha colour onto premultiplied pixels.
+/// Returns the pixels covered.
 #[expect(clippy::many_single_char_names, reason = "pixel arithmetic")]
-fn fill(pixmap: &mut Pixmap, x: f32, y: f32, w: u32, h: u32, color: Color) {
+fn fill(pixmap: &mut Pixmap, x: f32, y: f32, w: u32, h: u32, color: Color) -> Px {
     let alpha = u32::from(color.a());
     if alpha == 0 {
-        return;
+        return Px::default();
     }
     let (width, height) = (pixmap.width(), pixmap.height());
     #[expect(clippy::cast_possible_truncation, reason = "pixel coordinates")]
@@ -198,6 +203,14 @@ fn fill(pixmap: &mut Pixmap, x: f32, y: f32, w: u32, h: u32, color: Color) {
             data[i + 3] = clamp_u8(alpha + d * (255 - alpha) / 255);
         }
     }
+    let edge = |v: i64| u32::try_from(v.max(0)).unwrap_or(u32::MAX);
+    Px::new(
+        edge(x0),
+        edge(y0),
+        edge(x0 + i64::from(w)),
+        edge(y0 + i64::from(h)),
+    )
+    .within(width, height)
 }
 
 fn clamp_u8(v: u32) -> u8 {

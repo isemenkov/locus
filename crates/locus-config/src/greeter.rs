@@ -4,14 +4,14 @@ use serde::{Deserialize, Serialize};
 
 use crate::rules::RuleSet;
 use crate::{
-    BarConfig, Config, PolkitConfig, PolkitHandoff, PromptStyle, SecretsConfig, SecretsMode,
-    ValidConfig, WallpaperConfig, XwaylandConfig,
+    BackdropHandoff, BarConfig, Config, PolkitConfig, PolkitHandoff, PromptStyle, SecretsConfig,
+    SecretsMode, ValidConfig, WallpaperConfig, XwaylandConfig,
 };
 
 impl ValidConfig {
     /// The login screen's part of this config: the look, the keyboard, the
-    /// input devices, the outputs and the bindings that switch the keyboard
-    /// layout. Nothing that starts a program is left.
+    /// input devices, the outputs, the backdrop and the bindings that switch
+    /// the keyboard layout. Nothing that starts a program is left.
     #[must_use]
     pub fn for_greeter(self) -> Self {
         let style = PolkitHandoff::new(&self, 0).style();
@@ -60,6 +60,7 @@ impl ValidConfig {
                 mode: SecretsMode::Off,
                 ..SecretsConfig::default()
             },
+            backdrop: user.backdrop,
             pending: Vec::new(),
             origins: crate::config::Origins::default(),
         };
@@ -87,6 +88,7 @@ pub struct GreeterHandoff {
     /// The IPC protocol version the compositor speaks.
     pub protocol: u32,
     pub style: PromptStyle,
+    pub backdrop: BackdropHandoff,
 }
 
 impl GreeterHandoff {
@@ -98,6 +100,7 @@ impl GreeterHandoff {
             locus: env!("CARGO_PKG_VERSION").to_owned(),
             protocol,
             style: PolkitHandoff::new(config, protocol).style(),
+            backdrop: config.backdrop().for_login(),
         }
     }
 }

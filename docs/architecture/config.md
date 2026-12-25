@@ -54,7 +54,7 @@ fn config_is_valid() {
   icons, same on every output), appearance (border width + active/
   inactive/urgent colours, corner radius, background), keyboard (xkb
   RMLVO names, repeat, Num Lock at start), autostart, bar, outputs, input, xwayland,
-  wallpaper, polkit, secrets }`, all `Serialize + Deserialize`
+  wallpaper, polkit, secrets, backdrop }`, all `Serialize + Deserialize`
   with `#[serde(default)]`. Scratchpad definitions stay in
   `WmConfig::scratchpads`; a pad key is an ordinary `ToggleScratchpad`
   binding. Wire forms: keys as raw keysym `u32`, modifiers as bitflags
@@ -144,14 +144,20 @@ fn config_is_valid() {
   lock_on_session_lock, style }`, `style` the polkit settings'
   `PromptStyle`: one look for both cards ([secrets](secrets.md)).
 - **Login screen.** `ValidConfig::for_greeter()` keeps appearance,
-  keyboard, input, outputs and the keyboard layout bindings and turns
+  keyboard, input, outputs, backdrop and the keyboard layout bindings and turns
   everything else off, naming each field so that a new one needs a
   decision; `is_greeter()` tells the compositor. Handed to
-  `locus-greeter` as `GreeterHandoff { locus, protocol, style }`
-  ([login screen](greeter.md)). No config field of its own.
+  `locus-greeter` as `GreeterHandoff { locus, protocol, style,
+  backdrop }` ([login screen](greeter.md)).
 - **Lock screen.** Handed to `locus-lock` as `LockHandoff { locus,
-  protocol, style }`, `style` the polkit settings' `PromptStyle`
-  ([lock screen](lock.md)). No config field of its own.
+  protocol, style, backdrop }`, `style` the polkit settings'
+  `PromptStyle` ([lock screen](lock.md)).
+- **Backdrop.** `backdrop: BackdropConfig { login, lock: BackdropMode
+  (`Animated`, the default, or `Hidden`), toggle_mods, toggle_key
+  (default `F2`) }`. Builder
+  `.backdrop(Backdrop::new().login(..).lock(..).toggle(mods, key))`.
+  Each screen's hand-off gets a `BackdropHandoff { mode, mods, key }`
+  ([lock screen](lock.md#backdrop)).
 - **Builder errors.** Builder methods take plain inputs and never fail or
   panic. Bad input (a pad name with a space, workspace `0`, proportion
   `1.5`, a malformed colour, an invalid rule name) is recorded with the
@@ -181,7 +187,9 @@ fn config_is_valid() {
   outside `-1..=1`); wallpaper (`wallpaper`: an empty path or one neither
   absolute nor starting with `~/`; `workspace_out_of_range` for a
   workspace image above the count); polkit (`polkit`: `dim` non-finite
-  or outside `0..=1`, a set font stack that is empty). Not errors: a wallpaper file that
+  or outside `0..=1`, a set font stack that is empty); backdrop (`backdrop_key`: a switch key
+  the password field uses: one that types text without Ctrl, Alt or
+  Super, Enter, Esc, Tab, Backspace, Ctrl+U, or a modifier alone). Not errors: a wallpaper file that
   does not exist (the client warns), no `Quit` binding, rule and output names
   (machine-specific), a configured mode the monitor does not offer
   (`warn!` naming the offered modes, then the size at its highest

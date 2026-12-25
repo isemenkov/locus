@@ -12,12 +12,12 @@ use crate::config::{Loc, origin, origin_list};
 use crate::format::{self, FormatError};
 use crate::rules::{RuleError, RuleName, RuleSet};
 use crate::{
-    Appearance, BarConfig, BatteryOptions, Binding, BluetoothOptions, ClickCommands, ClockOptions,
-    Config, ConfigError, ConfigErrorKind, ConfigErrors, CpuOptions, Decoration, InputConfig,
-    KeyboardConfig, KeyboardLayoutOptions, LayoutOptions, MemoryOptions, MprisOptions,
-    NetSpeedOptions, NetworkOptions, OutputConfig, PolkitConfig, SecretsConfig, TemperatureOptions,
-    VolumeOptions, WallpaperConfig, WallpaperImage, WheelBinding, WidgetConfig, WorkspaceDef,
-    XwaylandConfig,
+    Appearance, BackdropConfig, BarConfig, BatteryOptions, Binding, BluetoothOptions,
+    ClickCommands, ClockOptions, Config, ConfigError, ConfigErrorKind, ConfigErrors, CpuOptions,
+    Decoration, InputConfig, KeyboardConfig, KeyboardLayoutOptions, LayoutOptions, MemoryOptions,
+    MprisOptions, NetSpeedOptions, NetworkOptions, OutputConfig, PolkitConfig, SecretsConfig,
+    TemperatureOptions, VolumeOptions, WallpaperConfig, WallpaperImage, WheelBinding, WidgetConfig,
+    WorkspaceDef, XwaylandConfig,
 };
 
 pub(crate) const MAX_ANIMATION: Duration = Duration::from_millis(1000);
@@ -126,6 +126,11 @@ impl ValidConfig {
         &self.config.secrets
     }
 
+    #[must_use]
+    pub fn backdrop(&self) -> &BackdropConfig {
+        &self.config.backdrop
+    }
+
     /// Splits into what `locus_wm::State::new` takes and the rest.
     #[must_use]
     pub fn into_parts(self) -> (WmConfig, RuleSet, ShellConfig) {
@@ -194,7 +199,8 @@ impl Config {
     /// 11. input: touchpad and mouse `accel_speed` finite and in `-1..=1`;
     /// 12. wallpaper: paths non-empty and absolute or starting with `~/`,
     ///     workspace numbers in range;
-    /// 13. polkit: `dim` finite and in `0..=1`, a set font stack non-empty.
+    /// 13. polkit: `dim` finite and in `0..=1`, a set font stack non-empty;
+    /// 14. backdrop: the switch key is not one the password field uses.
     ///
     /// Not checked: rule and output `name`s (machine-specific), whether a
     /// configured mode is offered (known only when the monitor is plugged
@@ -223,6 +229,7 @@ impl Config {
         v.input();
         v.wallpaper();
         v.polkit();
+        v.backdrop();
         let errors = v.errors;
         match rules {
             Some(rules) if errors.is_empty() => {
@@ -667,6 +674,15 @@ impl Validator<'_> {
                 },
                 at,
             );
+        }
+    }
+
+    fn backdrop(&mut self) {
+        let backdrop = &self.config.backdrop;
+        if backdrop.takes_a_field_key() {
+            let key = crate::backdrop::chord(backdrop.toggle_mods, backdrop.toggle_key);
+            let at = self.config.origins.backdrop;
+            self.push(ConfigErrorKind::BackdropKey { key }, at);
         }
     }
 

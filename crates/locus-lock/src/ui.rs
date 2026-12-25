@@ -49,6 +49,7 @@ pub fn run(handoff: &LockHandoff, check: Command, text: Text) -> Result<(), Lock
         theme: Theme::new(&handoff.style),
         text,
         lock: false,
+        backdrop: Some(handoff.backdrop),
     };
     let logo = Logo::from_png(LOGO).map(Rc::new);
     if logo.is_none() {

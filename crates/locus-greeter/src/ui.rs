@@ -23,6 +23,8 @@ struct App {
     greetd: Greetd,
     host: String,
     logo: Option<Rc<Logo>>,
+    /// The key that switches the backdrop.
+    toggle: String,
 }
 
 /// Runs until greetd accepted a login and the compositor was asked to
@@ -46,6 +48,7 @@ pub fn run(
         theme: Theme::new(&handoff.style),
         text,
         lock: false,
+        backdrop: Some(handoff.backdrop),
     };
     let (events, channel) = calloop::channel::channel();
     let greetd = Greetd::start(greetd, move |event| events.send(event).is_ok())
@@ -65,6 +68,7 @@ pub fn run(
         greetd,
         host,
         logo,
+        toggle: handoff.backdrop.key_name(),
     };
     locus_prompt::run(settings, app, |handle| {
         handle
@@ -86,9 +90,11 @@ impl Controller for App {
     }
 
     fn card(&self) -> Option<Card> {
+        let card = card(&self.login, &self.host);
         Some(Card {
             logo: self.logo.clone(),
-            ..card(&self.login, &self.host)
+            hints: format!("{} \u{b7} {}: background", card.hints, self.toggle),
+            ..card
         })
     }
 
@@ -97,7 +103,7 @@ impl Controller for App {
     }
 }
 
-/// The card without its logo.
+/// The card without its logo and the backdrop's hint.
 #[must_use]
 pub fn card(login: &Login, host: &str) -> Card {
     let prompt = match login.stage() {

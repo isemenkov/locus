@@ -179,6 +179,7 @@ pub fn run(
         theme: Theme::new(&handoff.style),
         text,
         lock: handoff.lock_on_session_lock,
+        backdrop: None,
     };
     let app = App::new(answers, handoff.lock_on_session_lock);
     locus_prompt::run(

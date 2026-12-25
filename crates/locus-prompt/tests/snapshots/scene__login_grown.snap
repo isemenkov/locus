@@ -1,0 +1,6 @@
+---
+source: crates/locus-prompt/tests/scene.rs
+expression: grown
+extension: png
+snapshot_kind: binary
+---

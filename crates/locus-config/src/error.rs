@@ -136,6 +136,10 @@ pub enum ConfigErrorKind {
         value: String,
         expected: &'static str,
     },
+    #[error(
+        "backdrop: `toggle` is {key}, which the password field uses; expected a key that types nothing, such as F2"
+    )]
+    BackdropKey { key: String },
 }
 
 impl ConfigErrorKind {
@@ -176,6 +180,7 @@ impl ConfigErrorKind {
             Self::InvalidInput { .. } => "input",
             Self::InvalidWallpaper { .. } => "wallpaper",
             Self::InvalidPolkit { .. } => "polkit",
+            Self::BackdropKey { .. } => "backdrop_key",
         }
     }
 }
@@ -363,6 +368,7 @@ mod tests {
                 value: String::new(),
                 expected: "",
             },
+            ConfigErrorKind::BackdropKey { key: String::new() },
         ];
         for e in &all {
             match e {
@@ -397,7 +403,8 @@ mod tests {
                 | ConfigErrorKind::InvalidOutput { .. }
                 | ConfigErrorKind::InvalidInput { .. }
                 | ConfigErrorKind::InvalidWallpaper { .. }
-                | ConfigErrorKind::InvalidPolkit { .. } => {}
+                | ConfigErrorKind::InvalidPolkit { .. }
+                | ConfigErrorKind::BackdropKey { .. } => {}
             }
         }
         let codes: HashSet<_> = all.iter().map(ConfigErrorKind::code).collect();

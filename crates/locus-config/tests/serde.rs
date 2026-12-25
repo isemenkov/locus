@@ -1,12 +1,12 @@
 #![allow(clippy::unwrap_used, reason = "test fixtures")]
 
 use locus_config::{
-    BarConfig, BarHandoff, BarPosition, BarStyle, BatteryOptions, Binding, ClickCommands,
-    ClockOptions, Color, Config, CpuOptions, Decoration, ItemStyle, Key, KeyboardLayoutOptions,
-    MinimapStyle, Modifiers, Polkit, PolkitConfig, PolkitHandoff, ScratchpadStates, Secrets,
-    SecretsConfig, SecretsHandoff, SecretsMode, TitleOptions, VolumeOptions, Wallpaper,
-    WallpaperHandoff, WallpaperMode, Wheel, WheelBinding, WidgetConfig, WidgetStyle, WorkspaceDef,
-    WorkspaceStates, WorkspacesOptions, cmd,
+    Backdrop, BackdropConfig, BackdropMode, BarConfig, BarHandoff, BarPosition, BarStyle,
+    BatteryOptions, Binding, ClickCommands, ClockOptions, Color, Config, CpuOptions, Decoration,
+    ItemStyle, Key, KeyboardLayoutOptions, MinimapStyle, Modifiers, Polkit, PolkitConfig,
+    PolkitHandoff, ScratchpadStates, Secrets, SecretsConfig, SecretsHandoff, SecretsMode,
+    TitleOptions, VolumeOptions, Wallpaper, WallpaperHandoff, WallpaperMode, Wheel, WheelBinding,
+    WidgetConfig, WidgetStyle, WorkspaceDef, WorkspaceStates, WorkspacesOptions, cmd,
 };
 use locus_core::{Action, LayoutKind, WorkspaceNumber};
 use proptest::prelude::*;
@@ -691,4 +691,28 @@ fn the_secrets_handoff_carries_the_prompt_style_and_round_trips() {
         serde_json::from_str::<SecretsHandoff>(&json).unwrap(),
         handoff
     );
+}
+
+#[test]
+fn the_backdrop_defaults_to_animated_and_f2_and_round_trips() {
+    let config: Config = serde_json::from_str("{}").unwrap();
+    assert_eq!(config.backdrop, BackdropConfig::default());
+    assert_eq!(config.backdrop.login, BackdropMode::Animated);
+    assert_eq!(config.backdrop.lock, BackdropMode::Animated);
+    let toggle = (config.backdrop.toggle_mods, config.backdrop.toggle_key);
+    assert_eq!(toggle, (Modifiers::empty(), Key::F2));
+
+    let built = Config::builder()
+        .backdrop(
+            Backdrop::new()
+                .login(BackdropMode::Hidden)
+                .toggle(Modifiers::CTRL, Key::b),
+        )
+        .build();
+    assert_ne!(built, Config::default());
+    let json = serde_json::to_string(&built).unwrap();
+    assert_eq!(serde_json::from_str::<Config>(&json).unwrap(), built);
+    let hidden: Config = serde_json::from_str(r#"{"backdrop": {"login": "hidden"}}"#).unwrap();
+    assert_eq!(hidden.backdrop.login, BackdropMode::Hidden);
+    assert_eq!(hidden.backdrop.lock, BackdropMode::Animated);
 }

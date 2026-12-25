@@ -161,7 +161,8 @@ the reason is in `journalctl -t locus-greeter`. The other consoles
 
 The screen uses the installed `locus`, so run `make stage` and
 `sudo make install` (or build and install the Arch package) after changing
-your config's outputs, keyboard or colours. Tab picks another user, Esc clears the field.
+your config's outputs, keyboard or colours. Tab picks another user, Esc clears the field, F2 hides the
+[moving background](#moving-background).
 
 ## Lock screen
 
@@ -192,6 +193,29 @@ run `loginctl terminate-session` with the session's number from
 `loginctl`; this ends the session and its programs. After several wrong
 passwords in a row PAM may refuse the right one for a while: `faillock`
 shows the count, `faillock --reset` clears it.
+
+## Moving background
+
+Behind the text of the login screen and the lock screen a maze grows, is
+solved and starts again. `F2` switches between it and the plain
+background, on every display, until that screen goes away. After five
+minutes without a key the maze stands still.
+
+To turn it off for good, or to choose another key:
+
+```rust
+.backdrop(
+    Backdrop::new()
+        .login(BackdropMode::Hidden)
+        .lock(BackdropMode::Hidden)
+        .toggle(CTRL, Key::b),
+)
+```
+
+The key must be one the password field does not use, so a letter needs
+Ctrl, Alt or Super; it then works only in keyboard layouts that have that
+letter. The login screen follows the installed `locus`, as
+[above](#when-it-fails).
 
 ## Configure
 

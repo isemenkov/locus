@@ -8,6 +8,29 @@ pins one release through its `tag`; the client programs (`locus-bar`,
 `locus-lock`) must come from the same one. Every change has its own version; versions marked
 `(untagged)` have no tag and are reached only through a branch or commit.
 
+## [0.11.0] - 2026-12-25 (untagged)
+
+### Added
+
+- A moving background on the login screen and the lock screen: a maze
+  that grows, is solved and starts again around the text. `F2` hides it
+  and shows it again.
+- `.backdrop(Backdrop::new().login(..).lock(..).toggle(..))` sets the mode
+  each screen starts in, `BackdropMode::Animated` or
+  `BackdropMode::Hidden`, and the key.
+
+### Changed
+
+- **Breaking:** `Config` has a new public field, `backdrop`, and both
+  screens are animated by default. `BackdropMode::Hidden` brings the
+  plain background back.
+- The password screens redraw only what changed instead of the whole
+  display.
+
+### Fixed
+
+- The padlock could stay slightly enlarged after the last key press.
+
 ## [0.10.0] - 2026-12-25 (untagged)
 
 ### Changed

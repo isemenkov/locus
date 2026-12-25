@@ -16,16 +16,23 @@
 //! the prompt adds through `setup`. Buffers are the outputs' physical
 //! size, sharp at fractional scales through `wp_fractional_scale_v1` and
 //! `wp_viewporter`. While an animation runs the loop wakes every 16 ms.
+//!
+//! Each surface keeps its picture and two buffers, and damages only what
+//! changed. With a [`Settings::backdrop`] a maze runs behind the content.
+//! Its next update is timed from the frame callback of the last one: with
+//! the display off none comes, so the process sleeps.
 
 use std::os::fd::AsFd;
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::time::{Duration, Instant};
 
 use calloop::generic::Generic;
 use calloop::timer::{TimeoutAction, Timer};
 use calloop::{EventLoop, Interest, LoopHandle, Mode, PostAction};
+use locus_config::{BackdropHandoff, BackdropMode};
 use locus_core::{OutputName, StateSnapshot};
 use locus_ipc::KeyboardLayout;
-use smithay_client_toolkit::compositor::{CompositorHandler, CompositorState};
+use smithay_client_toolkit::compositor::{CompositorHandler, CompositorState, FrameCallbackData};
 use smithay_client_toolkit::dispatch2::Dispatch2;
 use smithay_client_toolkit::output::{OutputHandler, OutputState};
 use smithay_client_toolkit::reexports::calloop_wayland_source::WaylandSource;
@@ -43,12 +50,11 @@ use smithay_client_toolkit::shell::wlr_layer::{
     Anchor, KeyboardInteractivity, Layer, LayerShell, LayerShellHandler, LayerSurface,
     LayerSurfaceConfigure,
 };
-use smithay_client_toolkit::shm::slot::SlotPool;
 use smithay_client_toolkit::shm::{Shm, ShmHandler};
 use smithay_client_toolkit::{delegate_dispatch2, delegate_registry, registry_handlers};
 use tracing::{debug, info, warn};
 use wayland_client::globals::{GlobalList, registry_queue_init};
-use wayland_client::protocol::{wl_keyboard, wl_output, wl_seat, wl_shm, wl_surface};
+use wayland_client::protocol::{wl_keyboard, wl_output, wl_seat, wl_surface};
 use wayland_client::{Connection, QueueHandle};
 use wayland_protocols::wp::fractional_scale::v1::client::{
     wp_fractional_scale_manager_v1::WpFractionalScaleManagerV1,
@@ -59,10 +65,14 @@ use wayland_protocols::wp::viewporter::client::{
 };
 
 use super::anim::Anim;
+use super::buffers::Buffers;
+use super::damage::Px;
 use super::keys::{self, Key};
-use super::paint::{self, Theme};
+use super::paint::{Content, Theme};
+use super::scene::Scene;
 use super::text::Text;
 use crate::WaylandError;
+use crate::backdrop::{self, UPDATE};
 use crate::card::{Card, LockView};
 use crate::ipc::{Ipc, Update};
 
@@ -73,6 +83,11 @@ const QUIT_LIMIT: Duration = Duration::from_millis(500);
 /// How long a session lock waits for the compositor's state.
 const STATE_LIMIT: Duration = Duration::from_millis(500);
 const SCALE_DENOMINATOR: u32 = 120;
+/// Without a key for this long the maze stays once it is solved.
+const REST_AFTER: Duration = Duration::from_mins(5);
+/// How late an update may be and still count in full. The maze stands
+/// still for longer gaps, such as a display that was off.
+const LATE: Duration = Duration::from_millis(100);
 
 /// The prompt's side of the overlay.
 pub trait Controller: Sized + 'static {
@@ -124,6 +139,9 @@ pub struct Settings {
     pub text: Text,
     /// Follow the session lock over IPC.
     pub lock: bool,
+    /// The maze behind the content and the key that switches it; `None`
+    /// for a prompt without one.
+    pub backdrop: Option<BackdropHandoff>,
 }
 
 /// What makes surfaces for the outputs.
@@ -172,15 +190,108 @@ struct Surface {
     output: wl_output::WlOutput,
     role: RoleSurface,
     fractional: Option<(WpFractionalScaleV1, WpViewport)>,
-    pool: Option<SlotPool>,
+    /// `None` until drawn at the current size and scale.
+    view: Option<View>,
+    /// A frame callback was asked for and did not come yet.
+    callback: bool,
     /// Logical; `(0, 0)` until the first configure.
     size: (u32, u32),
     /// In 120ths.
     scale: u32,
     card: bool,
-    /// Not drawn since its size, scale or content changed. The card's
-    /// changes and animations are the overlay's `dirty` and `anim`.
+    /// Not drawn since its content changed. The card's changes and
+    /// animations are the overlay's `dirty` and `anim`.
     dirty: bool,
+}
+
+struct View {
+    scene: Scene,
+    buffers: Buffers,
+    /// The plain screen was committed: the maze may start.
+    shown: bool,
+    /// When the maze last moved.
+    moved: Instant,
+}
+
+impl View {
+    fn changed(&mut self, areas: &[Px]) {
+        self.buffers.changed(self.scene.picture(), areas);
+    }
+
+    /// How long after `moved` the maze moves next; `None` when it does
+    /// not.
+    fn wait(&self, keep: bool) -> Option<Duration> {
+        Some(self.scene.maze()?.wait(keep)?.max(UPDATE))
+    }
+
+    /// The maze starts or moves on, when it is time to.
+    fn animate(&mut self, now: Instant, theme: &Theme, keep: bool) {
+        if !self.scene.started() {
+            self.scene.start(theme, backdrop::random_seed());
+            self.moved = now;
+            return;
+        }
+        let Some(wait) = self.wait(keep) else {
+            return;
+        };
+        let passed = now.saturating_duration_since(self.moved);
+        if passed < wait {
+            return;
+        }
+        self.moved = now;
+        let areas = self.scene.advance(passed.min(wait + LATE), keep);
+        self.changed(&areas);
+    }
+}
+
+impl Surface {
+    /// Its pixels no longer fit: the next redraw starts over.
+    fn reset(&mut self) {
+        self.view = None;
+    }
+
+    /// Physical pixels and the scale; `None` before the first configure.
+    fn pixels(&self) -> Option<(u32, u32, f32)> {
+        let (w, h) = self.size;
+        #[expect(clippy::cast_precision_loss, reason = "a scale in 120ths")]
+        let scale = self.scale as f32 / SCALE_DENOMINATOR as f32;
+        (w > 0 && h > 0).then(|| (physical(w, self.scale), physical(h, self.scale), scale))
+    }
+
+    /// When the maze moves next, unless a frame callback comes first.
+    fn due(&self, keep: bool) -> Option<Instant> {
+        let view = self.view.as_ref()?;
+        if self.callback || view.buffers.pending() {
+            return None;
+        }
+        Some(view.moved + view.wait(keep)?)
+    }
+
+    /// Shows what changed; with `animated` it asks for the callback the
+    /// maze goes on from.
+    fn commit<C: Controller>(&mut self, qh: &QueueHandle<Overlay<C>>, animated: bool, keep: bool) {
+        let Some(view) = &mut self.view else {
+            return;
+        };
+        let wl = self.role.wl_surface();
+        if !view.buffers.pending() || !view.buffers.attach(view.scene.picture(), wl) {
+            return;
+        }
+        if let Some((_, viewport)) = &self.fractional {
+            let (w, h) = self.size;
+            viewport.set_destination(
+                i32::try_from(w).unwrap_or(i32::MAX),
+                i32::try_from(h).unwrap_or(i32::MAX),
+            );
+        }
+        view.shown = true;
+        let moves = !view.scene.started() || view.wait(keep).is_some();
+        if animated && moves && !self.callback {
+            wl.frame(qh, FrameCallbackData(wl.clone()));
+            self.callback = true;
+        }
+        wl.commit();
+    }
 }
 
 impl Drop for Surface {
@@ -223,7 +334,13 @@ pub struct Overlay<C: Controller> {
     theme: Theme,
     text: Text,
     anim: Anim,
+    /// The last redraw was a step of `anim`, so one more shows its end.
+    animating: bool,
     dirty: bool,
+    /// Its mode changes with the key.
+    backdrop: Option<BackdropHandoff>,
+    /// The last key press.
+    key_at: Instant,
     exit: Option<Result<(), C::Error>>,
 }
 
@@ -302,22 +419,17 @@ pub fn run<C: Controller>(
         theme: settings.theme,
         text: settings.text,
         anim: Anim::default(),
+        animating: false,
         dirty: false,
+        backdrop: settings.backdrop,
+        key_at: Instant::now(),
         exit: None,
     };
     app.connect_ipc();
     info!(namespace = settings.namespace, "prompt running");
 
     loop {
-        let now = Instant::now();
-        let timeout = if app.anim.running(now) || app.awaiting_state() {
-            Some(FRAME)
-        } else {
-            app.ipc
-                .as_ref()
-                .is_some_and(Ipc::pending_output)
-                .then_some(FLUSH_RETRY)
-        };
+        let timeout = app.timeout(Instant::now());
         if let Err(err) = event_loop.dispatch(timeout, &mut app) {
             if let Some(protocol) = conn.protocol_error() {
                 return Err(WaylandError(format!("{protocol:?}")).into());
@@ -337,7 +449,7 @@ pub fn run<C: Controller>(
             app.apply(updates);
         }
         app.sync(&qh);
-        app.redraw();
+        app.redraw(&qh);
         if let Err(err) = conn.flush() {
             info!(%err, "compositor gone");
             return Ok(());
@@ -403,6 +515,36 @@ impl<C: Controller> Overlay<C> {
             lock.unlock();
         }
         self.exit = Some(Ok(()));
+    }
+
+    /// How long the loop may sleep; `None` until an event.
+    fn timeout(&self, now: Instant) -> Option<Duration> {
+        let frame =
+            (self.anim.running(now) || self.animating || self.awaiting_state()).then_some(FRAME);
+        let flush = self
+            .ipc
+            .as_ref()
+            .is_some_and(Ipc::pending_output)
+            .then_some(FLUSH_RETRY);
+        let keep = self.keep(now);
+        let maze = self
+            .surfaces
+            .iter()
+            .filter(|_| self.animated())
+            .filter_map(|surface| surface.due(keep))
+            .min()
+            .map(|due| due.saturating_duration_since(now));
+        frame.into_iter().chain(flush).chain(maze).min()
+    }
+
+    fn animated(&self) -> bool {
+        self.backdrop
+            .is_some_and(|backdrop| backdrop.mode == BackdropMode::Animated)
+    }
+
+    /// Whether a solved maze stays, as nobody is there.
+    fn keep(&self, now: Instant) -> bool {
+        now.saturating_duration_since(self.key_at) >= REST_AFTER
     }
 
     /// The lock waits for the compositor's state.
@@ -629,7 +771,7 @@ impl<C: Controller> Overlay<C> {
                 if surface.card != is_card {
                     surface.card = is_card;
                     surface.role.set_keyboard(is_card);
-                    surface.dirty = true;
+                    surface.reset();
                 }
             } else {
                 self.create_surface(qh, output, is_card);
@@ -680,7 +822,8 @@ impl<C: Controller> Overlay<C> {
             output: output.clone(),
             role,
             fractional,
-            pool: None,
+            view: None,
+            callback: false,
             size: (0, 0),
             scale: u32::try_from(integer).unwrap_or(1) * SCALE_DENOMINATOR,
             card,
@@ -688,80 +831,100 @@ impl<C: Controller> Overlay<C> {
         });
     }
 
-    fn redraw(&mut self) {
+    fn redraw(&mut self, qh: &QueueHandle<Self>) {
         let now = Instant::now();
-        let card_dirty = self.dirty || self.anim.running(now);
-        if !card_dirty && !self.surfaces.iter().any(|s| s.dirty) {
-            return;
+        let keep = self.keep(now);
+        self.animate(now, keep);
+        let running = self.anim.running(now);
+        let card_dirty = self.dirty || running || self.animating;
+        let outdated = |surface: &Surface| {
+            surface.dirty
+                || (surface.card && card_dirty)
+                || surface.view.as_ref().is_none_or(|v| v.scene.covered())
+        };
+        if self
+            .surfaces
+            .iter()
+            .any(|surface| surface.pixels().is_some() && outdated(surface))
+        {
+            let Some(mut card) = self.controller.card() else {
+                self.dirty = false;
+                self.animating = false;
+                return;
+            };
+            card.layout = self.layout.as_ref().map(|l| l.short.clone());
+            card.caps_lock = self.modifiers.caps_lock;
+            card.pulse = self.anim.pulse_at(now);
+            card.shake = self.anim.shake_at(now);
+            let lock = self.controller.lock_view();
+            for surface in self.surfaces.iter_mut().filter(|surface| outdated(surface)) {
+                let Some((w, h, scale)) = surface.pixels() else {
+                    continue;
+                };
+                let card = surface.card.then_some(&card);
+                let content = match &lock {
+                    Some(lock) => Content::Lock(lock, card),
+                    None => Content::Card(card),
+                };
+                let (theme, text) = (&self.theme, &mut self.text);
+                if let Some(view) = &mut surface.view {
+                    let area = view.scene.redraw(theme, content, text);
+                    view.changed(&[area]);
+                } else {
+                    let scene = Scene::new(w, h, scale, theme, content, text);
+                    surface.view = scene.and_then(|scene| {
+                        Some(View {
+                            buffers: Buffers::new(&self.shm, scene.picture())?,
+                            scene,
+                            shown: false,
+                            moved: now,
+                        })
+                    });
+                }
+                surface.dirty = false;
+            }
         }
         self.dirty = false;
-        let Some(mut card) = self.controller.card() else {
-            return;
-        };
-        card.layout = self.layout.as_ref().map(|l| l.short.clone());
-        card.caps_lock = self.modifiers.caps_lock;
-        card.pulse = self.anim.pulse_at(now);
-        card.shake = self.anim.shake_at(now);
-        let view = self.controller.lock_view();
+        self.animating = running;
+        let animated = self.animated();
         for surface in &mut self.surfaces {
-            if !(surface.dirty || (surface.card && card_dirty)) {
-                continue;
-            }
-            let (lw, lh) = surface.size;
-            if lw == 0 || lh == 0 {
-                continue;
-            }
-            let (w, h) = (physical(lw, surface.scale), physical(lh, surface.scale));
-            #[expect(clippy::cast_precision_loss, reason = "a scale in 120ths")]
-            let scale = surface.scale as f32 / SCALE_DENOMINATOR as f32;
-            let card = surface.card.then_some(&card);
-            let (theme, text) = (&self.theme, &mut self.text);
-            let painted = match &view {
-                Some(view) => paint::paint_lock(w, h, scale, theme, view, card, text),
-                None => paint::paint(w, h, scale, theme, card, text),
-            };
-            let Some(pixmap) = painted else {
-                continue;
-            };
-            let pixels = paint::argb(&pixmap);
-            let (Ok(bw), Ok(bh)) = (i32::try_from(w), i32::try_from(h)) else {
-                continue;
-            };
-            let pool = match &mut surface.pool {
-                Some(pool) => pool,
-                None => match SlotPool::new(pixels.len(), &self.shm) {
-                    Ok(pool) => surface.pool.insert(pool),
-                    Err(err) => {
-                        warn!(%err, "prompt buffer pool");
-                        continue;
-                    }
-                },
-            };
-            let buffer = match pool.create_buffer(bw, bh, bw * 4, wl_shm::Format::Argb8888) {
-                Ok((buffer, canvas)) => {
-                    // The slot is rounded up to 64 bytes.
-                    canvas[..pixels.len()].copy_from_slice(&pixels);
-                    buffer
+            surface.commit(qh, animated, keep);
+        }
+    }
+
+    /// Moves the mazes on. A panic in one takes them all away and leaves
+    /// the plain screen: decoration must not end a lock screen.
+    fn animate(&mut self, now: Instant, keep: bool) {
+        if !self.animated() {
+            return;
+        }
+        let (surfaces, theme) = (&mut self.surfaces, &self.theme);
+        let moved = catch_unwind(AssertUnwindSafe(|| {
+            for surface in surfaces.iter_mut().filter(|s| !s.callback) {
+                if let Some(view) = &mut surface.view
+                    && view.shown
+                    && !view.buffers.pending()
+                {
+                    view.animate(now, theme, keep);
                 }
-                Err(err) => {
-                    warn!(%err, "prompt buffer");
-                    continue;
-                }
-            };
-            let wl = surface.role.wl_surface();
-            if let Some((_, viewport)) = &surface.fractional {
-                viewport.set_destination(
-                    i32::try_from(lw).unwrap_or(i32::MAX),
-                    i32::try_from(lh).unwrap_or(i32::MAX),
-                );
             }
-            wl.damage_buffer(0, 0, bw, bh);
-            if let Err(err) = buffer.attach_to(wl) {
-                warn!(%err, "prompt buffer attach");
-                continue;
+        }));
+        if moved.is_err() {
+            warn!("the animated background failed and is off");
+            self.backdrop = None;
+            self.hide_backdrop();
+        }
+    }
+
+    fn hide_backdrop(&mut self) {
+        if let Some(backdrop) = &mut self.backdrop {
+            backdrop.mode = BackdropMode::Hidden;
+        }
+        for view in self.surfaces.iter_mut().filter_map(|s| s.view.as_mut()) {
+            if view.scene.started() {
+                let area = view.scene.stop();
+                view.changed(&[area]);
             }
-            wl.commit();
-            surface.dirty = false;
         }
     }
 
@@ -783,11 +946,26 @@ impl<C: Controller> Overlay<C> {
             w = u32::try_from(lw).unwrap_or(0);
             h = u32::try_from(lh).unwrap_or(0);
         }
-        surface.size = (w, h);
+        if surface.size != (w, h) {
+            surface.size = (w, h);
+            surface.reset();
+        }
+        // Each configure is answered with a commit.
         surface.dirty = true;
     }
 
-    fn press(&mut self, event: &KeyEvent) {
+    fn press(&mut self, event: &KeyEvent, repeated: bool) {
+        self.key_at = Instant::now();
+        if let Some(backdrop) = &mut self.backdrop
+            && keys::is_toggle(backdrop, event.keysym, self.modifiers)
+        {
+            match backdrop.mode {
+                _ if repeated => {}
+                BackdropMode::Animated => self.hide_backdrop(),
+                BackdropMode::Hidden => backdrop.mode = BackdropMode::Animated,
+            }
+            return;
+        }
         if let Some(key) = keys::key(event, self.modifiers) {
             C::key(self, key);
             self.dirty = true;
@@ -858,7 +1036,7 @@ impl<C: Controller> Dispatch2<WpFractionalScaleV1, Overlay<C>> for ScaleData {
             && let Some(surface) = app.surface_of(&self.0)
         {
             surface.scale = scale.max(1);
-            surface.dirty = true;
+            surface.reset();
         }
     }
 }
@@ -877,7 +1055,7 @@ impl<C: Controller> CompositorHandler for Overlay<C> {
             let factor = factor.max(1);
             surface.role.wl_surface().set_buffer_scale(factor);
             surface.scale = u32::try_from(factor).unwrap_or(1) * SCALE_DENOMINATOR;
-            surface.dirty = true;
+            surface.reset();
         }
     }
 
@@ -890,7 +1068,11 @@ impl<C: Controller> CompositorHandler for Overlay<C> {
     ) {
     }
 
-    fn frame(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_surface::WlSurface, _: u32) {}
+    fn frame(&mut self, _: &Connection, _: &QueueHandle<Self>, wl: &wl_surface::WlSurface, _: u32) {
+        if let Some(surface) = self.surface_of(wl) {
+            surface.callback = false;
+        }
+    }
 
     fn surface_enter(
         &mut self,
@@ -987,7 +1169,7 @@ impl<C: Controller> SeatHandler for Overlay<C> {
         if capability == Capability::Keyboard && self.keyboard.is_none() {
             let repeat = Box::new(
                 |app: &mut Overlay<C>, _: &wl_keyboard::WlKeyboard, event: KeyEvent| {
-                    app.press(&event);
+                    app.press(&event, true);
                 },
             );
             match self
@@ -1048,7 +1230,7 @@ impl<C: Controller> KeyboardHandler for Overlay<C> {
         _: u32,
         event: KeyEvent,
     ) {
-        self.press(&event);
+        self.press(&event, false);
     }
 
     fn repeat_key(
@@ -1059,7 +1241,7 @@ impl<C: Controller> KeyboardHandler for Overlay<C> {
         _: u32,
         event: KeyEvent,
     ) {
-        self.press(&event);
+        self.press(&event, true);
     }
 
     fn release_key(

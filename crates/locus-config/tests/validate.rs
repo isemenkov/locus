@@ -5,12 +5,13 @@ use std::time::Duration;
 
 use locus_config::rules::{Matcher, Rule, RuleEffects, RuleExample, RuleName};
 use locus_config::{
-    BarConfig, BatteryOptions, Binding, BluetoothOptions, ClickCommands, ClockOptions, Config,
-    ConfigErrors, CpuOptions, Decoration, InputConfig, Key, KeyboardConfig, KeyboardLayoutOptions,
-    LayoutIconSizes, LayoutOptions, MemoryOptions, MinimapStyle, ModeConfig, Modifiers,
-    MprisOptions, NetSpeedOptions, NetworkOptions, Output, Polkit, RuleBuilder, Scratchpad,
-    ScratchpadDef, TemperatureOptions, TitleOptions, TrayOptions, VolumeOptions, Wallpaper,
-    WallpaperImage, Wheel, WidgetConfig, WidgetStyle, WorkspaceDef, WorkspacesOptions, cmd,
+    Backdrop, BarConfig, BatteryOptions, Binding, BluetoothOptions, ClickCommands, ClockOptions,
+    Config, ConfigErrors, CpuOptions, Decoration, InputConfig, Key, KeyboardConfig,
+    KeyboardLayoutOptions, LayoutIconSizes, LayoutOptions, MemoryOptions, MinimapStyle, ModeConfig,
+    Modifiers, MprisOptions, NetSpeedOptions, NetworkOptions, Output, Polkit, RuleBuilder,
+    Scratchpad, ScratchpadDef, TemperatureOptions, TitleOptions, TrayOptions, VolumeOptions,
+    Wallpaper, WallpaperImage, Wheel, WidgetConfig, WidgetStyle, WorkspaceDef, WorkspacesOptions,
+    cmd,
 };
 use locus_core::{Action, ScaleChange, ScratchpadName, WindowProps, WorkspaceNumber, WorkspaceRef};
 
@@ -1662,4 +1663,56 @@ fn polkit_dim_and_font_are_checked_at_the_call() {
             .validate()
             .unwrap();
     }
+}
+
+#[test]
+fn the_backdrop_key_must_not_be_one_of_the_password_field() {
+    let with = |mods, key| {
+        Config::builder()
+            .backdrop(Backdrop::new().toggle(mods, key))
+            .build()
+    };
+    let none = Modifiers::empty();
+    let (ctrl, shift, alt) = (Modifiers::CTRL, Modifiers::SHIFT, Modifiers::ALT);
+    for (mods, key) in [
+        (none, Key::b),
+        (shift, Key::B),
+        (none, Key::space),
+        (none, Key::Cyrillic_a),
+        (none, Key::KP_1),
+        (none, Key::Return),
+        (ctrl, Key::Return),
+        (alt, Key::Escape),
+        (none, Key::KP_Enter),
+        (none, Key::Tab),
+        (shift, Key::ISO_Left_Tab),
+        (none, Key::BackSpace),
+        (ctrl, Key::u),
+        (ctrl | shift, Key::U),
+        (none, Key::Shift_L),
+        (none, Key::NoSymbol),
+    ] {
+        let found = errors(with(mods, key));
+        assert_eq!(found.codes(), ["backdrop_key"], "{mods:?} {key:?}");
+    }
+    for (mods, key) in [
+        (none, Key::F2),
+        (shift, Key::F2),
+        (none, Key::Pause),
+        (ctrl, Key::b),
+        (alt, Key::b),
+        (Modifiers::SUPER, Key::u),
+        (ctrl | alt, Key::u),
+    ] {
+        with(mods, key).validate().unwrap();
+    }
+
+    let line = line!() + 2;
+    let found = Config::builder()
+        .backdrop(Backdrop::new().toggle(none, Key::b))
+        .build();
+    let found = errors(found);
+    assert_eq!(found.errors()[0].location().unwrap().line(), line);
+    let rendered = found.to_string();
+    assert!(rendered.contains("`toggle` is b, which"), "{rendered}");
 }

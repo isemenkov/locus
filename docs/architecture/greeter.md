@@ -33,7 +33,7 @@ greetd ── locus-session (the user), once the greeter is gone
 
 - `locus::run` reads `LOCUS_GREETER=1` and runs on
   `ValidConfig::for_greeter()` ([config](config.md)): appearance,
-  keyboard, input, outputs and only the `NextKeyboardLayout` /
+  keyboard, input, outputs, backdrop and only the `NextKeyboardLayout` /
   `PrevKeyboardLayout` bindings. The bar, wallpaper, polkit agent, Secret
   Service, XWayland, autostart, presets, scratchpads, rules and wheel
   bindings are off, and nothing is exported to the D-Bus activation
@@ -139,7 +139,9 @@ and `false`; lowest uid first. Directories that do not list their users
 
 The card of [`locus-prompt`](polkit.md), in the polkit settings'
 `PromptStyle`: the host name as the title, "Log in as <user>", the field,
-layout and Caps Lock, the note and the key hints. `Card.logo` puts the
+layout and Caps Lock, the note and the key hints, the backdrop's switch
+key among them. Around the card runs the maze of the
+[lock screen](lock.md#backdrop). `Card.logo` puts the
 Locus logo (`assets/locus_logo.png`, built into the binary) above the
 card in place of the padlock: the transparent margin cropped, 640 logical
 pixels wide or as wide as the output allows. On an output too low for

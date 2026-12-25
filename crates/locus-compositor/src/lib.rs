@@ -1184,6 +1184,50 @@ mod test_support {
             .ok()?
         }
 
+        /// Turns every output on or off, as `Action::PowerOutputs` does.
+        pub fn power_outputs(&mut self, on: bool) {
+            self.state.set_power(on);
+        }
+
+        /// The width in pixels and the bytes, in the client's format, last
+        /// committed on what covers `output`: its lock surface, else its
+        /// `overlay` layer surface.
+        #[must_use]
+        pub fn cover_pixels(&self, output: &str) -> Option<(usize, Vec<u8>)> {
+            use smithay::backend::renderer::utils::with_renderer_surface_state;
+            use smithay::desktop::layer_map_for_output;
+            use smithay::wayland::shell::wlr_layer::Layer as WlrLayer;
+            use smithay::wayland::shm::with_buffer_contents;
+
+            let entry = self.state.output_named(output)?;
+            let surface = self.state.lock_surface(entry.id).or_else(|| {
+                layer_map_for_output(&entry.output)
+                    .layers_on(WlrLayer::Overlay)
+                    .next()
+                    .map(|layer| layer.wl_surface().clone())
+            })?;
+            let buffer = with_renderer_surface_state(&surface, |s| s.buffer().cloned())??;
+            with_buffer_contents(&buffer, |ptr, len, data| {
+                let from = usize::try_from(data.offset).ok()?;
+                let size =
+                    usize::try_from(data.stride).ok()? * usize::try_from(data.height).ok()?;
+                if from + size > len {
+                    return None;
+                }
+                let mut bytes = vec![0u8; size];
+                // SAFETY: `from + size <= len`, and Smithay maps the pool's
+                // `len` bytes for the duration of this closure. Test
+                // support only; a client writing meanwhile only garbles
+                // the pixels read.
+                #[allow(unsafe_code)]
+                unsafe {
+                    std::ptr::copy_nonoverlapping(ptr.add(from), bytes.as_mut_ptr(), size);
+                }
+                Some((usize::try_from(data.width).ok()?, bytes))
+            })
+            .ok()?
+        }
+
         /// The running wallpaper client's process id.
         #[must_use]
         pub fn wallpaper_pid(&self) -> Option<u32> {

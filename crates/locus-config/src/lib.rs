@@ -23,6 +23,7 @@
 //! separate list, matched on modifiers and wheel direction.
 
 mod appearance;
+mod backdrop;
 mod bar;
 mod builder;
 mod config;
@@ -41,6 +42,7 @@ mod wallpaper;
 pub use locus_wm::{ScratchpadDef, WmConfig, anim, layout, rules};
 
 pub use appearance::{Appearance, Border, Color, ColorError};
+pub use backdrop::{Backdrop, BackdropConfig, BackdropHandoff, BackdropMode};
 pub use bar::{
     BarConfig, BarHandoff, BarPosition, BarStyle, BatteryOptions, BluetoothOptions, ClickCommands,
     ClockOptions, CpuOptions, Decoration, ItemStyle, KeyboardLayoutOptions, LayoutIconSizes,

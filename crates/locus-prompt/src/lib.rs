@@ -14,7 +14,11 @@
 //! The lock screen's controller also has a [`LockView`]: instead of the
 //! dimmed layer, `ext-session-lock-v1` surfaces show the clock on every
 //! output, with the card's field under it on the focused one.
+//!
+//! Both screens can run a [`backdrop`], a maze that never comes near the
+//! content.
 
+pub mod backdrop;
 pub mod card;
 pub mod ipc;
 mod logo;

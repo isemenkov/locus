@@ -23,7 +23,11 @@ crates/locus-prompt/src/   (shared with locus-secrets, locus-greeter and locus-l
   secret.rs      the typed password: fixed buffer, wiped
   ipc.rs         focused output, keyboard layout and session lock over Locus IPC
   ui/mod.rs      Controller trait, Overlay, Settings, run
-  ui/surface.rs  layer or session lock surfaces (Role), calloop loop, effects, keyboard
+  backdrop/      the maze behind the login and lock screens: grid, growth, search, phases
+  ui/surface.rs  layer or session lock surfaces (Role), calloop loop, effects, keyboard, maze pacing
+  ui/scene.rs    one surface's kept picture: base colour, maze, content; what each change touched
+  ui/buffers.rs  the two shm buffers of a surface
+  ui/damage.rs   pixel rectangles, and where a buffer is behind the picture
   ui/paint.rs    overlay and card, lock screen (tiny-skia), padlock path
   ui/text.rs     cosmic-text shaping and drawing
   ui/keys.rs     key events → prompt keys
@@ -169,6 +173,14 @@ into the `Respond` effect; it is written to the helper and dropped
   (no icon font needed); `cosmic-text` for text, the font stack from
   `polkit.font`, else the bar's. Buffers in physical pixels with
   `wp_fractional_scale_v1` and `wp_viewporter`, else integer scale.
+- Each surface keeps its picture and two buffers that take turns. A
+  change repaints the bounds of the old and the new content, and only
+  that is copied and damaged; a buffer first catches up on what changed
+  while the other was shown. While the compositor holds both, the change
+  waits for a release.
+- The login and lock screens run a maze behind the content
+  ([lock screen](lock.md#backdrop)); `Settings::backdrop` is `None` here
+  and for the keyring card.
 - Theme from the hand-off, fallbacks resolved by the compositor: card
   `appearance.background`, text the bar's foreground, accent the active
   border, error the urgent border, corners from `appearance.corner_radius`.

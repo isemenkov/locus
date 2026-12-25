@@ -3,9 +3,11 @@
 
 use locus_config::{Color, PromptStyle};
 use tiny_skia::{
-    FillRule, LineCap, Paint, Path, PathBuilder, Pixmap, PixmapPaint, Stroke, Transform,
+    ColorU8, FillRule, LineCap, Paint, Path, PathBuilder, Pixmap, PixmapPaint,
+    PremultipliedColorU8, Stroke, Transform,
 };
 
+use super::damage::Px;
 use super::text::{Run, Text};
 use crate::card::{Card, LockView};
 use crate::logo::Logo;
@@ -32,6 +34,8 @@ const LOCK_CLOCK_ALONE: (f32, f32) = (128.0, 28.0);
 const LOCK_FIELD_GAP: f32 = 20.0;
 const FIELD_GAP: f32 = 8.0;
 const STATUS_GAP: f32 = 6.0;
+/// Around a lock screen note, over a backdrop that reaches under it.
+const NOTE_PADDING: f32 = 4.0;
 
 pub const CAPS_LOCK: &str = "Caps Lock is on";
 
@@ -65,6 +69,63 @@ impl Theme {
     }
 }
 
+/// What a surface shows on its base colour.
+#[derive(Clone, Copy, Debug)]
+pub enum Content<'a> {
+    /// The prompt's overlay, with the card on one output.
+    Card(Option<&'a Card>),
+    /// The lock screen: the logo, the clock and the date, and the card's
+    /// fields and notes under them on one output.
+    Lock(&'a LockView, Option<&'a Card>),
+}
+
+/// Where [`draw`] painted.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Drawn {
+    /// Every pixel touched is in here.
+    pub painted: Px,
+    /// What a backdrop keeps clear of: `painted` and the room kept for
+    /// notes.
+    pub reserved: Px,
+}
+
+/// The colour under everything: the overlay's dimming, or the lock
+/// screen's opaque background.
+#[must_use]
+pub fn base(theme: &Theme, content: Content<'_>) -> tiny_skia::Color {
+    match content {
+        Content::Card(_) => tiny_skia::Color::from_rgba(0.0, 0.0, 0.0, theme.dim.clamp(0.0, 1.0))
+            .unwrap_or(tiny_skia::Color::BLACK),
+        Content::Lock(..) => {
+            let Color { r, g, b, .. } = theme.background;
+            tiny_skia::Color::from_rgba8(r, g, b, 0xff)
+        }
+    }
+}
+
+/// Draws `content` over what `pixmap` holds.
+pub fn draw(
+    pixmap: &mut Pixmap,
+    scale: f32,
+    theme: &Theme,
+    content: Content<'_>,
+    text: &mut Text,
+) -> Drawn {
+    let mut painter = Painter {
+        pixmap,
+        scale,
+        theme,
+        text,
+        drawn: Drawn::default(),
+    };
+    match content {
+        Content::Card(None) => {}
+        Content::Card(Some(card)) => painter.card(card),
+        Content::Lock(view, card) => painter.lock(view, card),
+    }
+    painter.drawn
+}
+
 /// An output's surface: the overlay, and the card when `card` is set.
 #[must_use]
 pub fn paint(
@@ -75,23 +136,7 @@ pub fn paint(
     card: Option<&Card>,
     text: &mut Text,
 ) -> Option<Pixmap> {
-    let mut pixmap = Pixmap::new(width, height)?;
-    pixmap.fill(tiny_skia::Color::from_rgba(
-        0.0,
-        0.0,
-        0.0,
-        theme.dim.clamp(0.0, 1.0),
-    )?);
-    if let Some(card) = card {
-        Painter {
-            pixmap: &mut pixmap,
-            scale,
-            theme,
-            text,
-        }
-        .card(card);
-    }
-    Some(pixmap)
+    whole(width, height, scale, theme, Content::Card(card), text)
 }
 
 /// An output of a locked session, opaque: the logo, the clock and the
@@ -106,27 +151,21 @@ pub fn paint_lock(
     card: Option<&Card>,
     text: &mut Text,
 ) -> Option<Pixmap> {
-    let mut pixmap = Pixmap::new(width, height)?;
-    let Color { r, g, b, .. } = theme.background;
-    pixmap.fill(tiny_skia::Color::from_rgba8(r, g, b, 0xff));
-    Painter {
-        pixmap: &mut pixmap,
-        scale,
-        theme,
-        text,
-    }
-    .lock(view, card);
-    Some(pixmap)
+    whole(width, height, scale, theme, Content::Lock(view, card), text)
 }
 
-/// Premultiplied RGBA to `wl_shm` `argb8888` bytes (little-endian BGRA).
-#[must_use]
-pub fn argb(pixmap: &Pixmap) -> Vec<u8> {
-    let mut out = Vec::with_capacity(pixmap.data().len());
-    for px in pixmap.data().as_chunks::<4>().0 {
-        out.extend_from_slice(&[px[2], px[1], px[0], px[3]]);
-    }
-    out
+fn whole(
+    width: u32,
+    height: u32,
+    scale: f32,
+    theme: &Theme,
+    content: Content<'_>,
+    text: &mut Text,
+) -> Option<Pixmap> {
+    let mut pixmap = Pixmap::new(width, height)?;
+    pixmap.fill(base(theme, content));
+    draw(&mut pixmap, scale, theme, content, text);
+    Some(pixmap)
 }
 
 struct Painter<'a> {
@@ -134,6 +173,7 @@ struct Painter<'a> {
     scale: f32,
     theme: &'a Theme,
     text: &'a mut Text,
+    drawn: Drawn,
 }
 
 /// One block of the card, top-down.
@@ -151,6 +191,15 @@ enum Block {
 }
 
 impl Painter<'_> {
+    /// Notes that `left..right` by `top..bottom`, in physical pixels, was
+    /// painted.
+    fn touch(&mut self, left: f32, top: f32, right: f32, bottom: f32) {
+        let area =
+            Px::around(left, top, right, bottom).within(self.pixmap.width(), self.pixmap.height());
+        self.drawn.painted = self.drawn.painted.union(area);
+        self.drawn.reserved = self.drawn.reserved.union(area);
+    }
+
     fn measure(&mut self, text: &str, size: f32, width: f32, wrap: bool) -> (f32, f32) {
         let run = Run {
             text,
@@ -179,13 +228,15 @@ impl Painter<'_> {
             width: width * self.scale,
             wrap,
         };
-        self.text.draw(
+        let area = self.text.draw(
             self.pixmap,
             run,
             at.0 * self.scale,
             at.1 * self.scale,
             color,
         );
+        self.drawn.painted = self.drawn.painted.union(area);
+        self.drawn.reserved = self.drawn.reserved.union(area);
     }
 
     fn blocks(&self, card: &Card) -> Vec<Block> {
@@ -341,9 +392,39 @@ impl Painter<'_> {
         y += STATUS_GAP;
         self.status(card, left, y, width);
         y += status_height + STATUS_GAP;
+        let scale = self.scale;
+        let line = Px::around(
+            left * scale,
+            y * scale,
+            (left + width) * scale,
+            (y + note_height) * scale,
+        );
+        let line = line.within(self.pixmap.width(), self.pixmap.height());
+        self.drawn.reserved = self.drawn.reserved.union(line);
         if let Some((note, color)) = self.note(card) {
+            let (w, h) = self.measure(note, BODY, full, true);
+            self.plate((out_w - w) / 2.0, y, w, h);
             self.centred(note, BODY, full, y, color);
         }
+    }
+
+    /// The lock screen's plain background behind a note.
+    fn plate(&mut self, x: f32, y: f32, w: f32, h: f32) {
+        let (scale, pad) = (self.scale, NOTE_PADDING);
+        let area = Px::around(
+            (x - pad) * scale,
+            y * scale,
+            (x + w + pad) * scale,
+            (y + h) * scale,
+        )
+        .within(self.pixmap.width(), self.pixmap.height());
+        let color = Color {
+            a: 0xff,
+            ..self.theme.background
+        };
+        super::damage::fill(self.pixmap, area, solid(color));
+        self.drawn.painted = self.drawn.painted.union(area);
+        self.drawn.reserved = self.drawn.reserved.union(area);
     }
 
     fn card(&mut self, card: &Card) {
@@ -466,6 +547,12 @@ impl Painter<'_> {
     fn logo(&mut self, logo: &Logo, x: f32, y: f32, width: f32, height: f32) {
         let scale = self.scale;
         let physical = |v: f32| (v * scale).round();
+        self.touch(
+            physical(x),
+            physical(y),
+            physical(x) + physical(width).max(1.0),
+            physical(y) + physical(height).max(1.0),
+        );
         logo.with_scaled(
             physical(width).max(1.0) as u32,
             physical(height).max(1.0) as u32,
@@ -505,8 +592,22 @@ impl Painter<'_> {
         self.fill(PathBuilder::from_circle(cx, cy + 0.18 * s, 0.07 * s), hole);
     }
 
+    /// Notes `path` as painted, `grown` logical pixels past its bounds.
+    fn touch_path(&mut self, path: &Path, grown: f32) {
+        let (bounds, scale) = (path.bounds(), self.scale);
+        // One more pixel for the soft edge.
+        let grown = grown * scale + 1.0;
+        self.touch(
+            bounds.left() * scale - grown,
+            bounds.top() * scale - grown,
+            bounds.right() * scale + grown,
+            bounds.bottom() * scale + grown,
+        );
+    }
+
     fn fill(&mut self, path: Option<Path>, color: Color) {
         if let Some(path) = path {
+            self.touch_path(&path, 0.0);
             self.pixmap.fill_path(
                 &path,
                 &brush(color),
@@ -519,6 +620,7 @@ impl Painter<'_> {
 
     fn stroke(&mut self, path: Option<Path>, color: Color, width: f32) {
         if let Some(path) = path {
+            self.touch_path(&path, width / 2.0);
             let stroke = Stroke {
                 width,
                 line_cap: LineCap::Round,
@@ -569,8 +671,13 @@ fn faded(color: Color, factor: f32) -> Color {
     Color { a, ..color }
 }
 
+/// `color` without its alpha, as a pixel.
+pub(super) fn solid(color: Color) -> PremultipliedColorU8 {
+    ColorU8::from_rgba(color.r, color.g, color.b, 0xff).premultiply()
+}
+
 /// `a` moved `t` of the way to `b`.
-fn mix(a: Color, b: Color, t: f32) -> Color {
+pub(super) fn mix(a: Color, b: Color, t: f32) -> Color {
     let t = t.clamp(0.0, 1.0);
     #[expect(
         clippy::cast_possible_truncation,

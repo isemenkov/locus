@@ -33,8 +33,8 @@ stays up.
   `locus-lock`: `LOCUS_LOCK`, else the binary beside the executable, else
   on `PATH`. It is the compositor's sixth first-party client and the only
   one started on demand ([compositor](compositor.md), client
-  supervisors). It gets a `LockHandoff { locus, protocol, style }`,
-  `style` the polkit settings' `PromptStyle`.
+  supervisors). It gets a `LockHandoff { locus, protocol, style,
+  backdrop }`, `style` the polkit settings' `PromptStyle`.
 - `locus-lock` starts the check first: `/proc/self/exe --check`, or the
   program `LOCUS_LOCK_CHECK` names (the tests' stand-in). The check loads
   its PAM rules and says it is ready; only then is the session locked. A
@@ -111,6 +111,43 @@ Drawn by [`locus-prompt`](polkit.md) in `Role::SessionLock`.
 - The clock is checked every second and drawn when its text changes, so
   it is right within a second after a suspend. A key press or an
   animation redraws only the output with the field.
+
+## Backdrop
+
+A maze behind the content, on this and on the [login screen](greeter.md).
+Added in change 078 ([plan](../plans/changes/078-animated-backdrop.md)).
+
+- `backdrop/` in `locus-prompt` is pure. A maze grows (40 s), is searched
+  breadth-first (11 s), its solution is traced (4 s), it rests (8 s) and
+  dissolves cell by cell (3 s); then the next one grows. A phase is worked
+  out as a list of cell changes when it begins and played back over its
+  length, whatever the number of cells.
+- Growth is one of three, at random: one branch (recursive backtracker),
+  many fronts (Prim with several seeds, merged with union-find),
+  wandering paths (Wilson).
+- Cells are 24 logical pixels. Those within 20 logical pixels of the
+  content, and of the lock screen's line for notes, do not exist. Where
+  that cuts the grid apart each part gets its own maze and solution. A
+  note that still reaches cells covers them, on the lock screen with a
+  plain plate behind it.
+- Colours are mixed from the prompt's background towards its accent: 15 %
+  corridors, 35 % search, 60 % solution. The base colour is unchanged, so
+  the hidden mode is the plain screen.
+- Pacing: at most 20 updates a second. A commit of the maze asks for a
+  frame callback, and only from that callback is the next update timed.
+  With the display off none comes: no timer, no wake-up, and the maze
+  goes on from where it stood.
+- After 5 minutes without a key the solved maze stays; a key starts the
+  next. What is typed has no influence on it.
+- The first commit is the plain screen, so locking does not wait for the
+  maze. A changed size or scale, or the field moving to another output,
+  starts it over.
+- The switch key (`F2`) is taken before the field sees it and switches
+  every output until the screen goes away; the config sets the mode it
+  starts in ([config](config.md)).
+- A panic in the maze is caught and logged, and the screen goes on plain.
+- At 1920x1080 `locus-lock` takes 0.5 to 0.8 % of a core while animated
+  (release build), and wakes once a second for the clock when hidden.
 
 ## Security notes
 
