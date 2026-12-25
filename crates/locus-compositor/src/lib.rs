@@ -127,6 +127,9 @@ pub struct HeadlessSpec {
     pub polkit: ClientSpec,
     /// Runs unless the config turns the Secret Service off.
     pub secrets: ClientSpec,
+    /// Runs only for a config made by [`ValidConfig::for_greeter`], and
+    /// then the session ends with it.
+    pub greeter: ClientSpec,
     pub xwayland: XwaylandSpec,
     /// Where X locks and sockets go instead of `/tmp`, without an abstract
     /// socket.
@@ -150,6 +153,7 @@ impl HeadlessSpec {
             wallpaper: ClientSpec::Auto,
             polkit: ClientSpec::Auto,
             secrets: ClientSpec::Auto,
+            greeter: ClientSpec::Auto,
             xwayland: XwaylandSpec::Auto,
             x11_dir: None,
         }
@@ -378,11 +382,18 @@ impl Compositor {
         if let Some(log) = log {
             state.record(log);
         }
-        let supervisors = handoffs.supervisors(spec.bar, spec.wallpaper, spec.polkit, spec.secrets);
+        let supervisors = handoffs.supervisors(
+            spec.bar,
+            spec.wallpaper,
+            spec.polkit,
+            spec.secrets,
+            spec.greeter,
+        );
         state.bar = supervisors.bar;
         state.wallpaper = supervisors.wallpaper;
         state.polkit = supervisors.polkit;
         state.secrets = supervisors.secrets;
+        state.greeter = supervisors.greeter;
         #[cfg(feature = "xwayland")]
         {
             state.xwayland = xwayland::Xwayland::new(
@@ -421,15 +432,7 @@ impl Compositor {
 
         state.hide_timer()?;
 
-        for output in &spec.outputs {
-            state.add_output(output);
-        }
-        #[cfg(feature = "udev")]
-        state.udev_start();
-        #[cfg(feature = "udev")]
-        state.udev_activation_environment();
-        state.advertise_dmabuf();
-        state.clients_start();
+        state.begin(&spec.outputs)?;
         Ok(Self {
             event_loop,
             display,
@@ -474,7 +477,8 @@ impl Compositor {
     ///
     /// # Errors
     ///
-    /// When the event loop or the display fails.
+    /// When the event loop or the display fails, or the login screen's
+    /// greeter cannot run.
     pub fn run(mut self) -> Result<(), CompositorError> {
         info!(
             backend = self.state.backend.kind(),
@@ -489,7 +493,7 @@ impl Compositor {
         }
         self.state.finish_recording();
         info!("compositor exiting");
-        Ok(())
+        self.state.failure.take().map_or(Ok(()), Err)
     }
 
     /// One loop turn: event sources, client requests, frames for outputs
@@ -599,6 +603,8 @@ impl LocusState {
         self.bar.tick(now, session, &self.handle);
         self.polkit.tick(now, session, &self.handle);
         self.secrets.tick(now, session, &self.handle);
+        let end = self.greeter.tick(now, session, &self.handle);
+        self.greeter_ended(end);
         self.startup_check();
     }
 
@@ -618,6 +624,22 @@ impl LocusState {
         Ok(())
     }
 
+    /// Brings up the outputs, then the first-party clients.
+    fn begin(&mut self, outputs: &[OutputSpec]) -> Result<(), CompositorError> {
+        for output in outputs {
+            self.add_output(output);
+        }
+        #[cfg(feature = "udev")]
+        self.udev_start();
+        #[cfg(feature = "udev")]
+        if !self.greeter.ends_session() {
+            self.udev_activation_environment();
+        }
+        self.advertise_dmabuf();
+        self.clients_start();
+        self.failure.take().map_or(Ok(()), Err)
+    }
+
     /// The wallpaper, the bar, the polkit agent, then the Secret Service:
     /// all before autostart, which waits for the last.
     fn clients_start(&mut self) {
@@ -633,6 +655,8 @@ impl LocusState {
         self.bar.start(now, session, &self.handle);
         self.polkit.start(now, session, &self.handle);
         self.secrets.start(now, session, &self.handle);
+        let end = self.greeter.start(now, session, &self.handle);
+        self.greeter_ended(end);
         self.startup_wait();
     }
 }
@@ -1191,6 +1215,18 @@ mod test_support {
         pub fn secrets_restart_in(&self) -> Option<Duration> {
             let at = self.state.secrets.restart_at()?;
             Some(at.saturating_duration_since(self.state.clock.now()))
+        }
+
+        /// The running greeter's process id.
+        #[must_use]
+        pub fn greeter_pid(&self) -> Option<u32> {
+            self.state.greeter.pid()
+        }
+
+        /// Greeters spawned so far.
+        #[must_use]
+        pub fn greeter_spawns(&self) -> u32 {
+            self.state.greeter.spawns()
         }
 
         /// Autostart waits for the Secret Service.

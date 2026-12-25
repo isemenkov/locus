@@ -15,7 +15,7 @@ use std::time::{Duration, Instant};
 use locus_compositor::{
     BackendChoice, Compositor, CompositorError, HeadlessSpec, Layer, OutputSpec,
 };
-use locus_config::{Config, ConfigBuilder, KeyboardConfig};
+use locus_config::{Config, ConfigBuilder, KeyboardConfig, ValidConfig};
 use locus_core::{Clock, Logical, ManualClock, Rect, StateSnapshot, WindowId};
 use locus_ipc::LineBuffer;
 use serde_json::{Value, json};
@@ -156,6 +156,11 @@ impl Harness {
         Self::build(config, spec, None)
     }
 
+    /// The login screen of `config`.
+    pub(crate) fn try_greeter(config: Config, spec: HeadlessSpec) -> Result<Self, CompositorError> {
+        Self::build_with(config, spec, None, ValidConfig::for_greeter)
+    }
+
     /// Writes the session's event log to `log`.
     pub(crate) fn recording(config: Config, outputs: Vec<OutputSpec>, log: Box<dyn Write>) -> Self {
         let spec = HeadlessSpec {
@@ -170,9 +175,20 @@ impl Harness {
         spec: HeadlessSpec,
         log: Option<Box<dyn Write>>,
     ) -> Result<Self, CompositorError> {
-        let valid = config
-            .validate()
-            .unwrap_or_else(|errors| panic!("{errors}"));
+        Self::build_with(config, spec, log, |valid| valid)
+    }
+
+    fn build_with(
+        config: Config,
+        spec: HeadlessSpec,
+        log: Option<Box<dyn Write>>,
+        mode: impl FnOnce(ValidConfig) -> ValidConfig,
+    ) -> Result<Self, CompositorError> {
+        let valid = mode(
+            config
+                .validate()
+                .unwrap_or_else(|errors| panic!("{errors}")),
+        );
         let clock = Rc::new(ManualClock::new());
         let backend = BackendChoice::Headless(spec);
         let shared = Box::new(SharedClock(Rc::clone(&clock)));

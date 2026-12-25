@@ -9,8 +9,8 @@ use std::time::Duration;
 use common::{Harness, OUTPUT, config};
 use locus_compositor::{ClientSpec, HeadlessSpec, IpcSpec, OutputSpec, SocketSpec};
 use locus_config::{
-    BarConfig, BarHandoff, Config, ConfigBuilder, Polkit, PolkitHandoff, Secrets, SecretsHandoff,
-    SecretsMode, WallpaperHandoff,
+    BarConfig, BarHandoff, Config, ConfigBuilder, GreeterHandoff, Polkit, PolkitHandoff, Secrets,
+    SecretsHandoff, SecretsMode, WallpaperHandoff,
 };
 use locus_core::Command;
 
@@ -460,4 +460,118 @@ fn a_restarted_secret_service_does_not_run_autostart_again() {
     h.idle();
     assert_eq!(starts(&log), 1);
     kill(h.comp.secrets_pid().unwrap());
+}
+
+/// A harness in greeter mode running a `sh` script as the greeter.
+fn greeter(dir: &Path, body: &str) -> Harness {
+    try_greeter(command(&script(dir, "greeter", body))).unwrap()
+}
+
+fn try_greeter(spec: ClientSpec) -> Result<Harness, locus_compositor::CompositorError> {
+    Harness::try_greeter(
+        config().build(),
+        HeadlessSpec {
+            outputs: vec![OutputSpec::new(OUTPUT, 1920, 1080)],
+            greeter: spec,
+            ..HeadlessSpec::default()
+        },
+    )
+}
+
+/// Ticks until the running greeter is reaped.
+fn greeter_exits(h: &mut Harness) {
+    h.wait_for("the greeter to exit", |h| {
+        h.comp.tick();
+        h.comp.greeter_pid().is_none()
+    });
+}
+
+#[test]
+fn the_greeter_gets_its_handoff_and_runs_only_for_the_login_screen() {
+    let dir = tempfile::tempdir().unwrap();
+    let out = dir.path().join("handoff.json");
+    let body = format!(
+        "cat > '{0}.part' && mv '{0}.part' '{0}'; exec sleep 30",
+        out.display()
+    );
+    let mut h = greeter(dir.path(), &body);
+    h.wait_for("the hand-off", |_| out.exists());
+    let valid = config().build().validate().unwrap().for_greeter();
+    assert_eq!(
+        serde_json::from_slice::<GreeterHandoff>(&std::fs::read(&out).unwrap()).unwrap(),
+        GreeterHandoff::new(&valid, locus_ipc::PROTOCOL_VERSION)
+    );
+    assert_eq!(h.comp.greeter_spawns(), 1);
+    kill(h.comp.greeter_pid().unwrap());
+
+    let session = Harness::try_new(
+        config().build(),
+        HeadlessSpec {
+            greeter: command(&dir.path().join("greeter")),
+            ..HeadlessSpec::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(session.comp.greeter_spawns(), 0);
+}
+
+#[test]
+fn a_greeter_that_is_done_ends_the_compositor() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = greeter(dir.path(), "cat > /dev/null; exit 0");
+    greeter_exits(&mut h);
+    assert!(!h.comp.is_running());
+    h.comp.run().unwrap();
+}
+
+#[test]
+fn a_greeter_that_gives_up_fails_the_compositor() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = greeter(dir.path(), "cat > /dev/null; exit 3");
+    greeter_exits(&mut h);
+    assert!(!h.comp.is_running());
+    assert_eq!(h.comp.run().unwrap_err().code(), "greeter");
+}
+
+#[test]
+fn a_greeter_that_cannot_start_fails_the_compositor_at_once() {
+    let missing = ClientSpec::Command(Command::new(["/nonexistent/locus-greeter"]).unwrap());
+    for spec in [missing, ClientSpec::Disabled] {
+        let err = try_greeter(spec).err().unwrap();
+        assert_eq!(err.code(), "greeter", "{err}");
+    }
+}
+
+#[test]
+fn three_quick_exits_fail_the_compositor() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = greeter(dir.path(), "cat > /dev/null; exit 1");
+    for spawns in 1..=3 {
+        assert!(h.comp.is_running());
+        assert_eq!(h.comp.greeter_spawns(), spawns);
+        greeter_exits(&mut h);
+        h.clock.advance(Duration::from_secs(4));
+        h.comp.tick();
+    }
+    assert!(!h.comp.is_running());
+    assert_eq!(h.comp.greeter_spawns(), 3);
+    assert_eq!(h.comp.run().unwrap_err().code(), "greeter");
+}
+
+#[test]
+fn a_late_crash_restarts_the_greeter_and_starts_the_count_over() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = greeter(dir.path(), "cat > /dev/null; exec sleep 30");
+    for (ran, spawns) in [(1, 2), (1, 3), (10, 4), (1, 5), (1, 6)] {
+        h.clock.advance(Duration::from_secs(ran));
+        kill(h.comp.greeter_pid().unwrap());
+        greeter_exits(&mut h);
+        assert!(h.comp.is_running(), "after spawn {}", spawns - 1);
+        h.clock.advance(Duration::from_secs(30));
+        h.comp.tick();
+        assert_eq!(h.comp.greeter_spawns(), spawns);
+    }
+    kill(h.comp.greeter_pid().unwrap());
+    greeter_exits(&mut h);
+    assert!(!h.comp.is_running());
 }

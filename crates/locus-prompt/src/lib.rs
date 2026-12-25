@@ -1,6 +1,7 @@
 #![forbid(unsafe_code)]
 //! `locus-prompt`: the full-screen password card shared by Locus's
-//! first-party prompts, the polkit agent and the Secret Service.
+//! first-party prompts, the polkit agent, the Secret Service and the login
+//! screen.
 //!
 //! A prompt process runs [`ui::run`] with a [`Controller`]: while the
 //! controller shows a [`Card`], every output is dimmed by an `overlay`
@@ -12,10 +13,12 @@
 
 pub mod card;
 pub mod ipc;
+mod logo;
 pub mod secret;
 pub mod ui;
 
 pub use card::{Card, Field};
+pub use logo::Logo;
 pub use ui::keys::Key;
 pub use ui::paint::Theme;
 pub use ui::{Controller, Overlay, Settings, run};

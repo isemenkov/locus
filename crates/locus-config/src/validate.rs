@@ -28,8 +28,9 @@ const SCALE_STEP: f64 = 120.0;
 /// The only way to obtain one is through validation.
 #[derive(Debug)]
 pub struct ValidConfig {
-    config: Config,
-    rules: RuleSet,
+    pub(crate) config: Config,
+    pub(crate) rules: RuleSet,
+    pub(crate) greeter: bool,
 }
 
 /// Everything in a [`ValidConfig`] besides the window-management core's
@@ -229,6 +230,7 @@ impl Config {
                 Ok(ValidConfig {
                     config: self,
                     rules,
+                    greeter: false,
                 })
             }
             _ => Err(ConfigErrors(errors)),

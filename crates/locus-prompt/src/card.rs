@@ -1,7 +1,12 @@
 //! What a card shows, top-down: the padlock, the title, an optional
 //! message, detail lines, an optional identity line, one or more
 //! password fields, the keyboard layout with a Caps Lock warning, an
-//! error or info note, and the key hints.
+//! error or info note, and the key hints. A logo takes the padlock's
+//! place, above the card.
+
+use std::rc::Rc;
+
+use crate::Logo;
 
 /// One password field; its typed characters never show.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -21,6 +26,9 @@ impl Field {
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Card {
+    /// Drawn above the card instead of the padlock in it, on outputs high
+    /// enough for both.
+    pub logo: Option<Rc<Logo>>,
     pub title: String,
     /// Wrapped body text under the title.
     pub message: Option<String>,

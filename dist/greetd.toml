@@ -1,0 +1,11 @@
+# A greetd config for the Locus login screen. Copy it to
+# /etc/greetd/config.toml.
+
+[terminal]
+# The console the login screen and the session run on.
+vt = 1
+
+[default_session]
+# Falls back to agreety, greetd's text login, when the login screen fails.
+command = "locus-greeter-session"
+user = "greeter"

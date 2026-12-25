@@ -28,6 +28,7 @@ mod builder;
 mod config;
 mod error;
 pub mod format;
+mod greeter;
 mod input;
 mod keys;
 mod output;
@@ -49,6 +50,7 @@ pub use bar::{
 pub use builder::{App, ConfigBuilder, Example, Preset, RuleBuilder, Scratchpad, Width, cmd};
 pub use config::{Config, KeyboardConfig, WorkspaceDef, XwaylandConfig};
 pub use error::{ConfigError, ConfigErrorKind, ConfigErrors};
+pub use greeter::GreeterHandoff;
 pub use input::{
     AccelProfile, ClickMethod, CursorConfig, InputConfig, MouseConfig, TouchpadConfig,
 };

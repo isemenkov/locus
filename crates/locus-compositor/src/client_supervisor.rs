@@ -1,5 +1,6 @@
 //! Keeps a first-party client (`locus-bar`, `locus-wallpaper`,
-//! `locus-polkit`, `locus-secrets`) running beside the compositor.
+//! `locus-polkit`, `locus-secrets`, `locus-greeter`) running beside the
+//! compositor.
 //!
 //! The client is spawned like any child (so it gets `WAYLAND_DISPLAY`,
 //! `LOCUS_SOCKET` and `DISPLAY`) with its hand-off written to stdin as one
@@ -17,15 +18,22 @@
 //! exit (stdout closes), or 1 s by the compositor's clock, whichever comes
 //! first. A failed spawn or a disabled client opens no wait; restarts
 //! release nothing, since autostart already ran.
+//!
+//! `locus-greeter` runs alone, for the login screen, and the session ends
+//! with it: exit `0` (the user is logged in) stops the compositor. Exit
+//! `3`, a binary that is missing or does not start, and the third exit in
+//! a row within 10 s of its start stop it with an error, so whatever
+//! started the compositor can fall back to a text login.
 
 use std::io::{ErrorKind, Read, Write};
 use std::path::PathBuf;
-use std::process::{Child, ChildStdin, ChildStdout, Stdio};
+use std::process::{Child, ChildStdin, ChildStdout, ExitStatus, Stdio};
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use locus_config::{
-    BarHandoff, PolkitHandoff, SecretsHandoff, SecretsMode, ValidConfig, WallpaperHandoff,
+    BarHandoff, GreeterHandoff, PolkitHandoff, SecretsHandoff, SecretsMode, ValidConfig,
+    WallpaperHandoff,
 };
 use locus_core::{Action, Command};
 use serde::Serialize;
@@ -36,6 +44,7 @@ use smithay::reexports::rustix;
 use smithay::reexports::rustix::fs::OFlags;
 use tracing::{debug, error, info, warn};
 
+use crate::error::CompositorError;
 use crate::spawn;
 use crate::state::LocusState;
 
@@ -50,6 +59,11 @@ const INCOMPATIBLE: i32 = 3;
 pub(crate) const READY_LIMIT: Duration = Duration::from_secs(1);
 const READY_LINE: &[u8] = b"ready\n";
 
+/// A greeter that exits sooner than this after its start failed quickly;
+/// [`QUICK_EXITS`] of those in a row end the session.
+const QUICK: Duration = Duration::from_secs(10);
+const QUICK_EXITS: u32 = 3;
+
 /// Which binary the compositor runs for a first-party client.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub enum ClientSpec {
@@ -57,7 +71,7 @@ pub enum ClientSpec {
     #[default]
     Disabled,
     /// The client's environment variable (`LOCUS_BAR`, `LOCUS_WALLPAPER`,
-    /// `LOCUS_POLKIT`, `LOCUS_SECRETS`),
+    /// `LOCUS_POLKIT`, `LOCUS_SECRETS`, `LOCUS_GREETER_BIN`),
     /// else the binary of its name next to the running executable, else on
     /// `PATH`; none found is a warning, not an error.
     Auto,
@@ -91,6 +105,11 @@ pub(crate) const SECRETS: Client = Client {
     env: "LOCUS_SECRETS",
 };
 
+pub(crate) const GREETER: Client = Client {
+    name: "locus-greeter",
+    env: "LOCUS_GREETER_BIN",
+};
+
 /// The clients' hand-offs, taken from the config before it is split.
 #[derive(Debug)]
 pub(crate) struct Handoffs {
@@ -98,6 +117,7 @@ pub(crate) struct Handoffs {
     wallpaper: WallpaperHandoff,
     polkit: PolkitHandoff,
     secrets: SecretsHandoff,
+    greeter: Option<GreeterHandoff>,
 }
 
 /// One supervisor per first-party client.
@@ -107,6 +127,7 @@ pub(crate) struct Supervisors {
     pub(crate) wallpaper: ClientSupervisor,
     pub(crate) polkit: ClientSupervisor,
     pub(crate) secrets: ClientSupervisor,
+    pub(crate) greeter: ClientSupervisor,
 }
 
 impl Handoffs {
@@ -116,18 +137,23 @@ impl Handoffs {
             wallpaper: WallpaperHandoff::new(config, locus_ipc::PROTOCOL_VERSION),
             polkit: PolkitHandoff::new(config, locus_ipc::PROTOCOL_VERSION),
             secrets: SecretsHandoff::new(config, locus_ipc::PROTOCOL_VERSION),
+            greeter: config
+                .is_greeter()
+                .then(|| GreeterHandoff::new(config, locus_ipc::PROTOCOL_VERSION)),
         }
     }
 
     /// The bar when the config enables it, the wallpaper when the config
     /// names an image, the polkit agent when the config enables it, the
-    /// Secret Service unless its mode is off.
+    /// Secret Service unless its mode is off, the greeter only for the
+    /// login screen.
     pub(crate) fn supervisors(
         &self,
         bar: ClientSpec,
         wallpaper: ClientSpec,
         polkit: ClientSpec,
         secrets: ClientSpec,
+        greeter: ClientSpec,
     ) -> Supervisors {
         Supervisors {
             bar: ClientSupervisor::new(BAR, bar, self.bar.bar.enabled, &self.bar),
@@ -145,6 +171,8 @@ impl Handoffs {
                 &self.secrets,
             )
             .reporting_ready(),
+            greeter: ClientSupervisor::new(GREETER, greeter, self.greeter.is_some(), &self.greeter)
+                .ending_session(self.greeter.is_some()),
         }
     }
 }
@@ -160,6 +188,16 @@ pub(crate) struct ClientSupervisor {
     spawns: u32,
     /// Stdout is a pipe the client writes `ready` on.
     ready: bool,
+    /// The session ends with this client.
+    ends_session: bool,
+    quick_exits: u32,
+}
+
+/// How a client the session depends on ended it.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum End {
+    Done,
+    Failed(String),
 }
 
 impl ClientSupervisor {
@@ -205,7 +243,55 @@ impl ClientSupervisor {
             restart_at: None,
             spawns: 0,
             ready: false,
+            ends_session: false,
+            quick_exits: 0,
         }
+    }
+
+    fn ending_session(mut self, ends_session: bool) -> Self {
+        self.ends_session = ends_session;
+        self
+    }
+
+    /// The session is a login screen, which ends with this client.
+    #[cfg_attr(
+        not(feature = "udev"),
+        allow(dead_code, reason = "only a real session exports its environment")
+    )]
+    pub(crate) fn ends_session(&self) -> bool {
+        self.ends_session
+    }
+
+    /// `Some` when this client ends the session because nothing runs it
+    /// (any more).
+    fn unstarted(&self) -> Option<End> {
+        (self.ends_session && self.command.is_none()).then(|| {
+            End::Failed(format!(
+                "{} was not found or could not be started",
+                self.client.name
+            ))
+        })
+    }
+
+    /// What an exit with `status` after running `ran` means for the
+    /// session; `None` leaves the client to the restart rules.
+    fn ended(&mut self, status: ExitStatus, ran: Duration) -> Option<End> {
+        if !self.ends_session {
+            return None;
+        }
+        let name = self.client.name;
+        if status.success() {
+            return Some(End::Done);
+        }
+        if status.code() == Some(INCOMPATIBLE) {
+            return Some(End::Failed(format!("{name} gave up ({status})")));
+        }
+        self.quick_exits = if ran < QUICK { self.quick_exits + 1 } else { 0 };
+        (self.quick_exits >= QUICK_EXITS).then(|| {
+            End::Failed(format!(
+                "{name} exited {QUICK_EXITS} times right after its start ({status})"
+            ))
+        })
     }
 
     fn reporting_ready(mut self) -> Self {
@@ -218,15 +304,16 @@ impl ClientSupervisor {
         self.ready && self.child.is_some()
     }
 
-    /// Spawns the client now; its hand-off is written from `handle`.
+    /// Spawns the client now; its hand-off is written from `handle`. `Some`
+    /// when the session cannot go on without it.
     pub(crate) fn start(
         &mut self,
         now: Instant,
         session: spawn::Session<'_>,
         handle: &LoopHandle<'static, LocusState>,
-    ) {
+    ) -> Option<End> {
         let Some(command) = &self.command else {
-            return;
+            return self.unstarted();
         };
         let name = self.client.name;
         self.restart_at = None;
@@ -234,7 +321,7 @@ impl ClientSupervisor {
         let Some(mut child) = spawn::spawn_with(command, session, Stdio::piped(), stdout) else {
             error!("{name} could not be started; not running it this session");
             self.command = None;
-            return;
+            return self.unstarted();
         };
         if let Some(stdin) = child.stdin.take() {
             write_handoff(handle, stdin, Rc::clone(&self.handoff), name);
@@ -244,15 +331,17 @@ impl ClientSupervisor {
         }
         self.spawns += 1;
         self.child = Some((child, now));
+        None
     }
 
     /// Notices an exited client and restarts it when its delay has passed.
+    /// `Some` when the session ends with it.
     pub(crate) fn tick(
         &mut self,
         now: Instant,
         session: spawn::Session<'_>,
         handle: &LoopHandle<'static, LocusState>,
-    ) {
+    ) -> Option<End> {
         let name = self.client.name;
         if let Some((child, started)) = &mut self.child {
             match child.try_wait() {
@@ -260,15 +349,20 @@ impl ClientSupervisor {
                 Ok(Some(status)) => {
                     let started = *started;
                     self.child = None;
+                    let ran = now.saturating_duration_since(started);
+                    if let Some(end) = self.ended(status, ran) {
+                        self.command = None;
+                        return Some(end);
+                    }
                     if status.code() == Some(INCOMPATIBLE) {
                         error!(
                             %status,
                             "{name} does not match this compositor; not restarting it"
                         );
                         self.command = None;
-                        return;
+                        return None;
                     }
-                    if now.saturating_duration_since(started) >= HEALTHY {
+                    if ran >= HEALTHY {
                         self.delay = FIRST_DELAY;
                     }
                     warn!(%status, restart_in = ?self.delay, "{name} exited");
@@ -279,8 +373,9 @@ impl ClientSupervisor {
             }
         }
         if self.restart_at.is_some_and(|at| now >= at) {
-            self.start(now, session, handle);
+            return self.start(now, session, handle);
         }
+        None
     }
 
     #[cfg_attr(
@@ -405,6 +500,16 @@ pub(crate) struct Startup {
 }
 
 impl LocusState {
+    /// Stops the session when the greeter ended it.
+    pub(crate) fn greeter_ended(&mut self, end: Option<End>) {
+        match end {
+            Some(End::Done) => info!("logged in"),
+            Some(End::Failed(why)) => self.failure = Some(CompositorError::Greeter(why)),
+            None => return,
+        }
+        self.running = false;
+    }
+
     /// Opens the wait when the Secret Service was started and reports
     /// ready; checked again after [`READY_LIMIT`].
     pub(crate) fn startup_wait(&mut self) {

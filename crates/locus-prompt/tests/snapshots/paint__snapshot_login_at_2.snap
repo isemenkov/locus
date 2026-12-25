@@ -1,0 +1,6 @@
+---
+source: crates/locus-prompt/tests/paint.rs
+expression: "login_png(&login(), 620, 2.0)"
+extension: png
+snapshot_kind: binary
+---

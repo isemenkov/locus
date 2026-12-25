@@ -22,7 +22,7 @@ usage: cargo xtask <command>
 commands:
   lint    rustfmt check, clippy (-D warnings, all features and locus-bar
           without its default ones), dependency DAG check, the session
-          entry, its launcher and ci/hetzner.sh (desktop-file-validate,
+          entry, the launchers and ci/hetzner.sh (desktop-file-validate,
           shellcheck) when installed
   test    cargo nextest run + doctests (profile from NEXTEST_PROFILE)
   deny    cargo deny check
@@ -35,11 +35,10 @@ commands:
   run-nested  run locus with the default config, its bar, wallpaper, polkit
           and secrets clients in a winit window
   install [--prefix /usr/local] [--destdir DIR]
-          build locus, locus-bar, locus-wallpaper, locus-polkit, locus-secrets
-          and locusctl in release
-          and install them
-          with locus-session, the session entry, the portals file and the
-          licences
+          build locus, locus-bar, locus-wallpaper, locus-polkit,
+          locus-secrets, locus-greeter and locusctl in release and install
+          them with locus-session, locus-greeter-session, the session
+          entry, the portals file, a sample greetd config and the licences
   release-check [--tag vX] [--allow-dirty] [--no-ci]
           a clean tree, a dated CHANGELOG.md section for the workspace
           version with the IPC protocol version, every config-template tag

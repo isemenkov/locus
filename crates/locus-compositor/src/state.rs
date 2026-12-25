@@ -268,6 +268,9 @@ pub(crate) struct LocusState {
     pub(crate) wallpaper: ClientSupervisor,
     pub(crate) polkit: ClientSupervisor,
     pub(crate) secrets: ClientSupervisor,
+    pub(crate) greeter: ClientSupervisor,
+    /// Why the session ended by itself; [`crate::Compositor::run`] returns it.
+    pub(crate) failure: Option<CompositorError>,
     pub(crate) startup: Startup,
     #[cfg(feature = "xwayland")]
     pub(crate) xwayland: Option<crate::xwayland::Xwayland>,
@@ -419,6 +422,8 @@ impl LocusState {
             wallpaper: ClientSupervisor::none(client_supervisor::WALLPAPER),
             polkit: ClientSupervisor::none(client_supervisor::POLKIT),
             secrets: ClientSupervisor::none(client_supervisor::SECRETS),
+            greeter: ClientSupervisor::none(client_supervisor::GREETER),
+            failure: None,
             startup: Startup::default(),
             #[cfg(feature = "xwayland")]
             xwayland: None,

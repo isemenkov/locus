@@ -58,6 +58,8 @@ use crate::ipc::{Ipc, Update};
 
 const FLUSH_RETRY: Duration = Duration::from_millis(50);
 const FRAME: Duration = Duration::from_millis(16);
+/// How long the compositor has to act on [`Overlay::quit`].
+const QUIT_LIMIT: Duration = Duration::from_millis(500);
 const SCALE_DENOMINATOR: u32 = 120;
 
 /// The prompt's side of the overlay.
@@ -143,7 +145,7 @@ pub struct Overlay<C: Controller> {
     text: Text,
     anim: Anim,
     dirty: bool,
-    exit: Option<C::Error>,
+    exit: Option<Result<(), C::Error>>,
 }
 
 impl<C: Controller> std::fmt::Debug for Overlay<C> {
@@ -235,8 +237,8 @@ pub fn run<C: Controller>(
             info!(%err, "compositor gone");
             return Ok(());
         }
-        if let Some(err) = app.exit.take() {
-            return Err(err);
+        if let Some(result) = app.exit.take() {
+            return result;
         }
         if let Some(ipc) = &mut app.ipc {
             let updates = ipc.flush();
@@ -293,7 +295,26 @@ impl<C: Controller> Overlay<C> {
 
     /// Ends [`run`] with `err` after this dispatch.
     pub fn exit(&mut self, err: C::Error) {
-        self.exit = Some(err);
+        self.exit = Some(Err(err));
+    }
+
+    /// Asks the compositor to quit and ends [`run`] without an error: when
+    /// the compositor is gone, at once when it cannot be asked, or 500 ms
+    /// later.
+    pub fn quit(&mut self) {
+        if !self.ipc.as_mut().is_some_and(Ipc::quit) {
+            self.exit = Some(Ok(()));
+            return;
+        }
+        let timer = Timer::from_duration(QUIT_LIMIT);
+        let inserted = self.handle.insert_source(timer, |_, (), app: &mut Self| {
+            app.exit = Some(Ok(()));
+            TimeoutAction::Drop
+        });
+        if let Err(err) = inserted {
+            warn!(%err, "quit timer");
+            self.exit = Some(Ok(()));
+        }
     }
 
     #[must_use]

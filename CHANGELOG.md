@@ -7,6 +7,20 @@ pins one release through its `tag`; `locus-bar`, `locus-wallpaper` and
 `locus-polkit` must come from the same one. Every change has its own version; versions marked
 `(untagged)` have no tag and are reached only through a branch or commit.
 
+## [0.7.9] - 2026-12-25 (untagged)
+
+### Added
+
+- A login screen for [greetd](https://git.sr.ht/~kennylevinsen/greetd):
+  `locus-greeter` asks for the password on the card of the polkit agent,
+  under the Locus logo, and starts `locus-session` once greetd accepts
+  it. `locus-greeter-session` is the command for greetd's config; it falls
+  back to greetd's text login when the login screen cannot run. A sample
+  config is installed as `share/locus/greetd.toml`; nothing changes until
+  you set greetd up.
+- `LOCUS_GREETER=1` runs a config as the login screen: only its look,
+  keyboard, input and outputs, and no key that starts a program.
+
 ## [0.7.8] - 2026-12-25 (untagged)
 
 ### Changed

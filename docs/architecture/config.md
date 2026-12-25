@@ -142,6 +142,12 @@ fn config_is_valid() {
   `locus-secrets` as `SecretsHandoff { locus, protocol, mode,
   lock_on_session_lock, style }`, `style` the polkit settings'
   `PromptStyle`: one look for both cards ([secrets](secrets.md)).
+- **Login screen.** `ValidConfig::for_greeter()` keeps appearance,
+  keyboard, input, outputs and the keyboard layout bindings and turns
+  everything else off, naming each field so that a new one needs a
+  decision; `is_greeter()` tells the compositor. Handed to
+  `locus-greeter` as `GreeterHandoff { locus, protocol, style }`
+  ([login screen](greeter.md)). No config field of its own.
 - **Builder errors.** Builder methods take plain inputs and never fail or
   panic. Bad input (a pad name with a space, workspace `0`, proportion
   `1.5`, a malformed colour, an invalid rule name) is recorded with the

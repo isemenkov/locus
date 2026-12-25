@@ -20,6 +20,7 @@
 //! }
 //! ```
 
+use std::ffi::OsString;
 use std::fs::{File, OpenOptions, Permissions};
 use std::io::{BufWriter, Write};
 use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
@@ -64,6 +65,12 @@ pub use locus_config as config;
 /// `error[code]: message` and fails; a panic is logged with its location
 /// (and a backtrace with `RUST_BACKTRACE`) before the default report.
 ///
+/// `LOCUS_GREETER=1` runs the login screen instead of a session: only the
+/// config's look, keyboard, input and outputs, no program and no binding
+/// but the keyboard layout switches, and `locus-greeter`
+/// (`LOCUS_GREETER_BIN`, found like the others). It returns once a user has
+/// logged in, and fails when the login screen cannot run.
+///
 /// `LOCUS_RECORD=<path>` writes every window-management event of the
 /// session to `path` (created `0600`, truncated) for `cargo xtask replay`.
 /// The log contains window titles.
@@ -79,6 +86,11 @@ pub fn run(config: Config) -> ExitCode {
             );
             return ExitCode::FAILURE;
         }
+    };
+    let valid = if greeter_mode(|name| std::env::var_os(name)) {
+        valid.for_greeter()
+    } else {
+        valid
     };
     let filter = init_tracing();
     install_panic_hook();
@@ -99,6 +111,10 @@ pub fn run(config: Config) -> ExitCode {
             ExitCode::FAILURE
         }
     }
+}
+
+fn greeter_mode(var: impl Fn(&str) -> Option<OsString>) -> bool {
+    var("LOCUS_GREETER").is_some_and(|value| value == "1")
 }
 
 fn start(
@@ -200,6 +216,22 @@ fn install_panic_hook() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_1_selects_the_login_screen() {
+        for (value, greeter) in [
+            (Some("1"), true),
+            (Some("0"), false),
+            (Some(""), false),
+            (None, false),
+        ] {
+            let var = |name: &str| {
+                assert_eq!(name, "LOCUS_GREETER");
+                value.map(OsString::from)
+            };
+            assert_eq!(greeter_mode(var), greeter, "{value:?}");
+        }
+    }
 
     #[test]
     fn reload_filter_replaces_valid_filters_only() {

@@ -256,7 +256,7 @@ Config::builder()
 ## Starting Locus from a display manager
 
 `cargo xtask install` in a Locus checkout builds `locus`, `locus-bar`,
-`locus-wallpaper`, `locus-polkit`, `locus-secrets` and `locusctl` in release and installs them with the
+`locus-wallpaper`, `locus-polkit`, `locus-secrets`, `locus-greeter` and `locusctl` in release and installs them with the
 `locus-session` launcher, the session entry and the portals file (`--prefix`, default
 `/usr/local`; `--destdir` for packaging):
 
@@ -271,6 +271,10 @@ starts `$LOCUS_BIN` if set, else your compiled config
 it starts a D-Bus session bus when there is none and sends the output to
 the journal (`journalctl --user -t locus`), or to
 `$XDG_RUNTIME_DIR/locus.log` without systemd.
+
+Locus also has a login screen of its own for greetd, `locus-greeter`. It
+takes this config's look, keyboard, input and outputs, and no other part
+of it; the checkout's `README.md` tells how to set it up.
 
 ## Reporting a bug
 

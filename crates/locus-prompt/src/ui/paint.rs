@@ -2,15 +2,21 @@
 //! physical size. Layout is in logical pixels, multiplied by the scale.
 
 use locus_config::{Color, PromptStyle};
-use tiny_skia::{FillRule, LineCap, Paint, Path, PathBuilder, Pixmap, Stroke, Transform};
+use tiny_skia::{
+    FillRule, LineCap, Paint, Path, PathBuilder, Pixmap, PixmapPaint, Stroke, Transform,
+};
 
 use super::text::{Run, Text};
 use crate::card::Card;
+use crate::logo::Logo;
 
 const CARD_WIDTH: f32 = 460.0;
 const MARGIN: f32 = 16.0;
 const PADDING: f32 = 24.0;
 const ICON: f32 = 40.0;
+const ICON_GAP: f32 = 16.0;
+const LOGO_WIDTH: f32 = 640.0;
+const LOGO_GAP: f32 = 24.0;
 const FIELD_HEIGHT: f32 = 40.0;
 const FIELD_ICON: f32 = 16.0;
 const MESSAGE: f32 = 17.0;
@@ -151,16 +157,12 @@ impl Painter<'_> {
 
     fn blocks(&self, card: &Card) -> Vec<Block> {
         let text = self.theme.text;
-        let mut blocks = vec![
-            Block::Icon,
-            Block::Gap(16.0),
-            Block::Text {
-                text: card.title.clone(),
-                size: MESSAGE,
-                color: text,
-                wrap: true,
-            },
-        ];
+        let mut blocks = vec![Block::Text {
+            text: card.title.clone(),
+            size: MESSAGE,
+            color: text,
+            wrap: true,
+        }];
         if let Some(message) = &card.message {
             blocks.push(Block::Gap(8.0));
             blocks.push(Block::Text {
@@ -241,11 +243,25 @@ impl Painter<'_> {
         );
         let width = CARD_WIDTH.min(out_w - 2.0 * MARGIN).max(1.0);
         let inner = (width - 2.0 * PADDING).max(1.0);
-        let blocks = self.blocks(card);
-        let heights: Vec<f32> = blocks.iter().map(|b| self.height(b, inner)).collect();
-        let height = heights.iter().sum::<f32>() + 2.0 * PADDING;
+        let mut blocks = self.blocks(card);
+        let mut heights: Vec<f32> = blocks.iter().map(|b| self.height(b, inner)).collect();
+        let mut height = heights.iter().sum::<f32>() + 2.0 * PADDING;
         let left = ((out_w - width) / 2.0).round();
-        let top = ((out_h - height) / 2.0).max(0.0).round();
+        let logo = card.logo.as_deref().and_then(|logo| {
+            let w = LOGO_WIDTH.min(out_w - 2.0 * MARGIN).max(1.0);
+            let h = w * logo.aspect();
+            (h + LOGO_GAP + height + 2.0 * MARGIN <= out_h).then_some((logo, w, h))
+        });
+        let top = if let Some((logo, w, h)) = logo {
+            let top = ((out_h - h - LOGO_GAP - height) / 2.0).round();
+            self.logo(logo, (out_w - w) / 2.0, top, w, h);
+            (top + h + LOGO_GAP).round()
+        } else {
+            blocks.splice(0..0, [Block::Icon, Block::Gap(ICON_GAP)]);
+            heights.splice(0..0, [ICON, ICON_GAP]);
+            height += ICON + ICON_GAP;
+            ((out_h - height) / 2.0).max(0.0).round()
+        };
         let radius = self.theme.radius.max(0.0) * 1.5;
         self.fill(
             rounded(left, top, width, height, radius),
@@ -333,6 +349,30 @@ impl Painter<'_> {
                 color,
             );
         }
+    }
+
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "positions and sizes inside an output"
+    )]
+    fn logo(&mut self, logo: &Logo, x: f32, y: f32, width: f32, height: f32) {
+        let scale = self.scale;
+        let physical = |v: f32| (v * scale).round();
+        logo.with_scaled(
+            physical(width).max(1.0) as u32,
+            physical(height).max(1.0) as u32,
+            |image| {
+                self.pixmap.draw_pixmap(
+                    physical(x) as i32,
+                    physical(y) as i32,
+                    image.as_ref(),
+                    &PixmapPaint::default(),
+                    Transform::identity(),
+                    None,
+                );
+            },
+        );
     }
 
     /// A padlock centred on (`cx`, `cy`), `size` tall.

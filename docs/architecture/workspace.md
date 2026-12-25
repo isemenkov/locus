@@ -18,11 +18,14 @@ locus/
     locus-compositor/         Smithay adapter: event loop, backends, protocols, input, effect executor
     locus-bar/                bar client: widget engine, providers, layer-shell transport
     locus-wallpaper/          wallpaper client: per-workspace images on the background layer
-    locus-prompt/             full-screen password card shared by locus-polkit and locus-secrets
+    locus-prompt/             full-screen password card shared by locus-polkit, locus-secrets and locus-greeter
     locus-polkit/             polkit authentication agent
     locus-secrets/            Secret Service: encrypted keyrings for libsecret apps, unlock prompt
+    locus-greeter/            login screen: greetd client on the password card
     locus/                    composition root: `run(config)`, default config, `locus` binary
     locusctl/                 CLI binary over locus-ipc
+  assets/                     locus_logo.png, built into locus-greeter
+  dist/                       session and login screen launchers, session entry, portals file, sample greetd config
   config-template/            starter user-config crate (copied to ~/.config/locus); own [workspace],
                               tested by `cargo xtask template` against the checkout
   xtask/                      dev automation: lint, test, deny, deps (DAG check), snap, template, ci, run-nested, release-check, dist, bench, profile, mutants, mutants-due, mutants-summary, slow-tests
@@ -46,7 +49,8 @@ locus/
                        │             locus-wallpaper ┤
                        │             locus-prompt ───┘
                        │              ├── locus-polkit
-                       │              └── locus-secrets
+                       │              ├── locus-secrets
+                       │              └── locus-greeter
                      locus  (composition root)        locusctl ── locus-ipc
 ```
 
@@ -64,7 +68,8 @@ Resolved edges (the exact table lives in `xtask/src/deps.rs`):
 | `locus-wallpaper` | core, config, ipc |
 | `locus-prompt` | core, config, ipc |
 | `locus-polkit`, `locus-secrets` | core, config, ipc, prompt |
-| `locus` | core, config, compositor (the bar, the wallpaper, the polkit agent and the Secret Service are spawned by binary name, not linked) |
+| `locus-greeter` | config, ipc, prompt |
+| `locus` | core, config, compositor (the bar, the wallpaper, the polkit agent, the Secret Service and the greeter are spawned by binary name, not linked) |
 | `locusctl` | core, ipc |
 
 Rules (the morphly "only `pipeline` imports every stage" rule). Cargo only
@@ -88,6 +93,7 @@ dependencies, transitively (dev-dependencies are exempt):
   only `locus-bar`, `locus-polkit` and `locus-secrets` touch D-Bus,
   only `locus-bar` PipeWire/sysfs; only `locus-wallpaper` decodes
   images; only `locus-polkit` talks to polkit's PAM helper; only
+  `locus-greeter` talks to greetd; only
   `locus-secrets` holds cryptography. Without `gles`,
   `locus-render` is pure and builds with no Smithay.
 - Only the `locus` crate wires the compositor, the client supervisors, the IPC

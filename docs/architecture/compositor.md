@@ -59,7 +59,7 @@ locus-compositor/src/
   outputs.rs        pure: pick_mode, arrange, configured (output config over a backend's spec)
   pacing.rs         pure: per-output vblank pacing state (Idle / Pending { redraw } / Paused)
                     and the frame held for its vblank
-  client_supervisor.rs ClientSpec, Handoffs; spawns locus-bar, locus-wallpaper, locus-polkit and locus-secrets with
+  client_supervisor.rs ClientSpec, Handoffs; spawns locus-bar, locus-wallpaper, locus-polkit, locus-secrets and locus-greeter with
                     their hand-offs on stdin (non-blocking, written from a calloop source), restarts with backoff;
                     Startup: autostart held until locus-secrets reports ready
   frame_stats.rs    per-output ring of the last 600 frames: frame time and its parts, damaged share, layer count
@@ -382,7 +382,10 @@ locus-compositor/src/
   piped, gets its hand-off (`BarHandoff`, `WallpaperHandoff`,
   `PolkitHandoff`, `SecretsHandoff`) as one JSON object and stdin
   closed; the wallpaper starts first, then the bar, the agent and the
-  Secret Service, all before autostart.
+  Secret Service, all before autostart. A fifth, `HeadlessSpec.greeter`
+  (`LOCUS_GREETER_BIN`, `GreeterHandoff`), runs only for a
+  `ValidConfig::for_greeter` config, where the other four are off and
+  the activation environment is not exported.
 - **Autostart wait.** `Compositor::autostart` only asks while a wait is
   open; the event loop runs the autostart commands and start presets,
   in the same order, when it closes. Only `locus-secrets` opens one: its
@@ -396,7 +399,10 @@ locus-compositor/src/
 - **Supervision.** The 1 s tick notices an exit;
   restarts wait 1 s doubling to 30 s, reset after 60 s alive; exit code
   3 or a failed spawn stops that client's supervision. Times come from
-  the compositor clock.
+  the compositor clock. The compositor ends with the greeter: exit 0
+  stops it; exit 3, a failed spawn or three exits in a row within 10 s of
+  their start make `Compositor::new` or `run` return
+  `CompositorError::Greeter` ([login screen](greeter.md#supervision)).
 - **Windows.** A toplevel is announced (`WindowPending`) on its initial
   commit, before any buffer, with props from `xdg_toplevel` (`app_id`,
   `title`, `parent` resolved to a known `WindowId`, min/max size where

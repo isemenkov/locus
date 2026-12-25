@@ -45,13 +45,18 @@
   set font stack. `PolkitError`: `polkit_config`, `polkit_incompatible`,
   `polkit_agent_exists`, `polkit_no_session`, `polkit_authority_gone`,
   `dbus`, `wayland`, `io`, printed by `locus-polkit` the same way
-  ([polkit](polkit.md) for the exit codes).
+  ([polkit](polkit.md) for the exit codes). `GreeterError`:
+  `greeter_config`, `greeter_incompatible`, `greeter_no_greetd`,
+  `greeter_no_users`, `greeter_session_path`, `greeter_greetd_gone`,
+  `wayland`, `io`, printed by `locus-greeter`; the compositor's
+  `greeter` when the login screen cannot run
+  ([login screen](greeter.md#supervision)).
   Protocol mistakes of clients (a screencopy buffer of the wrong size, a
   power mode for a gone output) are per-request protocol events plus a
   `debug!`, never a `CompositorError`.
   `locus-ipc`: `ErrorCode` on the wire ([IPC](ipc.md)), `ClientError::code()` on the
   client side, printed by `locusctl` as `error[code]: message`.
-- Binaries (`locus`, `locusctl`, `locus-bar`, `locus-wallpaper`, `locus-polkit`, `xtask`): `anyhow` for
+- Binaries (`locus`, `locusctl`, `locus-bar`, `locus-wallpaper`, `locus-polkit`, `locus-greeter`, `xtask`): `anyhow` for
   propagation. `ConfigError` renders with rule/binding names so a failed
   `validate` reads like a compiler error.
 - `tracing` everywhere. Spans: `event{kind}` around each `State::handle`,

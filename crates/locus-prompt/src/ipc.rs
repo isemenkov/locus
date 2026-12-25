@@ -16,7 +16,7 @@ use std::os::unix::net::UnixStream;
 use std::path::PathBuf;
 use std::time::Duration;
 
-use locus_core::StateSnapshot;
+use locus_core::{Action, StateSnapshot};
 use locus_ipc::{
     Codec, Envelope, Event, JsonLines, KeyboardLayout, LineBuffer, Message, Request, Topic,
 };
@@ -131,6 +131,17 @@ impl Ipc {
         self.send(&Request::Subscribe { topics });
         self.request_state();
         self.flush();
+        true
+    }
+
+    /// Asks the compositor to quit; `false` when it is not connected.
+    pub fn quit(&mut self) -> bool {
+        if self.connection.is_none() {
+            return false;
+        }
+        self.send(&Request::Action {
+            action: Action::Quit,
+        });
         true
     }
 

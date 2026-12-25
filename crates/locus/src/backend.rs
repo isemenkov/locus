@@ -89,6 +89,7 @@ pub(crate) fn from_env() -> (Kind, BackendChoice) {
             wallpaper: ClientSpec::Auto,
             polkit: ClientSpec::Auto,
             secrets: ClientSpec::Auto,
+            greeter: ClientSpec::Auto,
             xwayland: XwaylandSpec::Auto,
             x11_dir: None,
         }),

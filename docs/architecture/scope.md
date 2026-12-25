@@ -15,6 +15,7 @@ Decisions already made in the design discussion, restated as constraints:
 | Config | dwl-style: Rust code compiled into the binary. |
 | State | Stateless across restarts; full workspace memory within a session. |
 | Visuals | Configurable gaps, borders, rounded corners, colours (manual or system theme). Short functional animations (100–200 ms). |
+| Login | greetd logs users in; Locus draws its login screen and holds no privilege. A login screen that fails falls back to a text login. |
 | IPC | Socket API + `locusctl` CLI; bar and scripts are clients. |
 
 The HCI evaluation flags "stateless vs. deep memory" as a contradiction. The

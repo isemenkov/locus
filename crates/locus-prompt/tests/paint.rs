@@ -1,9 +1,11 @@
 #![allow(clippy::unwrap_used, reason = "test fixtures")]
 
+use std::rc::Rc;
+
 use locus_config::Color;
 use locus_prompt::ui::paint::{Theme, paint};
 use locus_prompt::ui::text::Text;
-use locus_prompt::{Card, Field};
+use locus_prompt::{Card, Field, Logo};
 use tiny_skia::Pixmap;
 
 const FONT: &[u8] = include_bytes!(concat!(
@@ -178,4 +180,54 @@ fn a_second_field_makes_the_card_taller() {
             .count()
     };
     assert!(rows(&render(Some(&create()), 1.0)) > rows(&render(Some(&one), 1.0)) + 40);
+}
+
+const LOGO: &[u8] = include_bytes!("../../../assets/locus_logo.png");
+
+/// The login screen's card.
+fn login() -> Card {
+    Card {
+        logo: Some(Rc::new(Logo::from_png(LOGO).unwrap())),
+        title: "workstation".into(),
+        identity: Some("Log in as ann".into()),
+        fields: vec![Field::new("Password:")],
+        hints: "Enter: log in \u{b7} Esc: clear".into(),
+        layout: Some("us".into()),
+        ..Card::default()
+    }
+}
+
+fn login_png(card: &Card, height: u32, scale: f32) -> Vec<u8> {
+    let mut text = Text::from_fonts([FONT.to_vec()]);
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        clippy::cast_precision_loss,
+        reason = "small sizes"
+    )]
+    let (w, h) = ((800.0 * scale) as u32, (height as f32 * scale) as u32);
+    paint(w, h, scale, &theme(), Some(card), &mut text)
+        .unwrap()
+        .encode_png()
+        .unwrap()
+}
+
+#[test]
+fn snapshot_login() {
+    insta::assert_binary_snapshot!(".png", login_png(&login(), 620, 1.0));
+}
+
+#[test]
+fn snapshot_login_at_2() {
+    insta::assert_binary_snapshot!(".png", login_png(&login(), 620, 2.0));
+}
+
+#[test]
+fn a_low_output_shows_the_padlock_instead_of_the_logo() {
+    let plain = Card {
+        logo: None,
+        ..login()
+    };
+    assert_eq!(login_png(&login(), 420, 1.0), login_png(&plain, 420, 1.0));
+    assert_ne!(login_png(&login(), 620, 1.0), login_png(&plain, 620, 1.0));
 }

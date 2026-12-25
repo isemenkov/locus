@@ -6,12 +6,13 @@ use std::process::Command;
 
 use anyhow::{Context, Result, bail};
 
-const BINARIES: [&str; 6] = [
+const BINARIES: [&str; 7] = [
     "locus",
     "locus-bar",
     "locus-wallpaper",
     "locus-polkit",
     "locus-secrets",
+    "locus-greeter",
     "locusctl",
 ];
 
@@ -39,6 +40,12 @@ pub(crate) fn items(root: &Path, release: &Path) -> Vec<Item> {
     let dist = root.join("dist");
     items.extend([
         item(dist.join("locus-session"), "bin/locus-session", 0o755),
+        item(
+            dist.join("locus-greeter-session"),
+            "bin/locus-greeter-session",
+            0o755,
+        ),
+        item(dist.join("greetd.toml"), "share/locus/greetd.toml", 0o644),
         item(
             dist.join("locus.desktop"),
             "share/wayland-sessions/locus.desktop",
@@ -113,7 +120,7 @@ pub(crate) fn run(args: &[String]) -> Result<()> {
 }
 
 /// `desktop-file-validate` on the session entry and `shellcheck` on the
-/// session launcher and `ci/hetzner.sh`, each when installed. The entry's
+/// launchers of the session and the login screen and `ci/hetzner.sh`, each when installed. The entry's
 /// `DesktopNames` is not in the desktop entry spec but is what display
 /// managers read the desktop name from, so that one complaint is expected.
 pub(crate) fn lint_dist() -> Result<()> {
@@ -134,7 +141,11 @@ pub(crate) fn lint_dist() -> Result<()> {
         }
         Err(_) => println!("dist: desktop-file-validate not installed; locus.desktop not checked"),
     }
-    for script in ["dist/locus-session", "ci/hetzner.sh"] {
+    for script in [
+        "dist/locus-session",
+        "dist/locus-greeter-session",
+        "ci/hetzner.sh",
+    ] {
         match Command::new("shellcheck").arg(script).status() {
             Ok(status) if status.success() => println!("{script} passes shellcheck"),
             Ok(status) => bail!("shellcheck {script} failed ({status})"),
@@ -183,10 +194,13 @@ mod tests {
             tree,
             [
                 "644 usr/share/licenses/locus/LICENSE",
+                "644 usr/share/locus/greetd.toml",
                 "644 usr/share/wayland-sessions/locus.desktop",
                 "644 usr/share/xdg-desktop-portal/locus-portals.conf",
                 "755 usr/bin/locus",
                 "755 usr/bin/locus-bar",
+                "755 usr/bin/locus-greeter",
+                "755 usr/bin/locus-greeter-session",
                 "755 usr/bin/locus-polkit",
                 "755 usr/bin/locus-secrets",
                 "755 usr/bin/locus-session",

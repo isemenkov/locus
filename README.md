@@ -21,6 +21,8 @@ Rust crate you compile.
   way to gnome-keyring, KWallet or oo7-daemon when you have one
   (KeePassXC users turn it off, see the
   [config README](config-template/README.md#passwords-and-keyrings)).
+- **Login screen** (`locus-greeter`): the same password card at boot,
+  under [greetd](https://git.sr.ht/~kennylevinsen/greetd); optional.
 - **IPC** over a Unix socket, driven by `locusctl`.
 - **XWayland** through `xwayland-satellite`.
 
@@ -48,10 +50,50 @@ With a config crate in `~/.config/locus`, the installed `locus` is your
 config; without one it is the default. After editing it, run `make stage`
 and `sudo make install` again.
 
-This installs `locus`, `locus-bar`, `locus-wallpaper`, `locus-polkit`, `locus-secrets`, `locusctl`,
-`locus-session`, `share/wayland-sessions/locus.desktop` and the portal
-config. `locus-session` starts your compiled config
+This installs `locus`, `locus-bar`, `locus-wallpaper`, `locus-polkit`, `locus-secrets`, `locus-greeter`, `locusctl`,
+`locus-session`, `locus-greeter-session`, `share/wayland-sessions/locus.desktop`, the portal
+config and a sample greetd config. `locus-session` starts your compiled config
 (`~/.config/locus/target/release/my-locus`) when it exists, else `locus`.
+
+## Login screen
+
+Optional: boot into Locus's own login screen instead of the text console
+login. greetd checks the password and starts the session; Locus draws the
+screen. Nothing below happens by itself, and `make install` does not touch
+`/etc`. Go in this order, so a mistake cannot lock you out:
+
+1. Install greetd (Arch: `pacman -S greetd`, which also brings the text
+   login `agreety` and the `greeter` user) and Locus as above.
+2. Move variables your session needs from `~/.bash_profile` to
+   `~/.profile`: greetd reads only `/etc/profile` and `~/.profile`.
+3. Try it on a spare VT, from a root console (Ctrl+Alt+F3, log in, become
+   root) that stays open:
+
+   ```sh
+   sed 's/^vt = .*/vt = 7/' /usr/local/share/locus/greetd.toml > /root/greetd-try.toml
+   greetd --config /root/greetd-try.toml
+   ```
+
+   The login screen shows on VT 7. Log in, log out, then return with
+   Ctrl+Alt+F3 and stop greetd with Ctrl+C.
+4. Enable it:
+
+   ```sh
+   cp /etc/greetd/config.toml /etc/greetd/config.toml.orig
+   cp /usr/local/share/locus/greetd.toml /etc/greetd/config.toml
+   systemctl enable greetd
+   ```
+
+   If another display manager is enabled, disable it first.
+
+When the login screen cannot run, `agreety` asks on the console instead;
+the reason is in `journalctl -t locus-greeter`. The other consoles
+(Ctrl+Alt+F2 and up) keep their text login. To go back to the console
+login: `systemctl disable greetd`.
+
+The screen uses the installed `locus`, so run `make stage` and
+`sudo make install` after changing your config's outputs, keyboard or
+colours. Tab picks another user, Esc clears the field.
 
 ## Configure
 

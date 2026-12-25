@@ -1,0 +1,37 @@
+#!/bin/sh
+# The login screen, started by greetd as its default session.
+#
+# Runs the installed `locus` (beside this script, else on PATH) in greeter
+# mode. When that fails, agreety, greetd's text login, takes over, so a
+# broken login screen does not lock the machine. Output goes to the journal
+# as locus-greeter when systemd-cat exists.
+
+dir=$(dirname "$(readlink -f "$0")")
+if [ -x "$dir/locus" ]; then
+    bin=$dir/locus
+else
+    bin=locus
+fi
+if [ -x "$dir/locus-session" ]; then
+    session=$dir/locus-session
+else
+    session=locus-session
+fi
+
+set -- env LOCUS_GREETER=1 "$bin"
+if command -v systemd-cat >/dev/null 2>&1; then
+    set -- systemd-cat -t locus-greeter -- "$@"
+fi
+
+# In the background so that greetd's SIGTERM reaches it at once: a shell
+# runs its traps only after a foreground command ends.
+"$@" <&0 &
+pid=$!
+trap 'kill "$pid" 2>/dev/null; wait "$pid"; exit 0' TERM INT HUP
+wait "$pid"
+status=$?
+trap - TERM INT HUP
+
+[ "$status" -eq 0 ] && exit 0
+echo "The login screen failed (status $status); see journalctl -t locus-greeter." >&2
+exec agreety --cmd "$session"

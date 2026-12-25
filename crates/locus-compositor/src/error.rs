@@ -38,6 +38,8 @@ pub enum CompositorError {
         #[source]
         source: io::Error,
     },
+    #[error("the login screen cannot run: {0}")]
+    Greeter(String),
 }
 
 impl CompositorError {
@@ -53,6 +55,7 @@ impl CompositorError {
             Self::EventLoop(_) => "event_loop",
             Self::Session(_) => "session",
             Self::Ipc { .. } => "ipc",
+            Self::Greeter(_) => "greeter",
         }
     }
 }
