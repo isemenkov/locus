@@ -6,6 +6,12 @@
 //! exclusively; the others take none. All are destroyed when nothing is
 //! shown.
 //!
+//! In the [`Role::SessionLock`] the first shown prompt locks the session
+//! over `ext-session-lock-v1` and every output gets a lock surface. The
+//! compositor gives one of them the keyboard, the last clicked one, so
+//! keys count whichever surface has it. The lock waits up to 500 ms for
+//! the compositor's state, which names the focused output.
+//!
 //! One calloop loop runs Wayland, the IPC connection and whatever sources
 //! the prompt adds through `setup`. Buffers are the outputs' physical
 //! size, sharp at fractional scales through `wp_fractional_scale_v1` and
@@ -28,6 +34,10 @@ use smithay_client_toolkit::seat::keyboard::{
     KeyEvent, KeyboardHandler, Keysym, Modifiers, RawModifiers,
 };
 use smithay_client_toolkit::seat::{Capability, SeatHandler, SeatState};
+use smithay_client_toolkit::session_lock::{
+    SessionLock, SessionLockHandler, SessionLockState, SessionLockSurface,
+    SessionLockSurfaceConfigure,
+};
 use smithay_client_toolkit::shell::WaylandSurface;
 use smithay_client_toolkit::shell::wlr_layer::{
     Anchor, KeyboardInteractivity, Layer, LayerShell, LayerShellHandler, LayerSurface,
@@ -53,13 +63,15 @@ use super::keys::{self, Key};
 use super::paint::{self, Theme};
 use super::text::Text;
 use crate::WaylandError;
-use crate::card::Card;
+use crate::card::{Card, LockView};
 use crate::ipc::{Ipc, Update};
 
 const FLUSH_RETRY: Duration = Duration::from_millis(50);
 const FRAME: Duration = Duration::from_millis(16);
 /// How long the compositor has to act on [`Overlay::quit`].
 const QUIT_LIMIT: Duration = Duration::from_millis(500);
+/// How long a session lock waits for the compositor's state.
+const STATE_LIMIT: Duration = Duration::from_millis(500);
 const SCALE_DENOMINATOR: u32 = 120;
 
 /// The prompt's side of the overlay.
@@ -76,25 +88,89 @@ pub trait Controller: Sized + 'static {
 
     fn key(ui: &mut Overlay<Self>, key: Key);
 
+    /// The lock screen on every output; only in [`Role::SessionLock`].
+    fn lock_view(&self) -> Option<LockView> {
+        None
+    }
+
+    /// The compositor locked the session for this client, or refused to;
+    /// only in [`Role::SessionLock`].
+    fn lock_answered(ui: &mut Overlay<Self>, granted: bool) {
+        let _ = (ui, granted);
+    }
+
     /// The session was locked or unlocked; only with [`Settings::lock`].
     fn locked(ui: &mut Overlay<Self>, locked: bool) {
         let _ = (ui, locked);
     }
 }
 
+/// What the prompt's surfaces are to the compositor.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Role {
+    /// Layers above every window while a prompt is shown.
+    Overlay,
+    /// The session lock, from the first shown prompt to
+    /// [`Overlay::unlock_session`].
+    SessionLock,
+}
+
 #[derive(Debug)]
 pub struct Settings {
     /// The layer namespace the compositor recognises the prompt by.
     pub namespace: &'static str,
+    pub role: Role,
     pub theme: Theme,
     pub text: Text,
     /// Follow the session lock over IPC.
     pub lock: bool,
 }
 
+/// What makes surfaces for the outputs.
+enum Shell {
+    Layer(LayerShell),
+    Lock {
+        manager: SessionLockState,
+        /// Set once the lock was asked for.
+        lock: Option<SessionLock>,
+        /// When the wait for the compositor's state began.
+        waiting: Option<Instant>,
+    },
+}
+
+#[derive(PartialEq)]
+enum RoleSurface {
+    Layer(LayerSurface),
+    Lock(LockSurface),
+}
+
+struct LockSurface(SessionLockSurface);
+
+impl PartialEq for LockSurface {
+    fn eq(&self, other: &Self) -> bool {
+        self.0.wl_surface() == other.0.wl_surface()
+    }
+}
+
+impl RoleSurface {
+    fn wl_surface(&self) -> &wl_surface::WlSurface {
+        match self {
+            Self::Layer(layer) => layer.wl_surface(),
+            Self::Lock(lock) => lock.0.wl_surface(),
+        }
+    }
+
+    /// A lock surface has no such setting: the compositor chooses.
+    fn set_keyboard(&self, card: bool) {
+        if let Self::Layer(layer) = self {
+            layer.set_keyboard_interactivity(interactivity(card));
+        }
+    }
+}
+
 struct Surface {
     output: wl_output::WlOutput,
-    layer: LayerSurface,
+    role: RoleSurface,
     fractional: Option<(WpFractionalScaleV1, WpViewport)>,
     pool: Option<SlotPool>,
     /// Logical; `(0, 0)` until the first configure.
@@ -102,6 +178,9 @@ struct Surface {
     /// In 120ths.
     scale: u32,
     card: bool,
+    /// Not drawn since its size, scale or content changed. The card's
+    /// changes and animations are the overlay's `dirty` and `anim`.
+    dirty: bool,
 }
 
 impl Drop for Surface {
@@ -124,7 +203,7 @@ pub struct Overlay<C: Controller> {
     registry: RegistryState,
     outputs: OutputState,
     compositor: CompositorState,
-    layer_shell: LayerShell,
+    shell: Shell,
     shm: Shm,
     seat: SeatState,
     keyboard: Option<wl_keyboard::WlKeyboard>,
@@ -183,8 +262,17 @@ pub fn run<C: Controller>(
 
     let compositor = CompositorState::bind(&globals, &qh)
         .map_err(|_| WaylandError("no wl_compositor".into()))?;
-    let layer_shell = LayerShell::bind(&globals, &qh)
-        .map_err(|_| WaylandError("no zwlr_layer_shell_v1".into()))?;
+    let shell = match settings.role {
+        Role::Overlay => Shell::Layer(
+            LayerShell::bind(&globals, &qh)
+                .map_err(|_| WaylandError("no zwlr_layer_shell_v1".into()))?,
+        ),
+        Role::SessionLock => Shell::Lock {
+            manager: SessionLockState::new(&globals, &qh),
+            lock: None,
+            waiting: None,
+        },
+    };
     let shm = Shm::bind(&globals, &qh).map_err(|_| WaylandError("no wl_shm".into()))?;
     setup(&handle)?;
 
@@ -197,7 +285,7 @@ pub fn run<C: Controller>(
         registry: RegistryState::new(&globals),
         outputs: OutputState::new(&globals, &qh),
         compositor,
-        layer_shell,
+        shell,
         shm,
         seat: SeatState::new(&globals, &qh),
         keyboard: None,
@@ -222,7 +310,7 @@ pub fn run<C: Controller>(
 
     loop {
         let now = Instant::now();
-        let timeout = if app.anim.running(now) {
+        let timeout = if app.anim.running(now) || app.awaiting_state() {
             Some(FRAME)
         } else {
             app.ipc
@@ -238,6 +326,10 @@ pub fn run<C: Controller>(
             return Ok(());
         }
         if let Some(result) = app.exit.take() {
+            if let Shell::Lock { .. } = app.shell {
+                // An unlock must have arrived before the connection closes.
+                let _ = conn.roundtrip();
+            }
             return result;
         }
         if let Some(ipc) = &mut app.ipc {
@@ -291,6 +383,38 @@ impl<C: Controller> Overlay<C> {
     /// The card changed and is drawn again.
     pub fn changed(&mut self) {
         self.dirty = true;
+    }
+
+    /// Every surface is drawn again: the [`LockView`] changed.
+    pub fn changed_everywhere(&mut self) {
+        for surface in &mut self.surfaces {
+            surface.dirty = true;
+        }
+    }
+
+    /// Unlocks the session and ends [`run`] without an error. Only after
+    /// [`Controller::lock_answered`] granted the lock: before that the
+    /// protocol has no unlock, and the session stays locked.
+    pub fn unlock_session(&mut self) {
+        if let Shell::Lock {
+            lock: Some(lock), ..
+        } = &self.shell
+        {
+            lock.unlock();
+        }
+        self.exit = Some(Ok(()));
+    }
+
+    /// The lock waits for the compositor's state.
+    fn awaiting_state(&self) -> bool {
+        matches!(
+            self.shell,
+            Shell::Lock {
+                lock: None,
+                waiting: Some(_),
+                ..
+            }
+        )
     }
 
     /// Ends [`run`] with `err` after this dispatch.
@@ -441,6 +565,35 @@ impl<C: Controller> Overlay<C> {
             .or_else(|| outputs.first().map(|(o, _)| o.clone()))
     }
 
+    /// In [`Role::SessionLock`], asks for the lock once the focused output
+    /// is known or the wait for it is over. `false` while there is none.
+    fn lock_session(&mut self, qh: &QueueHandle<Self>) -> bool {
+        let known = self.snapshot.is_some() || self.ipc.is_none();
+        let Shell::Lock {
+            manager,
+            lock,
+            waiting,
+        } = &mut self.shell
+        else {
+            return true;
+        };
+        if lock.is_some() {
+            return true;
+        }
+        let since = *waiting.get_or_insert_with(Instant::now);
+        if !known && since.elapsed() < STATE_LIMIT {
+            return false;
+        }
+        if let Ok(asked) = manager.lock(qh) {
+            *lock = Some(asked);
+            return true;
+        }
+        self.exit = Some(Err(
+            WaylandError("no ext_session_lock_manager_v1".into()).into()
+        ));
+        false
+    }
+
     /// Creates or destroys surfaces to match the shown prompt.
     fn sync(&mut self, qh: &QueueHandle<Self>) {
         let shown = self.controller.shown();
@@ -450,6 +603,9 @@ impl<C: Controller> Overlay<C> {
                 self.surfaces.clear();
             }
             self.shown = None;
+            return;
+        }
+        if !self.lock_session(qh) {
             return;
         }
         let outputs = self.named_outputs();
@@ -472,10 +628,8 @@ impl<C: Controller> Overlay<C> {
             if let Some(surface) = self.surfaces.iter_mut().find(|s| s.output == *output) {
                 if surface.card != is_card {
                     surface.card = is_card;
-                    surface
-                        .layer
-                        .set_keyboard_interactivity(interactivity(is_card));
-                    self.dirty = true;
+                    surface.role.set_keyboard(is_card);
+                    surface.dirty = true;
                 }
             } else {
                 self.create_surface(qh, output, is_card);
@@ -496,36 +650,48 @@ impl<C: Controller> Overlay<C> {
                 f.viewporter.get_viewport(&wl, qh, Global),
             )
         });
-        let layer = self.layer_shell.create_layer_surface(
-            qh,
-            wl,
-            Layer::Overlay,
-            Some(self.namespace),
-            Some(output),
-        );
-        layer.set_anchor(Anchor::TOP | Anchor::BOTTOM | Anchor::LEFT | Anchor::RIGHT);
-        layer.set_size(0, 0);
-        layer.set_exclusive_zone(-1);
-        layer.set_keyboard_interactivity(interactivity(card));
         if fractional.is_none() {
-            layer.wl_surface().set_buffer_scale(integer);
+            wl.set_buffer_scale(integer);
         }
-        layer.commit();
+        let role = match &self.shell {
+            Shell::Layer(shell) => {
+                let layer = shell.create_layer_surface(
+                    qh,
+                    wl,
+                    Layer::Overlay,
+                    Some(self.namespace),
+                    Some(output),
+                );
+                layer.set_anchor(Anchor::TOP | Anchor::BOTTOM | Anchor::LEFT | Anchor::RIGHT);
+                layer.set_size(0, 0);
+                layer.set_exclusive_zone(-1);
+                layer.set_keyboard_interactivity(interactivity(card));
+                layer.commit();
+                RoleSurface::Layer(layer)
+            }
+            // Its first commit must follow the first configure.
+            Shell::Lock {
+                lock: Some(lock), ..
+            } => RoleSurface::Lock(LockSurface(lock.create_lock_surface(wl, output, qh))),
+            Shell::Lock { lock: None, .. } => return,
+        };
         debug!(card, "prompt surface created");
         self.surfaces.push(Surface {
             output: output.clone(),
-            layer,
+            role,
             fractional,
             pool: None,
             size: (0, 0),
             scale: u32::try_from(integer).unwrap_or(1) * SCALE_DENOMINATOR,
             card,
+            dirty: true,
         });
     }
 
     fn redraw(&mut self) {
         let now = Instant::now();
-        if !self.dirty && !self.anim.running(now) {
+        let card_dirty = self.dirty || self.anim.running(now);
+        if !card_dirty && !self.surfaces.iter().any(|s| s.dirty) {
             return;
         }
         self.dirty = false;
@@ -536,7 +702,11 @@ impl<C: Controller> Overlay<C> {
         card.caps_lock = self.modifiers.caps_lock;
         card.pulse = self.anim.pulse_at(now);
         card.shake = self.anim.shake_at(now);
+        let view = self.controller.lock_view();
         for surface in &mut self.surfaces {
+            if !(surface.dirty || (surface.card && card_dirty)) {
+                continue;
+            }
             let (lw, lh) = surface.size;
             if lw == 0 || lh == 0 {
                 continue;
@@ -544,14 +714,13 @@ impl<C: Controller> Overlay<C> {
             let (w, h) = (physical(lw, surface.scale), physical(lh, surface.scale));
             #[expect(clippy::cast_precision_loss, reason = "a scale in 120ths")]
             let scale = surface.scale as f32 / SCALE_DENOMINATOR as f32;
-            let Some(pixmap) = paint::paint(
-                w,
-                h,
-                scale,
-                &self.theme,
-                surface.card.then_some(&card),
-                &mut self.text,
-            ) else {
+            let card = surface.card.then_some(&card);
+            let (theme, text) = (&self.theme, &mut self.text);
+            let painted = match &view {
+                Some(view) => paint::paint_lock(w, h, scale, theme, view, card, text),
+                None => paint::paint(w, h, scale, theme, card, text),
+            };
+            let Some(pixmap) = painted else {
                 continue;
             };
             let pixels = paint::argb(&pixmap);
@@ -578,7 +747,7 @@ impl<C: Controller> Overlay<C> {
                     continue;
                 }
             };
-            let wl = surface.layer.wl_surface();
+            let wl = surface.role.wl_surface();
             if let Some((_, viewport)) = &surface.fractional {
                 viewport.set_destination(
                     i32::try_from(lw).unwrap_or(i32::MAX),
@@ -590,14 +759,31 @@ impl<C: Controller> Overlay<C> {
                 warn!(%err, "prompt buffer attach");
                 continue;
             }
-            surface.layer.commit();
+            wl.commit();
+            surface.dirty = false;
         }
     }
 
     fn surface_of(&mut self, wl: &wl_surface::WlSurface) -> Option<&mut Surface> {
-        self.surfaces
-            .iter_mut()
-            .find(|s| s.layer.wl_surface() == wl)
+        self.surfaces.iter_mut().find(|s| s.role.wl_surface() == wl)
+    }
+
+    /// `role` got a size; a zero one means the output's.
+    fn configured(&mut self, role: &RoleSurface, (mut w, mut h): (u32, u32)) {
+        let Some(surface) = self.surfaces.iter_mut().find(|s| s.role == *role) else {
+            return;
+        };
+        if (w == 0 || h == 0)
+            && let Some((lw, lh)) = self
+                .outputs
+                .info(&surface.output)
+                .and_then(|info| info.logical_size)
+        {
+            w = u32::try_from(lw).unwrap_or(0);
+            h = u32::try_from(lh).unwrap_or(0);
+        }
+        surface.size = (w, h);
+        surface.dirty = true;
     }
 
     fn press(&mut self, event: &KeyEvent) {
@@ -671,7 +857,7 @@ impl<C: Controller> Dispatch2<WpFractionalScaleV1, Overlay<C>> for ScaleData {
             && let Some(surface) = app.surface_of(&self.0)
         {
             surface.scale = scale.max(1);
-            app.dirty = true;
+            surface.dirty = true;
         }
     }
 }
@@ -688,9 +874,9 @@ impl<C: Controller> CompositorHandler for Overlay<C> {
             && surface.fractional.is_none()
         {
             let factor = factor.max(1);
-            surface.layer.wl_surface().set_buffer_scale(factor);
+            surface.role.wl_surface().set_buffer_scale(factor);
             surface.scale = u32::try_from(factor).unwrap_or(1) * SCALE_DENOMINATOR;
-            self.dirty = true;
+            surface.dirty = true;
         }
     }
 
@@ -745,7 +931,8 @@ impl<C: Controller> OutputHandler for Overlay<C> {
 
 impl<C: Controller> LayerShellHandler for Overlay<C> {
     fn closed(&mut self, _: &Connection, _: &QueueHandle<Self>, layer: &LayerSurface) {
-        self.surfaces.retain(|s| s.layer != *layer);
+        let closed = RoleSurface::Layer(layer.clone());
+        self.surfaces.retain(|s| s.role != closed);
     }
 
     fn configure(
@@ -756,21 +943,29 @@ impl<C: Controller> LayerShellHandler for Overlay<C> {
         configure: LayerSurfaceConfigure,
         _: u32,
     ) {
-        let Some(surface) = self.surfaces.iter_mut().find(|s| s.layer == *layer) else {
-            return;
-        };
-        let (mut w, mut h) = configure.new_size;
-        if (w == 0 || h == 0)
-            && let Some((lw, lh)) = self
-                .outputs
-                .info(&surface.output)
-                .and_then(|info| info.logical_size)
-        {
-            w = u32::try_from(lw).unwrap_or(0);
-            h = u32::try_from(lh).unwrap_or(0);
-        }
-        surface.size = (w, h);
-        self.dirty = true;
+        self.configured(&RoleSurface::Layer(layer.clone()), configure.new_size);
+    }
+}
+
+impl<C: Controller> SessionLockHandler for Overlay<C> {
+    fn locked(&mut self, _: &Connection, _: &QueueHandle<Self>, _: SessionLock) {
+        C::lock_answered(self, true);
+    }
+
+    fn finished(&mut self, _: &Connection, _: &QueueHandle<Self>, _: SessionLock) {
+        C::lock_answered(self, false);
+    }
+
+    fn configure(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        surface: SessionLockSurface,
+        configure: SessionLockSurfaceConfigure,
+        _: u32,
+    ) {
+        let role = RoleSurface::Lock(LockSurface(surface));
+        self.configured(&role, configure.new_size);
     }
 }
 

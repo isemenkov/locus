@@ -84,6 +84,8 @@ pub(crate) enum ActionCmd {
     NextKeyboardLayout,
     /// Switch the keyboard to its previous layout
     PrevKeyboardLayout,
+    /// Start the lock screen (`locusctl lock` also waits for it)
+    Lock,
     /// End the session
     Quit,
     #[command(about = r#"Any action as JSON, e.g. '{"type":"focus_next"}'"#)]
@@ -146,6 +148,7 @@ impl From<ActionCmd> for Action {
             ActionCmd::PowerOutputs { state } => Self::PowerOutputs(state == Power::On),
             ActionCmd::NextKeyboardLayout => Self::NextKeyboardLayout,
             ActionCmd::PrevKeyboardLayout => Self::PrevKeyboardLayout,
+            ActionCmd::Lock => Self::Lock,
             ActionCmd::Quit => Self::Quit,
             ActionCmd::Json { action } => action,
         }

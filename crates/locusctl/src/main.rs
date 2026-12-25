@@ -10,12 +10,16 @@ use std::fmt;
 use std::io::{self, Write};
 use std::path::PathBuf;
 use std::process::ExitCode;
+use std::time::{Duration, Instant};
 
 use clap::{Parser, Subcommand};
 use locus_core::Action;
-use locus_ipc::{Client, ClientError, Message, Request, Topic};
+use locus_ipc::{Client, ClientError, ErrorCode, Event, Message, Request, Topic};
 
 use crate::action::ActionCmd;
+
+/// How long `lock` waits for every output to show the lock screen.
+const LOCK_LIMIT: Duration = Duration::from_secs(5);
 
 #[derive(Debug, Parser)]
 #[command(
@@ -53,6 +57,12 @@ enum Cmd {
         #[command(subcommand)]
         action: ActionCmd,
     },
+    /// Lock the screen and return once every display shows it, or at once
+    /// when it is locked already
+    ///
+    /// For `swayidle`'s `before-sleep`. Exit status 1 when the screen is
+    /// not locked within 5 seconds.
+    Lock,
     /// Print events as JSON lines until the session ends
     Subscribe {
         #[arg(
@@ -104,6 +114,8 @@ enum Error {
     Client(ClientError),
     /// The server answered with a message the request does not expect.
     UnexpectedReply(&'static str),
+    /// `lock` saw no locked screen in time.
+    NotLocked,
     Stdout(io::Error),
 }
 
@@ -112,6 +124,7 @@ impl Error {
         match self {
             Self::Client(err) => err.code(),
             Self::UnexpectedReply(_) => "unexpected_reply",
+            Self::NotLocked => "not_locked",
             Self::Stdout(_) => "stdout",
         }
     }
@@ -122,6 +135,11 @@ impl fmt::Display for Error {
         match self {
             Self::Client(err) => err.fmt(f),
             Self::UnexpectedReply(kind) => write!(f, "the server replied with {kind:?}"),
+            Self::NotLocked => write!(
+                f,
+                "the screen was not locked within {} seconds; the log of Locus says why",
+                LOCK_LIMIT.as_secs()
+            ),
             Self::Stdout(err) => write!(f, "writing to stdout: {err}"),
         }
     }
@@ -223,6 +241,7 @@ fn run(cli: Cli, out: &mut impl Write) -> Result<(), Error> {
                 other => return Err(unexpected(&other)),
             }
         }
+        Cmd::Lock => lock(&mut client, LOCK_LIMIT)?,
         Cmd::BarText { name, text } => {
             let text = (!text.is_empty()).then(|| text.join(" "));
             match client.request(&Request::SetBarText { name, text })? {
@@ -248,6 +267,30 @@ fn run(cli: Cli, out: &mut impl Write) -> Result<(), Error> {
         }
     }
     Ok(())
+}
+
+/// Subscribes first, so the event cannot be missed. The compositor refuses
+/// the action with `locked` only once every output shows the lock.
+fn lock(client: &mut Client, limit: Duration) -> Result<(), Error> {
+    let deadline = Instant::now() + limit;
+    client.request(&Request::Subscribe {
+        topics: vec![Topic::Lock],
+    })?;
+    let action = Action::Lock;
+    match client.request(&Request::Action { action }) {
+        Ok(Message::Ok) => {}
+        Ok(other) => return Err(unexpected(&other)),
+        Err(ClientError::Remote(err)) if err.code == ErrorCode::Locked => return Ok(()),
+        Err(err) => return Err(err.into()),
+    }
+    loop {
+        let left = deadline.saturating_duration_since(Instant::now());
+        match client.event_within(left)? {
+            Some(Event::LockChanged { locked: true }) => return Ok(()),
+            Some(_) => {}
+            None => return Err(Error::NotLocked),
+        }
+    }
 }
 
 fn unexpected(message: &Message) -> Error {

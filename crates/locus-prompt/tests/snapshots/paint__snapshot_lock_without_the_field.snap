@@ -1,0 +1,6 @@
+---
+source: crates/locus-prompt/tests/paint.rs
+expression: "lock_png(None, 500, 1.0)"
+extension: png
+snapshot_kind: binary
+---

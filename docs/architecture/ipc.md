@@ -63,7 +63,8 @@ pub struct IpcError { pub code: ErrorCode, pub message: String }   // "{code}: {
   with wrong fields), `unknown_request`, `unsupported_version`,
   `request_too_large` (connection closed after the reply), `no_output`
   (action needs an output and none is connected), `locked` (the session
-  is locked; only `power_outputs` runs), `internal` (reserved).
+  is locked; only `power_outputs` runs), `internal` (the lock screen
+  could not be started).
   `decode_request` classifies a line in that precedence and returns the
   `id` when it could be read; malformed lines keep the connection open,
   blank lines are ignored. Scripts match codes, never message text.
@@ -112,8 +113,9 @@ pub struct IpcError { pub code: ErrorCode, pub message: String }   // "{code}: {
   `PROTOCOL_VERSION` bump.
 - **Session lock** (change 061). `state` carries `locked` (a screen
   locker holds the session; `false` when an older compositor leaves it
-  out); `lock` and `unlock` of `ext_session_lock_v1` send
-  `lock_changed {locked}` (topic `lock`). `locus-secrets` follows it to
+  out). `lock_changed {locked}` (topic `lock`) is sent with `true` once
+  every powered output shows the lock, a moment after `state.locked`
+  turned true (change 072), and with `false` on the unlock. `locus-secrets` follows it to
   lock its keyrings. Additive: no `PROTOCOL_VERSION` bump.
 - **Frame statistics** (step 16). `frame_stats {reset}` replies
   `frame_stats {outputs}`: per output in connection order its name,
@@ -140,8 +142,14 @@ pub struct IpcError { pub code: ErrorCode, pub message: String }   // "{code}: {
   review means a protocol change, so `PROTOCOL_VERSION` is bumped
   deliberately when a field is renamed or removed (including in
   `locus-core`'s `Action` and snapshots, which are serialized as-is).
+- **Locking** (change 072). The `lock` action starts the lock screen and
+  replies `ok` before anything is locked; it is refused with `locked`
+  only once every output shows the lock. So `locusctl lock` subscribes to
+  `lock`, sends the action, and returns on `locked` or on the event;
+  after 5 s it fails with `not_locked`. `Client::event_within` is the
+  wait with a deadline.
 - **`locusctl`** (`clap` derive): `locusctl [--socket PATH] [--json]
-  <version|state|workspaces|windows|debug state|debug frames [--reset]|debug log [FILTER]|action …|subscribe
+  <version|state|workspaces|windows|debug state|debug frames [--reset]|debug log [FILTER]|action …|lock|subscribe
   TOPIC…|bar-text NAME [TEXT…]|bar-texts>`. `bar-text mode resize` sets
   `mode` (words joined by spaces), `bar-text mode` clears it,
   `bar-texts` prints `NAME TEXT` per line. `action` has one kebab-case subcommand per `Action`

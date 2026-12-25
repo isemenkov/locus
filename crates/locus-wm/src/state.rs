@@ -256,6 +256,7 @@ impl State {
             Action::PrevKeyboardLayout => outbox
                 .commands
                 .push(Effect::SwitchKeyboardLayout { forward: false }),
+            Action::Lock => outbox.commands.push(Effect::Lock),
             Action::Quit => outbox.commands.push(Effect::Exit),
         }
     }

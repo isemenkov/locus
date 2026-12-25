@@ -240,6 +240,7 @@ is added with status `planned` and updated when the change lands.
 | 069 | Login screen at boot: `locus-greeter`, a greetd client on the polkit password card, run by the installed `locus` in a restricted greeter mode; falls back to greetd's text login when it fails | [069-greeter](plans/changes/069-greeter.md) | implemented (0.7.9), hand check pending |
 | 070 | `serde` 1.0.229 was yanked (`cargo deny` fails): move `serde`, `serde_core` and `serde_derive` to 1.0.230 | [070-serde-yanked](plans/changes/070-serde-yanked.md) | done (0.7.7) |
 | 071 | Dependency refresh: 77 compatible lock updates (`zbus` 6.8), `smithay` 0.7.1, `resvg` 0.51, `libdisplay-info` 0.4 bindings (its CI symbol check goes away), Rust 1.101, newer tools | [071-dependency-refresh](plans/changes/071-dependency-refresh.md) | phases A to D done (0.7.8, tag due); E waits for the Rust 1.101 image |
+| 072 | Lock screen: `locus-lock`, clock, password field and a small logo as `gtklock` shows them, started by `Action::Lock` and `locusctl lock`, password checked by PAM; locking completes with displays off | [072-lock-screen](plans/changes/072-lock-screen.md) | implemented (0.8.0, tag due), hand check pending |
 
 ## Dependency notes
 Steps 1-7 are pure crates: build and test without GPU, seat or Wayland

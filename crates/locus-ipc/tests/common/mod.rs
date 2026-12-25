@@ -218,6 +218,7 @@ pub(crate) fn action_fixture(witness: &Action) -> Action {
         Action::PowerOutputs(_) => Action::PowerOutputs(false),
         Action::NextKeyboardLayout => Action::NextKeyboardLayout,
         Action::PrevKeyboardLayout => Action::PrevKeyboardLayout,
+        Action::Lock => Action::Lock,
         Action::Quit => Action::Quit,
     }
 }

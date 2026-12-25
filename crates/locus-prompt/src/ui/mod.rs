@@ -6,4 +6,4 @@ pub mod paint;
 mod surface;
 pub mod text;
 
-pub use surface::{Controller, Overlay, Settings, run};
+pub use surface::{Controller, Overlay, Role, Settings, run};

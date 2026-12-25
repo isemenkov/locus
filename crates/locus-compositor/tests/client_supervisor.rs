@@ -6,13 +6,16 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use common::{Harness, OUTPUT, config};
+use common::{Harness, OUTPUT, config, key};
 use locus_compositor::{ClientSpec, HeadlessSpec, IpcSpec, OutputSpec, SocketSpec};
 use locus_config::{
-    BarConfig, BarHandoff, Config, ConfigBuilder, GreeterHandoff, Polkit, PolkitHandoff, Secrets,
-    SecretsHandoff, SecretsMode, WallpaperHandoff,
+    BarConfig, BarHandoff, Config, ConfigBuilder, GreeterHandoff, Key, LockHandoff, Modifiers,
+    Polkit, PolkitHandoff, Secrets, SecretsHandoff, SecretsMode, WallpaperHandoff,
 };
-use locus_core::Command;
+use locus_core::{Action, Command};
+use wayland_protocols::ext::session_lock::v1::client::{
+    ext_session_lock_manager_v1::ExtSessionLockManagerV1, ext_session_lock_v1::ExtSessionLockV1,
+};
 
 /// The supervised clients; every case runs for each.
 #[derive(Clone, Copy, Debug)]
@@ -575,3 +578,206 @@ fn a_late_crash_restarts_the_greeter_and_starts_the_count_over() {
     greeter_exits(&mut h);
     assert!(!h.comp.is_running());
 }
+
+const LOCKER: &str = "cat > /dev/null; exec sleep 30";
+
+/// A harness whose lock screen is `spec`, bound to Super+1.
+fn lockable(spec: ClientSpec) -> Harness {
+    Harness::try_new(
+        config()
+            .bind(Modifiers::SUPER, Key::_1, Action::Lock)
+            .build(),
+        HeadlessSpec {
+            outputs: vec![OutputSpec::new(OUTPUT, 1920, 1080)],
+            lock: spec,
+            ..HeadlessSpec::default()
+        },
+    )
+    .unwrap()
+}
+
+fn press_lock(h: &mut Harness) {
+    h.press(&[key::LEFTMETA, key::N1]);
+}
+
+/// Ticks until the running lock screen is reaped.
+fn locker_exits(h: &mut Harness) {
+    h.wait_for("the lock screen to exit", |h| {
+        h.comp.tick();
+        h.comp.lock_pid().is_none()
+    });
+}
+
+/// Locks the session from a client of its own, as `locus-lock` does.
+fn hold_lock(h: &mut Harness) -> (common::Client, ExtSessionLockV1) {
+    let mut client = h.client();
+    let manager: ExtSessionLockManagerV1 = client.bind(1, ());
+    let lock = manager.lock(client.qh(), ());
+    client.roundtrip(&mut h.comp);
+    h.idle();
+    client.roundtrip(&mut h.comp);
+    assert!(h.comp.is_locked());
+    (client, lock)
+}
+
+fn after(h: &mut Harness, seconds: u64) {
+    h.idle();
+    h.clock.advance(Duration::from_secs(seconds));
+    h.comp.tick();
+}
+
+#[test]
+fn the_lock_screen_runs_only_when_asked_and_once_at_a_time() {
+    let dir = tempfile::tempdir().unwrap();
+    let out = dir.path().join("handoff.json");
+    let body = format!(
+        "cat > '{0}.part' && mv '{0}.part' '{0}'; exec sleep 30",
+        out.display()
+    );
+    let mut h = lockable(command(&script(dir.path(), "lock", &body)));
+    after(&mut h, 5);
+    assert_eq!(h.comp.lock_spawns(), 0);
+
+    press_lock(&mut h);
+    h.wait_for("the hand-off", |_| out.exists());
+    let valid = config().build().validate().unwrap();
+    assert_eq!(
+        serde_json::from_slice::<LockHandoff>(&std::fs::read(&out).unwrap()).unwrap(),
+        LockHandoff::new(&valid, locus_ipc::PROTOCOL_VERSION)
+    );
+    press_lock(&mut h);
+    assert_eq!(h.comp.lock_spawns(), 1, "it runs already");
+    assert!(!h.comp.is_locked(), "it locks the session itself");
+    kill(h.comp.lock_pid().unwrap());
+}
+
+#[test]
+fn a_lock_screen_that_exits_before_locking_is_not_restarted() {
+    for body in ["exit 0", "exit 1", "exit 3"] {
+        let dir = tempfile::tempdir().unwrap();
+        let mut h = lockable(command(&script(dir.path(), "lock", body)));
+        press_lock(&mut h);
+        locker_exits(&mut h);
+        after(&mut h, 60);
+        assert_eq!(h.comp.lock_spawns(), 1, "{body}");
+        press_lock(&mut h);
+        assert_eq!(h.comp.lock_spawns(), 2, "{body}: asked for again");
+        locker_exits(&mut h);
+    }
+}
+
+#[test]
+fn a_lock_screen_that_dies_while_locked_is_restarted_until_unlocked() {
+    let dir = tempfile::tempdir().unwrap();
+    let exe = dir.path().join("lock");
+    script(dir.path(), "lock", LOCKER);
+    let mut h = lockable(command(&exe));
+    press_lock(&mut h);
+    drop(hold_lock(&mut h));
+    kill(h.comp.lock_pid().unwrap());
+    script(dir.path(), "lock", "cat > /dev/null; exit 3");
+    for (spawns, seconds) in [(2, 1), (3, 2), (4, 4)] {
+        locker_exits(&mut h);
+        assert_eq!(h.comp.lock_restart_in(), Some(Duration::from_secs(seconds)));
+        after(&mut h, seconds);
+        assert_eq!(h.comp.lock_spawns(), spawns);
+    }
+    locker_exits(&mut h);
+    std::fs::remove_file(&exe).unwrap();
+    after(&mut h, 8);
+    assert_eq!(h.comp.lock_spawns(), 4);
+    assert_eq!(
+        h.comp.lock_restart_in(),
+        Some(Duration::from_secs(16)),
+        "a binary that is gone for a moment is tried again"
+    );
+    script(dir.path(), "lock", LOCKER);
+    after(&mut h, 16);
+    assert_eq!(h.comp.lock_spawns(), 5);
+
+    let (mut client, lock) = hold_lock(&mut h);
+    lock.unlock_and_destroy();
+    client.roundtrip(&mut h.comp);
+    assert!(!h.comp.is_locked());
+    kill(h.comp.lock_pid().unwrap());
+    locker_exits(&mut h);
+    after(&mut h, 60);
+    assert_eq!(h.comp.lock_spawns(), 5, "unlocked: it is done");
+}
+
+#[test]
+fn an_unlock_noticed_after_the_exit_cancels_the_restart() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = lockable(command(&script(dir.path(), "lock", LOCKER)));
+    press_lock(&mut h);
+    let (mut client, lock) = hold_lock(&mut h);
+    kill(h.comp.lock_pid().unwrap());
+    locker_exits(&mut h);
+    assert!(h.comp.lock_restart_in().is_some());
+    lock.unlock_and_destroy();
+    client.roundtrip(&mut h.comp);
+    after(&mut h, 5);
+    assert_eq!(h.comp.lock_restart_in(), None);
+    assert_eq!(h.comp.lock_spawns(), 1);
+}
+
+#[test]
+fn another_locker_that_holds_the_lock_is_left_alone() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = lockable(command(&script(dir.path(), "lock", LOCKER)));
+    press_lock(&mut h);
+    let _other = hold_lock(&mut h);
+    kill(h.comp.lock_pid().unwrap());
+    locker_exits(&mut h);
+    after(&mut h, 5);
+    assert_eq!(h.comp.lock_spawns(), 1);
+    press_lock(&mut h);
+    assert_eq!(h.comp.lock_spawns(), 1, "locked already");
+}
+
+#[test]
+fn a_missing_lock_screen_is_reported() {
+    let missing = ClientSpec::Command(Command::new(["/nonexistent/locus-lock"]).unwrap());
+    for spec in [missing, ClientSpec::Disabled] {
+        let mut h = lockable(spec);
+        let mut ipc = h.ipc();
+        let reply = ipc.request(
+            &mut h.comp,
+            serde_json::json!({"type": "action", "action": {"type": "lock"}}),
+        );
+        assert_eq!(reply["code"], "internal", "{reply}");
+        after(&mut h, 60);
+        assert_eq!(h.comp.lock_spawns(), 0);
+        assert_eq!(h.comp.lock_restart_in(), None);
+        assert!(h.comp.is_running());
+    }
+}
+
+#[test]
+fn the_login_screen_has_no_lock_screen() {
+    let dir = tempfile::tempdir().unwrap();
+    let greeter = script(dir.path(), "greeter", LOCKER);
+    let mut h = Harness::try_greeter(
+        config()
+            .bind(Modifiers::SUPER, Key::_1, Action::Lock)
+            .build(),
+        HeadlessSpec {
+            outputs: vec![OutputSpec::new(OUTPUT, 1920, 1080)],
+            greeter: command(&greeter),
+            lock: command(&greeter),
+            ..HeadlessSpec::default()
+        },
+    )
+    .unwrap();
+    press_lock(&mut h);
+    let mut ipc = h.ipc();
+    ipc.request(
+        &mut h.comp,
+        serde_json::json!({"type": "action", "action": {"type": "lock"}}),
+    );
+    assert_eq!(h.comp.lock_spawns(), 0);
+    kill(h.comp.greeter_pid().unwrap());
+}
+
+wayland_client::delegate_noop!(common::ClientData: ignore ExtSessionLockManagerV1);
+wayland_client::delegate_noop!(common::ClientData: ignore ExtSessionLockV1);

@@ -4,7 +4,7 @@ mod common;
 
 use common::{Client, ClientData, Harness, OUTPUT, Toplevel, config, key};
 use locus_compositor::{Layer, OutputSpec};
-use locus_config::{Key, Modifiers, Wheel};
+use locus_config::{Key, KeyboardConfig, Modifiers, Wheel};
 use locus_core::{Action, WorkspaceNumber, WorkspaceRef};
 use locus_render::ShellLevel;
 use serde_json::json;
@@ -15,6 +15,10 @@ use wayland_protocols::ext::session_lock::v1::client::{
     ext_session_lock_manager_v1::ExtSessionLockManagerV1,
     ext_session_lock_surface_v1::{self, ExtSessionLockSurfaceV1},
     ext_session_lock_v1::{self, ExtSessionLockV1},
+};
+use wayland_protocols_wlr::output_power_management::v1::client::{
+    zwlr_output_power_manager_v1::ZwlrOutputPowerManagerV1,
+    zwlr_output_power_v1::{Mode, ZwlrOutputPowerV1},
 };
 
 const LEFTCTRL: u32 = 29;
@@ -312,6 +316,132 @@ fn output_added_while_locked_shows_the_background() {
     h.idle();
     assert!(h.frame("DP-2").is_empty(), "{:?}", h.frame("DP-2"));
 }
+
+fn two_outputs() -> Harness {
+    harness(vec![
+        OutputSpec::new("A", 1920, 1080),
+        OutputSpec::new("B", 1280, 720).at(1920, 0),
+    ])
+}
+
+/// Turns the displays with these indexes off, as `wlopm` does.
+fn power_off(h: &mut Harness, outputs: &[usize]) {
+    let mut wlopm = h.client();
+    let manager: ZwlrOutputPowerManagerV1 = wlopm.bind(1, ());
+    let known = wlopm.outputs();
+    for &index in outputs {
+        manager
+            .get_output_power(&known[index], wlopm.qh(), ())
+            .set_mode(Mode::Off);
+    }
+    wlopm.roundtrip(&mut h.comp);
+}
+
+fn is_locked(h: &mut Harness, locker: &mut Locker) -> bool {
+    h.idle();
+    locker.client.roundtrip(&mut h.comp);
+    has(&locker.client, "locked")
+}
+
+#[test]
+fn outputs_that_are_off_do_not_hold_the_lock_back() {
+    for off in [&[1][..], &[0, 1]] {
+        let mut h = two_outputs();
+        let mut apps = h.client();
+        window(&mut h, &mut apps, "a");
+        power_off(&mut h, off);
+        let mut locker = lock(&mut h);
+        assert!(is_locked(&mut h, &mut locker), "{off:?} off");
+
+        h.press(&[key::A]);
+        h.idle();
+        assert_eq!(h.comp.output_power("B"), Some(true), "{off:?}");
+        assert_eq!(
+            h.frame("A"),
+            [] as [locus_compositor::Layer; 0],
+            "the lock is what comes back"
+        );
+        assert_eq!(h.frame("B"), [] as [locus_compositor::Layer; 0]);
+    }
+}
+
+#[test]
+fn an_output_turned_off_or_unplugged_while_locking_is_not_waited_for() {
+    for unplug in [false, true] {
+        let mut h = two_outputs();
+        h.idle();
+        h.comp.busy_outputs(true);
+        let mut locker = lock(&mut h);
+        assert!(h.comp.is_locked());
+        assert!(!is_locked(&mut h, &mut locker), "nothing rendered yet");
+        power_off(&mut h, &[0]);
+        assert!(!is_locked(&mut h, &mut locker), "B still shows the desktop");
+        if unplug {
+            h.comp.remove_output("B");
+        } else {
+            power_off(&mut h, &[1]);
+        }
+        assert!(is_locked(&mut h, &mut locker), "unplug: {unplug}");
+    }
+}
+
+#[test]
+fn lock_changed_comes_after_the_last_outputs_frame() {
+    let mut h = two_outputs();
+    h.idle();
+    let mut ipc = h.ipc();
+    ipc.request(
+        &mut h.comp,
+        json!({"type": "subscribe", "topics": ["lock"]}),
+    );
+    h.comp.busy_outputs(true);
+    let _locker = lock(&mut h);
+    h.idle();
+    assert_eq!(ipc.events(&mut h.comp), [json!(null); 0]);
+    let state = ipc.request(&mut h.comp, json!({"type": "state"}));
+    assert_eq!(state["locked"], json!(true), "the state does not wait");
+    let action = json!({"type": "action", "action": {"type": "lock"}});
+    let reply = ipc.request(&mut h.comp, action.clone());
+    assert_eq!(reply["type"], "ok", "the event is still to come: {reply}");
+
+    h.comp.busy_outputs(false);
+    h.idle();
+    assert_eq!(
+        ipc.events(&mut h.comp),
+        [json!({"type": "lock_changed", "locked": true})]
+    );
+    let reply = ipc.request(&mut h.comp, action);
+    assert_eq!(reply["code"], "locked", "{reply}");
+}
+
+#[test]
+fn keyboard_layout_bindings_run_while_locked() {
+    let mut h = Harness::new(
+        config()
+            .keyboard(KeyboardConfig {
+                layout: "us,ua".into(),
+                ..KeyboardConfig::default()
+            })
+            .bind(Modifiers::SUPER, Key::_1, Action::NextKeyboardLayout)
+            .bind(Modifiers::SUPER, Key::_2, Action::Quit)
+            .build(),
+    );
+    let mut locker = lock(&mut h);
+    let outputs = locker.client.outputs();
+    locker.cover(&mut h, &outputs[0]);
+    h.press(&[key::LEFTMETA, key::N1]);
+    h.press(&[key::LEFTMETA, key::N2]);
+    locker.client.roundtrip(&mut h.comp);
+    assert!(!locker.client.data.keys.contains(&(key::N1, true)));
+    assert!(locker.client.data.keys.contains(&(key::N2, true)));
+    assert!(h.comp.is_running());
+    let mut ipc = h.ipc();
+    let state = ipc.request(&mut h.comp, json!({"type": "state"}));
+    assert_eq!(state["keyboard"]["short"], "ua");
+}
+
+wayland_client::delegate_noop!(ClientData: ignore ZwlrOutputPowerManagerV1);
+wayland_client::delegate_noop!(ClientData: ignore ZwlrOutputPowerV1);
 
 impl Dispatch<ExtSessionLockManagerV1, ()> for ClientData {
     fn event(

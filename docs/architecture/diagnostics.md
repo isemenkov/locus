@@ -50,13 +50,16 @@
   `greeter_no_users`, `greeter_session_path`, `greeter_greetd_gone`,
   `wayland`, `io`, printed by `locus-greeter`; the compositor's
   `greeter` when the login screen cannot run
-  ([login screen](greeter.md#supervision)).
+  ([login screen](greeter.md#supervision)). `LockError`: `lock_config`,
+  `lock_incompatible`, `lock_no_user`, `lock_pam`, `lock_no_check`,
+  `lock_refused`, `wayland`, `io`, printed by `locus-lock`
+  ([lock screen](lock.md)); `locusctl lock` adds `not_locked`.
   Protocol mistakes of clients (a screencopy buffer of the wrong size, a
   power mode for a gone output) are per-request protocol events plus a
   `debug!`, never a `CompositorError`.
   `locus-ipc`: `ErrorCode` on the wire ([IPC](ipc.md)), `ClientError::code()` on the
   client side, printed by `locusctl` as `error[code]: message`.
-- Binaries (`locus`, `locusctl`, `locus-bar`, `locus-wallpaper`, `locus-polkit`, `locus-greeter`, `xtask`): `anyhow` for
+- Binaries (`locus`, `locusctl`, `locus-bar`, `locus-wallpaper`, `locus-polkit`, `locus-greeter`, `locus-lock`, `xtask`): `anyhow` for
   propagation. `ConfigError` renders with rule/binding names so a failed
   `validate` reads like a compiler error.
 - `tracing` everywhere. Spans: `event{kind}` around each `State::handle`,

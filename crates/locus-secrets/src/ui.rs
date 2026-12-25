@@ -5,7 +5,7 @@
 use calloop::LoopHandle;
 use calloop::channel::{Channel, Event as ChannelEvent};
 use locus_prompt::ui::text::Text;
-use locus_prompt::{Card, Controller, Field, Key, Overlay, Settings, Theme};
+use locus_prompt::{Card, Controller, Field, Key, Overlay, Role, Settings, Theme};
 use tracing::debug;
 
 use crate::prompts::{Effect, Event, Kind, Prompts, Verdict};
@@ -175,6 +175,7 @@ pub fn run(
 ) -> Result<(), SecretsError> {
     let settings = Settings {
         namespace: NAMESPACE,
+        role: Role::Overlay,
         theme: Theme::new(&handoff.style),
         text,
         lock: handoff.lock_on_session_lock,

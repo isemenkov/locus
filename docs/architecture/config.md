@@ -148,6 +148,9 @@ fn config_is_valid() {
   decision; `is_greeter()` tells the compositor. Handed to
   `locus-greeter` as `GreeterHandoff { locus, protocol, style }`
   ([login screen](greeter.md)). No config field of its own.
+- **Lock screen.** Handed to `locus-lock` as `LockHandoff { locus,
+  protocol, style }`, `style` the polkit settings' `PromptStyle`
+  ([lock screen](lock.md)). No config field of its own.
 - **Builder errors.** Builder methods take plain inputs and never fail or
   panic. Bad input (a pad name with a space, workspace `0`, proportion
   `1.5`, a malformed colour, an invalid rule name) is recorded with the

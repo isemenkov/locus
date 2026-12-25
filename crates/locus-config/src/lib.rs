@@ -31,6 +31,7 @@ pub mod format;
 mod greeter;
 mod input;
 mod keys;
+mod lock;
 mod output;
 mod polkit;
 mod secrets;
@@ -55,6 +56,7 @@ pub use input::{
     AccelProfile, ClickMethod, CursorConfig, InputConfig, MouseConfig, TouchpadConfig,
 };
 pub use keys::{Binding, Key, Modifiers, Wheel, WheelBinding, key_to_lower};
+pub use lock::LockHandoff;
 pub use output::{ModeConfig, Output, OutputConfig};
 pub use polkit::{Polkit, PolkitConfig, PolkitHandoff, PromptStyle};
 pub use secrets::{Secrets, SecretsConfig, SecretsHandoff, SecretsMode};

@@ -30,6 +30,7 @@ RUN apt-get update \
       libudev-dev \
       libinput-dev \
       libseat-dev \
+      libpam0g-dev \
       libdrm-dev \
       libgbm-dev \
       libegl-dev \

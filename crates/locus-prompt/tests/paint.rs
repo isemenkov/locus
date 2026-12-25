@@ -3,9 +3,9 @@
 use std::rc::Rc;
 
 use locus_config::Color;
-use locus_prompt::ui::paint::{Theme, paint};
+use locus_prompt::ui::paint::{Theme, paint, paint_lock};
 use locus_prompt::ui::text::Text;
-use locus_prompt::{Card, Field, Logo};
+use locus_prompt::{Card, Field, LockView, Logo};
 use tiny_skia::Pixmap;
 
 const FONT: &[u8] = include_bytes!(concat!(
@@ -230,4 +230,119 @@ fn a_low_output_shows_the_padlock_instead_of_the_logo() {
     };
     assert_eq!(login_png(&login(), 420, 1.0), login_png(&plain, 420, 1.0));
     assert_ne!(login_png(&login(), 620, 1.0), login_png(&plain, 620, 1.0));
+}
+
+fn lock_view() -> LockView {
+    LockView {
+        logo: Some(Rc::new(Logo::from_png(LOGO).unwrap())),
+        clock: "06:59".into(),
+        date: "Fri, Dec 25".into(),
+    }
+}
+
+/// The lock screen's field.
+fn unlock() -> Card {
+    Card {
+        fields: vec![Field::new("Password:")],
+        layout: Some("us".into()),
+        ..Card::default()
+    }
+}
+
+fn lock(view: &LockView, card: Option<&Card>, height: u32, scale: f32) -> Pixmap {
+    let mut text = Text::from_fonts([FONT.to_vec()]);
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        clippy::cast_precision_loss,
+        reason = "small sizes"
+    )]
+    let (w, h) = ((800.0 * scale) as u32, (height as f32 * scale) as u32);
+    paint_lock(w, h, scale, &theme(), view, card, &mut text).unwrap()
+}
+
+fn lock_png(card: Option<&Card>, height: u32, scale: f32) -> Vec<u8> {
+    lock(&lock_view(), card, height, scale)
+        .encode_png()
+        .unwrap()
+}
+
+#[test]
+fn snapshot_lock() {
+    insta::assert_binary_snapshot!(".png", lock_png(Some(&unlock()), 500, 1.0));
+}
+
+#[test]
+fn snapshot_lock_at_2() {
+    insta::assert_binary_snapshot!(".png", lock_png(Some(&unlock()), 500, 2.0));
+}
+
+#[test]
+fn snapshot_lock_after_a_failure_with_caps_lock() {
+    let card = Card {
+        error: Some("Authentication failed".into()),
+        caps_lock: true,
+        shake: 6.0,
+        ..unlock()
+    };
+    insta::assert_binary_snapshot!(".png", lock_png(Some(&card), 500, 1.0));
+}
+
+#[test]
+fn snapshot_lock_without_the_field() {
+    insta::assert_binary_snapshot!(".png", lock_png(None, 500, 1.0));
+}
+
+#[test]
+fn snapshot_lock_on_a_low_output() {
+    let png = lock_png(Some(&unlock()), 300, 1.0);
+    insta::assert_binary_snapshot!(".png", png);
+}
+
+#[test]
+fn a_low_output_shows_no_logo_and_a_high_one_does() {
+    let plain = LockView {
+        logo: None,
+        ..lock_view()
+    };
+    for card in [Some(unlock()), None] {
+        let png = |view: &LockView, height| lock(view, card.as_ref(), height, 1.0);
+        assert_eq!(png(&lock_view(), 300), png(&plain, 300));
+        assert_ne!(png(&lock_view(), 500), png(&plain, 500));
+    }
+}
+
+#[test]
+fn a_locked_output_is_opaque_and_an_error_moves_nothing_above_it() {
+    let translucent = Theme {
+        background: Color {
+            a: 0x40,
+            ..BACKGROUND
+        },
+        ..theme()
+    };
+    let mut text = Text::from_fonts([FONT.to_vec()]);
+    let shown = paint_lock(
+        800,
+        500,
+        1.0,
+        &translucent,
+        &lock_view(),
+        Some(&unlock()),
+        &mut text,
+    )
+    .unwrap();
+    assert!(shown.pixels().iter().all(|p| p.alpha() == 0xff));
+
+    let failed = Card {
+        error: Some("Authentication failed".into()),
+        ..unlock()
+    };
+    let calm = lock(&lock_view(), Some(&unlock()), 500, 1.0);
+    let failed = lock(&lock_view(), Some(&failed), 500, 1.0);
+    let changed = (0..500).find(|&y| (0..800).any(|x| pixel(&calm, x, y) != pixel(&failed, x, y)));
+    let last = (0..500).rfind(|&y| {
+        (0..800).any(|x| pixel(&calm, x, y) != [BACKGROUND.r, BACKGROUND.g, BACKGROUND.b, 0xff])
+    });
+    assert!(changed.unwrap() > last.unwrap(), "{changed:?} {last:?}");
 }

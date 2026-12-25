@@ -11,7 +11,7 @@ use std::collections::{BTreeMap, HashMap};
 use calloop::LoopHandle;
 use calloop::channel::{Channel, Event as ChannelEvent, Sender};
 use locus_prompt::ui::text::Text;
-use locus_prompt::{Card, Controller, Field, Key, Overlay, Settings, Theme};
+use locus_prompt::{Card, Controller, Field, Key, Overlay, Role, Settings, Theme};
 use tracing::{debug, warn};
 
 use crate::agent::{AgentEvent, Reply};
@@ -57,6 +57,7 @@ pub fn run(
 ) -> Result<(), PolkitError> {
     let settings = Settings {
         namespace: NAMESPACE,
+        role: Role::Overlay,
         theme: Theme::new(&handoff.style()),
         text,
         lock: false,

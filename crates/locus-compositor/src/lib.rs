@@ -75,7 +75,7 @@ use smithay::reexports::calloop::generic::Generic;
 use smithay::reexports::calloop::timer::{TimeoutAction, Timer};
 use smithay::reexports::calloop::{EventLoop, Interest, LoopHandle, Mode, PostAction};
 use smithay::reexports::wayland_server::{Display, ListeningSocket};
-use tracing::{info, warn};
+use tracing::{debug, info, warn};
 
 #[cfg(feature = "test-support")]
 #[doc(hidden)]
@@ -87,6 +87,7 @@ pub use log_control::LogControl;
 
 use crate::backend::AnyBackend;
 use crate::bindings::Keymap;
+use crate::client_supervisor::Need;
 use crate::handlers::ClientState;
 #[cfg(feature = "test-support")]
 use crate::pointer::PointerInput;
@@ -130,6 +131,8 @@ pub struct HeadlessSpec {
     /// Runs only for a config made by [`ValidConfig::for_greeter`], and
     /// then the session ends with it.
     pub greeter: ClientSpec,
+    /// Runs when `Action::Lock` asks for it, never for the login screen.
+    pub lock: ClientSpec,
     pub xwayland: XwaylandSpec,
     /// Where X locks and sockets go instead of `/tmp`, without an abstract
     /// socket.
@@ -138,8 +141,8 @@ pub struct HeadlessSpec {
 
 impl HeadlessSpec {
     /// A real session's endpoints: every socket, the bar, the wallpaper,
-    /// the polkit agent, the Secret Service and X11 apps found
-    /// automatically.
+    /// the polkit agent, the Secret Service, the lock screen and X11 apps
+    /// found automatically.
     #[cfg_attr(
         not(any(feature = "winit", feature = "udev")),
         allow(dead_code, reason = "only GPU backends run a real session")
@@ -154,6 +157,7 @@ impl HeadlessSpec {
             polkit: ClientSpec::Auto,
             secrets: ClientSpec::Auto,
             greeter: ClientSpec::Auto,
+            lock: ClientSpec::Auto,
             xwayland: XwaylandSpec::Auto,
             x11_dir: None,
         }
@@ -388,12 +392,14 @@ impl Compositor {
             spec.polkit,
             spec.secrets,
             spec.greeter,
+            spec.lock,
         );
         state.bar = supervisors.bar;
         state.wallpaper = supervisors.wallpaper;
         state.polkit = supervisors.polkit;
         state.secrets = supervisors.secrets;
         state.greeter = supervisors.greeter;
+        state.locker = supervisors.lock;
         #[cfg(feature = "xwayland")]
         {
             state.xwayland = xwayland::Xwayland::new(
@@ -604,6 +610,8 @@ impl LocusState {
         self.polkit.tick(now, session, &self.handle);
         self.secrets.tick(now, session, &self.handle);
         let end = self.greeter.tick(now, session, &self.handle);
+        self.locker.need = self.lock_need();
+        self.locker.tick(now, session, &self.handle);
         self.greeter_ended(end);
         self.startup_check();
     }
@@ -622,6 +630,25 @@ impl LocusState {
             })
             .map_err(event_loop_error)?;
         Ok(())
+    }
+
+    /// Runs `locus-lock`, which locks the session once it is ready to
+    /// unlock it. Nothing while it runs or the session is locked.
+    pub(crate) fn start_locker(&mut self) {
+        if self.locked() || self.locker.pid().is_some() {
+            debug!("already locked or about to be");
+            return;
+        }
+        let now = self.clock.now();
+        let display = self.x_display().map(OsStr::to_os_string);
+        let session = spawn::Session {
+            socket: self.socket.as_deref(),
+            ipc: self.ipc.path(),
+            display: display.as_deref(),
+            activation: None,
+        };
+        self.locker.need = Need::Unlocked;
+        self.locker.start_on_demand(now, session, &self.handle);
     }
 
     /// Brings up the outputs, then the first-party clients.
@@ -1227,6 +1254,26 @@ mod test_support {
         #[must_use]
         pub fn greeter_spawns(&self) -> u32 {
             self.state.greeter.spawns()
+        }
+
+        /// The running lock screen's process id.
+        #[must_use]
+        pub fn lock_pid(&self) -> Option<u32> {
+            self.state.locker.pid()
+        }
+
+        /// Lock screens spawned so far.
+        #[must_use]
+        pub fn lock_spawns(&self) -> u32 {
+            self.state.locker.spawns()
+        }
+
+        /// How long until the lock screen is restarted, by the
+        /// compositor's clock; `None` while none is scheduled.
+        #[must_use]
+        pub fn lock_restart_in(&self) -> Option<Duration> {
+            let at = self.state.locker.restart_at()?;
+            Some(at.saturating_duration_since(self.state.clock.now()))
         }
 
         /// Autostart waits for the Secret Service.

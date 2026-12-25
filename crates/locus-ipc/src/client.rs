@@ -1,7 +1,8 @@
 use std::collections::VecDeque;
-use std::io::{Read, Write};
+use std::io::{ErrorKind, Read, Write};
 use std::os::unix::net::UnixStream;
 use std::path::Path;
+use std::time::{Duration, Instant};
 
 use crate::{
     ClientError, Codec, CodecError, Envelope, Event, JsonLines, LineBuffer, Message, Request, Topic,
@@ -93,6 +94,48 @@ impl Client {
     /// closes the connection.
     pub fn events(&mut self) -> Events<'_> {
         Events { client: self }
+    }
+
+    /// The next event, a queued one first; `None` when none arrives within
+    /// `limit`.
+    ///
+    /// # Errors
+    ///
+    /// [`ClientError::Closed`] when the server hangs up first; I/O and
+    /// decoding failures.
+    pub fn event_within(&mut self, limit: Duration) -> Result<Option<Event>, ClientError> {
+        if let Some(event) = self.queued.pop_front() {
+            return Ok(Some(event));
+        }
+        let event = self.event_before(Instant::now() + limit);
+        self.stream.set_read_timeout(None)?;
+        event
+    }
+
+    fn event_before(&mut self, deadline: Instant) -> Result<Option<Event>, ClientError> {
+        let mut chunk = [0u8; 8192];
+        loop {
+            while let Some(line) = self.lines.pop().map_err(CodecError::from)? {
+                let envelope: Envelope<Message> = JsonLines.decode(&line)?;
+                if let Message::Event { event } = envelope.body {
+                    return Ok(Some(event));
+                }
+            }
+            let left = deadline.saturating_duration_since(Instant::now());
+            if left.is_zero() {
+                return Ok(None);
+            }
+            self.stream.set_read_timeout(Some(left))?;
+            match self.stream.read(&mut chunk) {
+                Ok(0) => return Err(ClientError::Closed),
+                Ok(n) => self.lines.push(&chunk[..n]),
+                Err(err) if matches!(err.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut) => {
+                    return Ok(None);
+                }
+                Err(err) if err.kind() == ErrorKind::Interrupted => {}
+                Err(err) => return Err(err.into()),
+            }
+        }
     }
 
     fn read(&mut self) -> Result<Option<Envelope<Message>>, ClientError> {

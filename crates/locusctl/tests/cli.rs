@@ -444,3 +444,40 @@ fn debug_log_reports_an_invalid_filter() {
     assert_eq!(stdout(&output), "");
     server.join().unwrap();
 }
+
+#[test]
+fn lock_waits_until_the_screen_is_locked() {
+    let dir = tempfile::tempdir().unwrap();
+    let event = |locked: bool| json!({"type": "event", "id": null, "event": {"type": "lock_changed", "locked": locked}});
+    let (path, server) = serve(
+        dir.path(),
+        vec![
+            vec![json!({"type": "subscribed", "topics": ["lock"]})],
+            vec![event(false), json!({"type": "ok"}), event(true)],
+        ],
+    );
+    let output = locusctl(Some(&path), &["lock"]);
+    assert!(output.status.success(), "{}", stderr(&output));
+    assert_eq!(stdout(&output), "");
+    let seen = server.join().unwrap();
+    assert_eq!(seen[0]["topics"], json!(["lock"]));
+    assert_eq!(seen[1]["action"], json!({"type": "lock"}));
+}
+
+#[test]
+fn lock_reports_a_locked_screen_as_done_and_a_failure_as_one() {
+    for (code, status, printed) in [("locked", 0, ""), ("internal", 1, "error[internal]: no\n")] {
+        let dir = tempfile::tempdir().unwrap();
+        let (path, server) = serve(
+            dir.path(),
+            vec![
+                vec![json!({"type": "subscribed", "topics": ["lock"]})],
+                vec![json!({"type": "error", "code": code, "message": "no"})],
+            ],
+        );
+        let output = locusctl(Some(&path), &["lock"]);
+        assert_eq!(output.status.code(), Some(status), "{code}");
+        assert_eq!(stderr(&output), printed);
+        server.join().unwrap();
+    }
+}

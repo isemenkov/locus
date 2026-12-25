@@ -16,6 +16,7 @@ Decisions already made in the design discussion, restated as constraints:
 | State | Stateless across restarts; full workspace memory within a session. |
 | Visuals | Configurable gaps, borders, rounded corners, colours (manual or system theme). Short functional animations (100–200 ms). |
 | Login | greetd logs users in; Locus draws its login screen and holds no privilege. A login screen that fails falls back to a text login. |
+| Lock screen | Locus's own, checked by PAM as the user, no privilege. It locks only once the password check works, and only an accepted password unlocks. Other `ext-session-lock-v1` lockers keep working. |
 | IPC | Socket API + `locusctl` CLI; bar and scripts are clients. |
 
 The HCI evaluation flags "stateless vs. deep memory" as a contradiction. The

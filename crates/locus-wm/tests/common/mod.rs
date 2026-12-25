@@ -163,6 +163,8 @@ pub(crate) struct FakeCompositor {
     pub(crate) power: Option<bool>,
     /// Keyboard layout switches asked for; `true` is forward.
     pub(crate) layout_switches: Vec<bool>,
+    /// `Lock` effects so far.
+    pub(crate) locks: usize,
     /// The config's border width, to derive content from frames.
     pub(crate) border: f64,
     /// Windows sent `WindowPending` and not mapped or unmapped since:
@@ -214,6 +216,7 @@ impl FakeCompositor {
                 Effect::Exit => self.exited = true,
                 Effect::OutputPower { on } => self.power = Some(*on),
                 Effect::SwitchKeyboardLayout { forward } => self.layout_switches.push(*forward),
+                Effect::Lock => self.locks += 1,
                 Effect::PresetGaveUp { command, .. } => self.gave_up.push(command.clone()),
                 Effect::Broadcast(_) | Effect::Redraw(_) => {}
             }
@@ -335,6 +338,7 @@ fn rank(effect: &Effect) -> u8 {
         | Effect::PresetGaveUp { .. }
         | Effect::OutputPower { .. }
         | Effect::SwitchKeyboardLayout { .. }
+        | Effect::Lock
         | Effect::Exit => 0,
         Effect::Configure { .. } => 1,
         Effect::SetKeyboardFocus(_) => 2,
@@ -874,6 +878,7 @@ pub(crate) fn fmt_effect(effect: &Effect) -> String {
             "switch_keyboard_layout {}",
             if *forward { "next" } else { "prev" }
         ),
+        Effect::Lock => "lock".to_owned(),
         Effect::Exit => "exit".to_owned(),
     }
 }

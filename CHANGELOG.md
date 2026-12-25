@@ -3,9 +3,42 @@
 All notable changes to Locus are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html). A config crate
-pins one release through its `tag`; `locus-bar`, `locus-wallpaper` and
-`locus-polkit` must come from the same one. Every change has its own version; versions marked
+pins one release through its `tag`; the client programs (`locus-bar`,
+`locus-wallpaper`, `locus-polkit`, `locus-secrets`, `locus-greeter` and
+`locus-lock`) must come from the same one. Every change has its own version; versions marked
 `(untagged)` have no tag and are reached only through a branch or commit.
+
+## [0.8.0] - 2026-12-25 (untagged)
+
+### Added
+
+- A lock screen, `locus-lock`: the clock on every display, a password
+  field on the focused one and a small logo, in the colours of the polkit
+  prompt. PAM checks the password with the rules of `login`, or of
+  `/etc/pam.d/locus-lock` if you write one. If it crashes, the session
+  stays locked and it is started again.
+- `Action::Lock` and `locusctl action lock` start it. `locusctl lock`
+  also waits until every display shows it, for `swayidle`'s
+  `before-sleep`. `LOCUS_LOCK` names another binary.
+- `locus_ipc::Client::event_within` waits for an event with a time limit.
+
+### Changed
+
+- **Breaking:** `Action` has a new variant, `Lock`; an exhaustive `match`
+  on it needs an arm.
+- **Breaking:** the `lock_changed` event with `locked: true` is sent once
+  every display shows the lock, no longer when a locker asks for it.
+  `locked` in the `state` reply still turns true at once.
+- The `next_keyboard_layout` and `prev_keyboard_layout` bindings work
+  while the session is locked, so a password can be typed in the other
+  layout.
+- `locus-lock` needs libpam to build and run.
+
+### Fixed
+
+- Locking with a display turned off, or with one turned off or unplugged
+  in the middle of it, never completed: the locker was not told that the
+  session is locked.
 
 ## [0.7.9] - 2026-12-25 (untagged)
 

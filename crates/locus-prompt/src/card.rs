@@ -53,3 +53,14 @@ pub struct Card {
     /// Set by the overlay: logical pixels.
     pub shake: f32,
 }
+
+/// What a lock screen shows on every output, above the field on the one
+/// that has it. Of the [`Card`] there only the fields, the layout, Caps
+/// Lock and the notes are drawn.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct LockView {
+    /// Left out on an output too low for it.
+    pub logo: Option<Rc<Logo>>,
+    pub clock: String,
+    pub date: String,
+}

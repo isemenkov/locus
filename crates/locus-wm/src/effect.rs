@@ -4,8 +4,8 @@ use locus_core::{Command, Logical, OutputId, PresetName, Rect, Size, StateChange
 ///
 /// Within one [`State::handle`](crate::State::handle) call effects come in
 /// this order: `RequestClose`, `Spawn`, `OutputPower`,
-/// `SwitchKeyboardLayout` and `Exit` in the order the action asked for
-/// them, then `PresetGaveUp` and the `Spawn` of the next preset app;
+/// `SwitchKeyboardLayout`, `Lock` and `Exit` in the order the action asked
+/// for them, then `PresetGaveUp` and the `Spawn` of the next preset app;
 /// `Configure` (outputs in connection order, each by
 /// workspace then track order; then dialogs in map order; then scratchpads
 /// in configuration order); `SetKeyboardFocus`; `StartAnimation` in the
@@ -58,6 +58,8 @@ pub enum Effect {
     SwitchKeyboardLayout {
         forward: bool,
     },
+    /// Starts the lock screen; the model is unchanged.
+    Lock,
     Broadcast(StateChange),
     Redraw(OutputId),
     Exit,
@@ -76,6 +78,7 @@ impl Effect {
             Self::PresetGaveUp { .. } => "preset_gave_up",
             Self::OutputPower { .. } => "output_power",
             Self::SwitchKeyboardLayout { .. } => "switch_keyboard_layout",
+            Self::Lock => "lock",
             Self::Broadcast(_) => "broadcast",
             Self::Redraw(_) => "redraw",
             Self::Exit => "exit",

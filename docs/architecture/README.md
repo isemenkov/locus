@@ -37,6 +37,7 @@ Read in this order; each file stands alone.
 | [polkit.md](polkit.md) | `locus-polkit`: polkit authentication agent; `locus-prompt`, the shared password card |
 | [secrets.md](secrets.md) | `locus-secrets`: Secret Service, encrypted keyrings, unlock prompt |
 | [greeter.md](greeter.md) | `locus-greeter`: login screen under greetd, greeter mode of the compositor |
+| [lock.md](lock.md) | `locus-lock`: lock screen, the PAM check process |
 | [diagnostics.md](diagnostics.md) | Errors, logging, diagnostics |
 | [testing.md](testing.md) | Testing strategy per crate |
 | [morphly-map.md](morphly-map.md) | Morphly → Locus pattern map |

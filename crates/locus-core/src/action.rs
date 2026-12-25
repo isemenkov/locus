@@ -40,6 +40,8 @@ pub enum Action {
     /// The keyboard's next xkb layout, wrapping around.
     NextKeyboardLayout,
     PrevKeyboardLayout,
+    /// Starts the lock screen; nothing while the session is locked.
+    Lock,
     Quit,
 }
 

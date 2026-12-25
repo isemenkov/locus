@@ -254,6 +254,15 @@ fn power_outputs_is_an_effect_and_changes_nothing() {
 }
 
 #[test]
+fn lock_is_an_effect_and_changes_nothing() {
+    let mut s = Scenario::new(&WmConfig::default(), RuleSet::empty());
+    let before = s.state.snapshot();
+    assert_eq!(s.act(Action::Lock), [Effect::Lock]);
+    assert_eq!(s.fake.locks, 1);
+    assert_eq!(s.state.snapshot(), before);
+}
+
+#[test]
 fn spawn_quit_and_tick() {
     let mut s = Scenario::new(&WmConfig::default(), RuleSet::empty());
     let foot = Command::new(["foot"]).unwrap();

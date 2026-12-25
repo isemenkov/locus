@@ -94,6 +94,7 @@ fn spelling(action: &Action) -> Vec<String> {
         ],
         Action::NextKeyboardLayout => vec!["next-keyboard-layout".into()],
         Action::PrevKeyboardLayout => vec!["prev-keyboard-layout".into()],
+        Action::Lock => vec!["lock".into()],
         Action::Quit => vec!["quit".into()],
     };
     words
@@ -178,6 +179,7 @@ fn every_action() -> Vec<Action> {
         Action::PowerOutputs(true),
         Action::NextKeyboardLayout,
         Action::PrevKeyboardLayout,
+        Action::Lock,
         Action::Quit,
     ]
 }
@@ -278,4 +280,29 @@ fn debug_log_takes_an_optional_filter() {
             what: DebugCmd::Log { filter: Some(f) }
         } if f == "locus=debug"
     ));
+}
+
+#[test]
+fn lock_gives_up_when_the_screen_does_not_lock() {
+    use std::io::{BufRead, BufReader, Write};
+    use std::os::unix::net::UnixStream;
+    use std::time::Duration;
+
+    let (server, stream) = UnixStream::pair().unwrap();
+    let server = std::thread::spawn(move || {
+        let mut reader = BufReader::new(&server);
+        for (id, reply) in [
+            (1, r#""type":"subscribed","topics":["lock"]"#),
+            (2, r#""type":"ok""#),
+        ] {
+            reader.read_line(&mut String::new()).unwrap();
+            writeln!(&server, r#"{{"v":1,"id":{id},{reply}}}"#).unwrap();
+        }
+        reader.read_line(&mut String::new()).unwrap();
+    });
+    let mut client = locus_ipc::Client::from_stream(stream);
+    let err = super::lock(&mut client, Duration::from_millis(50)).unwrap_err();
+    assert_eq!(err.code(), "not_locked", "{err}");
+    drop(client);
+    server.join().unwrap();
 }

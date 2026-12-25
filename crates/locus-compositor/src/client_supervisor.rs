@@ -1,6 +1,6 @@
 //! Keeps a first-party client (`locus-bar`, `locus-wallpaper`,
-//! `locus-polkit`, `locus-secrets`, `locus-greeter`) running beside the
-//! compositor.
+//! `locus-polkit`, `locus-secrets`, `locus-greeter`, `locus-lock`) running
+//! beside the compositor.
 //!
 //! The client is spawned like any child (so it gets `WAYLAND_DISPLAY`,
 //! `LOCUS_SOCKET` and `DISPLAY`) with its hand-off written to stdin as one
@@ -24,6 +24,11 @@
 //! `3`, a binary that is missing or does not start, and the third exit in
 //! a row within 10 s of its start stop it with an error, so whatever
 //! started the compositor can fall back to a text login.
+//!
+//! `locus-lock` runs on demand, for `Action::Lock`. An exit while the
+//! session is unlocked is its end. While the session is locked every exit,
+//! `3` and a failed spawn included, is followed by a restart after the
+//! usual delay, until the session is unlocked or another locker holds it.
 
 use std::io::{ErrorKind, Read, Write};
 use std::path::PathBuf;
@@ -32,8 +37,8 @@ use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use locus_config::{
-    BarHandoff, GreeterHandoff, PolkitHandoff, SecretsHandoff, SecretsMode, ValidConfig,
-    WallpaperHandoff,
+    BarHandoff, GreeterHandoff, LockHandoff, PolkitHandoff, SecretsHandoff, SecretsMode,
+    ValidConfig, WallpaperHandoff,
 };
 use locus_core::{Action, Command};
 use serde::Serialize;
@@ -71,7 +76,7 @@ pub enum ClientSpec {
     #[default]
     Disabled,
     /// The client's environment variable (`LOCUS_BAR`, `LOCUS_WALLPAPER`,
-    /// `LOCUS_POLKIT`, `LOCUS_SECRETS`, `LOCUS_GREETER_BIN`),
+    /// `LOCUS_POLKIT`, `LOCUS_SECRETS`, `LOCUS_GREETER_BIN`, `LOCUS_LOCK`),
     /// else the binary of its name next to the running executable, else on
     /// `PATH`; none found is a warning, not an error.
     Auto,
@@ -110,6 +115,11 @@ pub(crate) const GREETER: Client = Client {
     env: "LOCUS_GREETER_BIN",
 };
 
+pub(crate) const LOCK: Client = Client {
+    name: "locus-lock",
+    env: "LOCUS_LOCK",
+};
+
 /// The clients' hand-offs, taken from the config before it is split.
 #[derive(Debug)]
 pub(crate) struct Handoffs {
@@ -118,6 +128,8 @@ pub(crate) struct Handoffs {
     polkit: PolkitHandoff,
     secrets: SecretsHandoff,
     greeter: Option<GreeterHandoff>,
+    /// `None` for the login screen, where nobody is logged in.
+    lock: Option<LockHandoff>,
 }
 
 /// One supervisor per first-party client.
@@ -128,6 +140,7 @@ pub(crate) struct Supervisors {
     pub(crate) polkit: ClientSupervisor,
     pub(crate) secrets: ClientSupervisor,
     pub(crate) greeter: ClientSupervisor,
+    pub(crate) lock: ClientSupervisor,
 }
 
 impl Handoffs {
@@ -140,13 +153,15 @@ impl Handoffs {
             greeter: config
                 .is_greeter()
                 .then(|| GreeterHandoff::new(config, locus_ipc::PROTOCOL_VERSION)),
+            lock: (!config.is_greeter())
+                .then(|| LockHandoff::new(config, locus_ipc::PROTOCOL_VERSION)),
         }
     }
 
     /// The bar when the config enables it, the wallpaper when the config
     /// names an image, the polkit agent when the config enables it, the
     /// Secret Service unless its mode is off, the greeter only for the
-    /// login screen.
+    /// login screen, the lock screen (on demand) for every other session.
     pub(crate) fn supervisors(
         &self,
         bar: ClientSpec,
@@ -154,6 +169,7 @@ impl Handoffs {
         polkit: ClientSpec,
         secrets: ClientSpec,
         greeter: ClientSpec,
+        lock: ClientSpec,
     ) -> Supervisors {
         Supervisors {
             bar: ClientSupervisor::new(BAR, bar, self.bar.bar.enabled, &self.bar),
@@ -173,6 +189,7 @@ impl Handoffs {
             .reporting_ready(),
             greeter: ClientSupervisor::new(GREETER, greeter, self.greeter.is_some(), &self.greeter)
                 .ending_session(self.greeter.is_some()),
+            lock: ClientSupervisor::new(LOCK, lock, self.lock.is_some(), &self.lock).on_demand(),
         }
     }
 }
@@ -191,6 +208,22 @@ pub(crate) struct ClientSupervisor {
     /// The session ends with this client.
     ends_session: bool,
     quick_exits: u32,
+    /// Started by [`ClientSupervisor::start_on_demand`] and restarted only
+    /// while the session needs a locker.
+    on_demand: bool,
+    /// Only for the client on demand; set before each tick.
+    pub(crate) need: Need,
+}
+
+/// Whether the session needs a locker.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum Need {
+    #[default]
+    Unlocked,
+    /// Locked by a locker that still runs.
+    Held,
+    /// Locked, and the locker is gone.
+    Locker,
 }
 
 /// How a client the session depends on ended it.
@@ -245,7 +278,55 @@ impl ClientSupervisor {
             ready: false,
             ends_session: false,
             quick_exits: 0,
+            on_demand: false,
+            need: Need::Unlocked,
         }
+    }
+
+    fn on_demand(mut self) -> Self {
+        self.on_demand = true;
+        self
+    }
+
+    /// Spawns the client on demand, with the first restart delay again.
+    pub(crate) fn start_on_demand(
+        &mut self,
+        now: Instant,
+        session: spawn::Session<'_>,
+        handle: &LoopHandle<'static, LocusState>,
+    ) {
+        if self.command.is_none() {
+            error!("there is no {} to run", self.client.name);
+            return;
+        }
+        self.delay = FIRST_DELAY;
+        self.start(now, session, handle);
+    }
+
+    /// Restarts after the delay, which doubles.
+    fn restart_later(&mut self, now: Instant) {
+        self.restart_at = Some(now + self.delay);
+        self.delay = (self.delay * 2).min(MAX_DELAY);
+    }
+
+    /// The client on demand exited after running `ran`.
+    fn on_demand_exited(&mut self, status: ExitStatus, ran: Duration, now: Instant) {
+        let name = self.client.name;
+        if self.need == Need::Unlocked {
+            if status.success() {
+                debug!("{name} is done");
+            } else {
+                error!(%status, "{name} failed; the session is not locked");
+            }
+            return;
+        }
+        if ran >= HEALTHY {
+            self.delay = FIRST_DELAY;
+        }
+        // The dead client's connection may not have been noticed yet, so
+        // whether another locker holds the lock is checked at the restart.
+        error!(%status, restart_in = ?self.delay, "{name} exited while the session is locked");
+        self.restart_later(now);
     }
 
     fn ending_session(mut self, ends_session: bool) -> Self {
@@ -319,6 +400,13 @@ impl ClientSupervisor {
         self.restart_at = None;
         let stdout = self.ready.then(Stdio::piped);
         let Some(mut child) = spawn::spawn_with(command, session, Stdio::piped(), stdout) else {
+            if self.on_demand {
+                error!("{name} could not be started");
+                if self.need != Need::Unlocked {
+                    self.restart_later(now);
+                }
+                return None;
+            }
             error!("{name} could not be started; not running it this session");
             self.command = None;
             return self.unstarted();
@@ -354,6 +442,10 @@ impl ClientSupervisor {
                         self.command = None;
                         return Some(end);
                     }
+                    if self.on_demand {
+                        self.on_demand_exited(status, ran, now);
+                        return None;
+                    }
                     if status.code() == Some(INCOMPATIBLE) {
                         error!(
                             %status,
@@ -366,22 +458,21 @@ impl ClientSupervisor {
                         self.delay = FIRST_DELAY;
                     }
                     warn!(%status, restart_in = ?self.delay, "{name} exited");
-                    self.restart_at = Some(now + self.delay);
-                    self.delay = (self.delay * 2).min(MAX_DELAY);
+                    self.restart_later(now);
                 }
                 Err(err) => warn!(%err, "waiting for {name}"),
             }
         }
         if self.restart_at.is_some_and(|at| now >= at) {
+            if self.on_demand && self.need != Need::Locker {
+                self.restart_at = None;
+                return None;
+            }
             return self.start(now, session, handle);
         }
         None
     }
 
-    #[cfg_attr(
-        not(feature = "test-support"),
-        allow(dead_code, reason = "inspected by tests")
-    )]
     pub(crate) fn pid(&self) -> Option<u32> {
         self.child.as_ref().map(|(child, _)| child.id())
     }

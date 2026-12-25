@@ -61,6 +61,7 @@ impl LocusState {
                 ),
                 Effect::OutputPower { on } => self.set_power(on),
                 Effect::SwitchKeyboardLayout { forward } => self.switch_keyboard_layout(forward),
+                Effect::Lock => self.start_locker(),
                 Effect::Broadcast(change) => {
                     #[cfg(feature = "test-support")]
                     self.broadcasts.push(change.clone());

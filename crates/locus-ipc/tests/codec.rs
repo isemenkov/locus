@@ -131,6 +131,7 @@ fn action() -> impl Strategy<Value = Action> {
         any::<bool>().prop_map(Action::PowerOutputs),
         Just(Action::NextKeyboardLayout),
         Just(Action::PrevKeyboardLayout),
+        Just(Action::Lock),
         Just(Action::Quit),
     ]
 }

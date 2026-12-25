@@ -158,6 +158,7 @@ fn action() -> impl Strategy<Value = Action> {
         1 => Just(Action::Close),
         1 => Just(Action::Spawn(Command::new(["foot"]).unwrap())),
         1 => any::<bool>().prop_map(Action::PowerOutputs),
+        1 => Just(Action::Lock),
         1 => Just(Action::Quit),
     ]
 }

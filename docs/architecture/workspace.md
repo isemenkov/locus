@@ -18,13 +18,14 @@ locus/
     locus-compositor/         Smithay adapter: event loop, backends, protocols, input, effect executor
     locus-bar/                bar client: widget engine, providers, layer-shell transport
     locus-wallpaper/          wallpaper client: per-workspace images on the background layer
-    locus-prompt/             full-screen password card shared by locus-polkit, locus-secrets and locus-greeter
+    locus-prompt/             full-screen password card shared by locus-polkit, locus-secrets, locus-greeter and locus-lock
     locus-polkit/             polkit authentication agent
     locus-secrets/            Secret Service: encrypted keyrings for libsecret apps, unlock prompt
     locus-greeter/            login screen: greetd client on the password card
+    locus-lock/               lock screen: ext-session-lock client, PAM check in a second process
     locus/                    composition root: `run(config)`, default config, `locus` binary
     locusctl/                 CLI binary over locus-ipc
-  assets/                     locus_logo.png, built into locus-greeter
+  assets/                     locus_logo.png, built into locus-greeter and locus-lock
   dist/                       session and login screen launchers, session entry, portals file, sample greetd config
   config-template/            starter user-config crate (copied to ~/.config/locus); own [workspace],
                               tested by `cargo xtask template` against the checkout
@@ -50,7 +51,8 @@ locus/
                        │             locus-prompt ───┘
                        │              ├── locus-polkit
                        │              ├── locus-secrets
-                       │              └── locus-greeter
+                       │              ├── locus-greeter
+                       │              └── locus-lock
                      locus  (composition root)        locusctl ── locus-ipc
 ```
 
@@ -68,8 +70,8 @@ Resolved edges (the exact table lives in `xtask/src/deps.rs`):
 | `locus-wallpaper` | core, config, ipc |
 | `locus-prompt` | core, config, ipc |
 | `locus-polkit`, `locus-secrets` | core, config, ipc, prompt |
-| `locus-greeter` | config, ipc, prompt |
-| `locus` | core, config, compositor (the bar, the wallpaper, the polkit agent, the Secret Service and the greeter are spawned by binary name, not linked) |
+| `locus-greeter`, `locus-lock` | config, ipc, prompt |
+| `locus` | core, config, compositor (the bar, the wallpaper, the polkit agent, the Secret Service, the greeter and the lock screen are spawned by binary name, not linked) |
 | `locusctl` | core, ipc |
 
 Rules (the morphly "only `pipeline` imports every stage" rule). Cargo only
@@ -93,7 +95,7 @@ dependencies, transitively (dev-dependencies are exempt):
   only `locus-bar`, `locus-polkit` and `locus-secrets` touch D-Bus,
   only `locus-bar` PipeWire/sysfs; only `locus-wallpaper` decodes
   images; only `locus-polkit` talks to polkit's PAM helper; only
-  `locus-greeter` talks to greetd; only
+  `locus-greeter` talks to greetd; only `locus-lock` calls libpam; only
   `locus-secrets` holds cryptography. Without `gles`,
   `locus-render` is pure and builds with no Smithay.
 - Only the `locus` crate wires the compositor, the client supervisors, the IPC
@@ -139,6 +141,7 @@ expect_used = "warn"
 - Every crate sets `[lints] workspace = true`. Pure crates add
   `#![forbid(unsafe_code)]`. `locus-render`/`locus-compositor` may
   `#[allow(unsafe_code)]` on individual items, each with a `// SAFETY:` note.
+  `locus-lock` allows it in one module, `pam.rs`.
 - All third-party versions live once in `[workspace.dependencies]`; member
   crates write `smithay = { workspace = true, features = [...] }`.
 - `locus-prompt` (before change 061, `locus-polkit`) turns on
@@ -165,6 +168,11 @@ expect_used = "warn"
   `getrandom` 0.4 was already in `Cargo.lock`. `sha2` 0.11 sits beside
   the 0.10 Smithay pulls in: the 0.13 line of `hmac` and
   `hkdf` needs it (`multiple-versions` only warns).
+- libpam (change 072) is a system library of `locus-lock` alone:
+  `libpam0g-dev` in the image, `libpam.so.0` on the host, which every
+  system with a login has. `pam.rs` declares the few functions itself:
+  their ABI is stable, `pam-client2` is MPL-2.0 and runs bindgen, and
+  `nonstick` is a 0.1 release with four crates behind it.
 - `cargo-deny` enforces the permissive-license policy from the crate research
   (MIT/Apache-2.0/BSD/ISC/Zlib; GPL/LGPL flagged) in `make ci` and bans `tokio`
   (calloop only, [compositor](compositor.md) and [bar](bar.md)).

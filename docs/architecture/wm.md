@@ -32,7 +32,7 @@ pub enum Action {
     FocusOutput(OutputRef),
     SendToOutput { target: OutputRef, follow: bool },
     ToggleScratchpad(ScratchpadName),
-    Close, Spawn(Command), PowerOutputs(bool), Quit,
+    Close, Spawn(Command), PowerOutputs(bool), Lock, Quit,
 }
 
 pub enum Effect {
@@ -42,6 +42,7 @@ pub enum Effect {
     RequestClose(WindowId),
     Spawn(Command),
     OutputPower { on: bool },            // the model is unchanged
+    Lock,                                // start the lock screen
     Broadcast(locus_core::StateChange),
     Redraw(OutputId),
     Exit,

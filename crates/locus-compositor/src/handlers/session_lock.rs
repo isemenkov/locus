@@ -1,8 +1,10 @@
 //! `ext_session_lock_v1`. Once a locker asks, every output draws only its
 //! lock surface, or the background until that surface commits; the locker
-//! hears `locked` once every output rendered such a frame. While locked,
+//! hears `locked`, and IPC subscribers `lock_changed`, once every output
+//! that is on rendered such a frame. While locked,
 //! the keyboard goes to the lock surface of the output last clicked (the
-//! focused one at first), bindings are off but VT switching, IPC actions
+//! focused one at first), bindings are off but VT and keyboard layout
+//! switching, IPC actions
 //! are refused, screencopy fails, image copy captures wait. A locker that dies leaves the session
 //! locked on the background until a new locker locks and unlocks it.
 
@@ -21,6 +23,7 @@ use smithay::wayland::session_lock::{
 };
 use tracing::{debug, info, warn};
 
+use crate::client_supervisor::Need;
 use crate::convert;
 use crate::focus::Lock;
 use crate::state::LocusState;
@@ -30,7 +33,7 @@ use crate::state::LocusState;
 enum Phase {
     #[default]
     Unlocked,
-    /// Waiting for every output to render a locked frame.
+    /// Waiting for every output that is on to render a locked frame.
     Locking(SessionLocker),
     Locked,
 }
@@ -80,7 +83,6 @@ impl SessionLockHandler for LocusState {
         self.refresh_focus();
         self.schedule_all_frames();
         self.confirm_lock();
-        self.ipc_send_event(locus_ipc::Event::LockChanged { locked: true });
     }
 
     fn unlock(&mut self) {
@@ -123,6 +125,22 @@ fn configure(surface: &LockSurface, rect: locus_core::Rect<locus_core::Logical>)
 impl LocusState {
     pub(crate) fn locked(&self) -> bool {
         !matches!(self.lock.phase, Phase::Unlocked)
+    }
+
+    /// Locked, and no output shows the session any more.
+    pub(crate) fn lock_confirmed(&self) -> bool {
+        matches!(self.lock.phase, Phase::Locked)
+    }
+
+    /// Whether the session needs a locker to get unlocked.
+    pub(crate) fn lock_need(&self) -> Need {
+        if !self.locked() {
+            Need::Unlocked
+        } else if self.lock.locker.as_ref().is_some_and(Resource::is_alive) {
+            Need::Held
+        } else {
+            Need::Locker
+        }
     }
 
     /// The lock as focus sees it: the lock surface of the focused output,
@@ -182,8 +200,7 @@ impl LocusState {
         }
     }
 
-    /// Output `id` rendered a locked frame; the locker hears `locked` once
-    /// every output has.
+    /// Output `id` rendered a locked frame.
     pub(crate) fn lock_rendered(&mut self, id: OutputId) {
         if self.locked() {
             self.lock.rendered.insert(id);
@@ -191,10 +208,13 @@ impl LocusState {
         }
     }
 
-    fn confirm_lock(&mut self) {
+    /// Confirms the lock once every output that is on rendered a locked
+    /// frame. One turned on later draws the lock from its first frame.
+    pub(crate) fn confirm_lock(&mut self) {
         let all = self
             .outputs
             .iter()
+            .filter(|entry| entry.powered)
             .all(|entry| self.lock.rendered.contains(&entry.id));
         if !all || !matches!(self.lock.phase, Phase::Locking(_)) {
             return;
@@ -203,6 +223,7 @@ impl LocusState {
         {
             info!("session locked");
             confirmation.lock();
+            self.ipc_send_event(locus_ipc::Event::LockChanged { locked: true });
         }
     }
 

@@ -23,6 +23,8 @@ Rust crate you compile.
   [config README](config-template/README.md#passwords-and-keyrings)).
 - **Login screen** (`locus-greeter`): the same password card at boot,
   under [greetd](https://git.sr.ht/~kennylevinsen/greetd); optional.
+- **Lock screen** (`locus-lock`): clock and password field, checked by
+  PAM, started by a key or `locusctl lock`.
 - **IPC** over a Unix socket, driven by `locusctl`.
 - **XWayland** through `xwayland-satellite`.
 
@@ -50,7 +52,7 @@ With a config crate in `~/.config/locus`, the installed `locus` is your
 config; without one it is the default. After editing it, run `make stage`
 and `sudo make install` again.
 
-This installs `locus`, `locus-bar`, `locus-wallpaper`, `locus-polkit`, `locus-secrets`, `locus-greeter`, `locusctl`,
+This installs `locus`, `locus-bar`, `locus-wallpaper`, `locus-polkit`, `locus-secrets`, `locus-greeter`, `locus-lock`, `locusctl`,
 `locus-session`, `locus-greeter-session`, `share/wayland-sessions/locus.desktop`, the portal
 config and a sample greetd config. `locus-session` starts your compiled config
 (`~/.config/locus/target/release/my-locus`) when it exists, else `locus`.
@@ -94,6 +96,36 @@ login: `systemctl disable greetd`.
 The screen uses the installed `locus`, so run `make stage` and
 `sudo make install` after changing your config's outputs, keyboard or
 colours. Tab picks another user, Esc clears the field.
+
+## Lock screen
+
+Bind it in your config:
+
+```rust
+.bind(SUPER, Key::slash, Action::Lock)
+```
+
+`locusctl lock` locks too and returns once every display shows the lock
+screen, so the machine never sleeps with the desktop on screen. With
+`swayidle`:
+
+```sh
+swayidle -w \
+    timeout 300 'locusctl lock' \
+    before-sleep 'locusctl lock'
+```
+
+Your login password unlocks, checked with the PAM rules of `login`; to
+use others write `/etc/pam.d/locus-lock`. When the password check cannot
+start, the screen is not locked and the log says why. Other lockers for
+`ext-session-lock-v1` (`swaylock`, `gtklock`) keep working.
+
+Try it the first time with a root console open on another VT
+(Ctrl+Alt+F3). If the lock screen ever does not open, log in there and
+run `loginctl terminate-session` with the session's number from
+`loginctl`; this ends the session and its programs. After several wrong
+passwords in a row PAM may refuse the right one for a while: `faillock`
+shows the count, `faillock --reset` clears it.
 
 ## Configure
 

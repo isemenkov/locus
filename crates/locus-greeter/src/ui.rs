@@ -6,7 +6,7 @@ use std::rc::Rc;
 
 use calloop::channel::Event as ChannelEvent;
 use locus_prompt::ui::text::Text;
-use locus_prompt::{Card, Controller, Field, Key, Logo, Overlay, Settings, Theme};
+use locus_prompt::{Card, Controller, Field, Key, Logo, Overlay, Role, Settings, Theme};
 use tracing::{info, warn};
 
 use crate::greetd::Greetd;
@@ -42,6 +42,7 @@ pub fn run(
 ) -> Result<(), GreeterError> {
     let settings = Settings {
         namespace: NAMESPACE,
+        role: Role::Overlay,
         theme: Theme::new(&handoff.style),
         text,
         lock: false,

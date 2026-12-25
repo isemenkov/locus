@@ -218,3 +218,37 @@ fn explicit_socket_wins_over_environment() {
     assert_eq!(client.request(&Request::State).unwrap(), Message::Ok);
     server.join().unwrap();
 }
+
+#[test]
+fn event_within_returns_queued_and_new_events_then_nothing() {
+    let dir = tempfile::tempdir().unwrap();
+    let locked = |locked| Event::LockChanged { locked };
+    let (path, server) = serve(
+        dir.path(),
+        vec![
+            vec![
+                event_line(locked(true)),
+                line(None, Message::Ok).replace("null", "{id}"),
+                line(Some(99), Message::Ok),
+                event_line(locked(false)),
+            ],
+            vec![],
+        ],
+    );
+    let mut client = Client::connect(&path).unwrap();
+    client.request(&Request::State).unwrap();
+    let limit = Duration::from_secs(3);
+    assert_eq!(client.event_within(limit).unwrap(), Some(locked(true)));
+    assert_eq!(client.event_within(limit).unwrap(), Some(locked(false)));
+    let started = std::time::Instant::now();
+    let short = Duration::from_millis(50);
+    assert_eq!(client.event_within(short).unwrap(), None);
+    assert!(started.elapsed() >= short);
+
+    let mut stream = client;
+    let closed = stream.request(&Request::State).unwrap_err();
+    assert!(matches!(closed, ClientError::Closed), "{closed}");
+    let closed = stream.event_within(limit).unwrap_err();
+    assert!(matches!(closed, ClientError::Closed), "{closed}");
+    server.join().unwrap();
+}

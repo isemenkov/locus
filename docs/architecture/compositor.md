@@ -59,7 +59,7 @@ locus-compositor/src/
   outputs.rs        pure: pick_mode, arrange, configured (output config over a backend's spec)
   pacing.rs         pure: per-output vblank pacing state (Idle / Pending { redraw } / Paused)
                     and the frame held for its vblank
-  client_supervisor.rs ClientSpec, Handoffs; spawns locus-bar, locus-wallpaper, locus-polkit, locus-secrets and locus-greeter with
+  client_supervisor.rs ClientSpec, Handoffs; spawns locus-bar, locus-wallpaper, locus-polkit, locus-secrets, locus-greeter and locus-lock with
                     their hand-offs on stdin (non-blocking, written from a calloop source), restarts with backoff;
                     Startup: autostart held until locus-secrets reports ready
   frame_stats.rs    per-output ring of the last 600 frames: frame time and its parts, damaged share, layer count
@@ -188,17 +188,22 @@ locus-compositor/src/
   output's, on enter, on scale changes and on request.
 - **Session lock** (`ext_session_lock_v1`). On `lock` every output draws
   only its lock surface (`ShellLevel::Lock`) or the background until it
-  commits; `locked` is sent once every output rendered such a frame.
+  commits; `locked` is sent once every powered output rendered such a
+  frame, checked again when one is turned off or unplugged. An output
+  turned on later shows the lock from its first frame.
   Keys go to the lock surface of the output last clicked (the focused
-  one at first); bindings are off except VT switching; IPC `action`
-  answers `locked` (except `power_outputs`); screencopy and popup grabs
+  one at first); bindings are off except VT switching and the keyboard
+  layout switches, which a password may need; IPC `action`
+  answers `locked` (except `power_outputs`, and `lock` until `locked` was
+  sent); screencopy and popup grabs
   fail, pending screencopies fail, image copy captures wait for the
   unlock. A second lock while a live locker holds
   it is refused (`finished`). A locker that dies leaves the session
-  locked on the background (warned once: run the locker again); a new
-  locker takes over at once. Outputs plugged while locked draw the
-  background. `unlock` restores focus and redraws. Both send
-  `lock_changed` (IPC topic `lock`), and `state` carries `locked`
+  locked on the background (warned once); `locus-lock` is started again
+  (Supervision below), another locker has to be, and takes over at once. Outputs plugged while locked draw the
+  background. `unlock` restores focus and redraws. `lock_changed` (IPC
+  topic `lock`) goes out with `locked` and on the unlock; `state` carries
+  `locked` from the request on
   ([ipc](ipc.md)).
 - **Input methods** (`input.input_method`, off by default).
   `zwp_text_input_manager_v3`, `zwp_input_method_manager_v2` and
@@ -385,7 +390,10 @@ locus-compositor/src/
   Secret Service, all before autostart. A fifth, `HeadlessSpec.greeter`
   (`LOCUS_GREETER_BIN`, `GreeterHandoff`), runs only for a
   `ValidConfig::for_greeter` config, where the other four are off and
-  the activation environment is not exported.
+  the activation environment is not exported. A sixth, `HeadlessSpec.lock`
+  (`LOCUS_LOCK`, `LockHandoff`), is started by `Action::Lock`
+  (`Effect::Lock`) unless it runs or the session is locked already, never
+  in greeter mode ([lock screen](lock.md)).
 - **Autostart wait.** `Compositor::autostart` only asks while a wait is
   open; the event loop runs the autostart commands and start presets,
   in the same order, when it closes. Only `locus-secrets` opens one: its
@@ -399,7 +407,9 @@ locus-compositor/src/
 - **Supervision.** The 1 s tick notices an exit;
   restarts wait 1 s doubling to 30 s, reset after 60 s alive; exit code
   3 or a failed spawn stops that client's supervision. Times come from
-  the compositor clock. The compositor ends with the greeter: exit 0
+  the compositor clock. The lock screen is restarted only while the
+  session is locked and no other locker holds it, then whatever its exit
+  code and also after a failed spawn. The compositor ends with the greeter: exit 0
   stops it; exit 3, a failed spawn or three exits in a row within 10 s of
   their start make `Compositor::new` or `run` return
   `CompositorError::Greeter` ([login screen](greeter.md#supervision)).
@@ -514,8 +524,9 @@ locus-compositor/src/
   and answered in order: queries from `wm.snapshot()`, `action` through
   `handle(Event::Action)` exactly like a binding, answered `ok` after its
   effects (`no_output` when no output is connected, except `spawn`,
-  `power_outputs` and `quit`; `locked` while the session is locked,
-  except `power_outputs`). Output is queued and written at the end of the turn; a full
+  `lock`, `power_outputs` and `quit`; `locked` while the session is
+  locked, except `power_outputs`; `internal` when the lock screen cannot
+  be started). Output is queued and written at the end of the turn; a full
   socket registers a `WRITE` source until drained. A connection with more
   than 4 MiB unwritten is dropped with a `warn!`; a line over 1 MiB gets
   `request_too_large` and the connection closes after the reply. A client

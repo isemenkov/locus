@@ -269,6 +269,7 @@ pub(crate) struct LocusState {
     pub(crate) polkit: ClientSupervisor,
     pub(crate) secrets: ClientSupervisor,
     pub(crate) greeter: ClientSupervisor,
+    pub(crate) locker: ClientSupervisor,
     /// Why the session ended by itself; [`crate::Compositor::run`] returns it.
     pub(crate) failure: Option<CompositorError>,
     pub(crate) startup: Startup,
@@ -423,6 +424,7 @@ impl LocusState {
             polkit: ClientSupervisor::none(client_supervisor::POLKIT),
             secrets: ClientSupervisor::none(client_supervisor::SECRETS),
             greeter: ClientSupervisor::none(client_supervisor::GREETER),
+            locker: ClientSupervisor::none(client_supervisor::LOCK),
             failure: None,
             startup: Startup::default(),
             #[cfg(feature = "xwayland")]
@@ -594,6 +596,8 @@ impl LocusState {
         if on {
             self.image_copy.all_changed();
             self.schedule_frame(id);
+        } else {
+            self.confirm_lock();
         }
     }
 
@@ -767,6 +771,7 @@ impl LocusState {
         self.display.remove_global::<Self>(entry.global);
         self.backend.output_removed(id);
         self.handle(Event::OutputRemoved(id));
+        self.confirm_lock();
         self.keep_cursor_on_outputs();
     }
 

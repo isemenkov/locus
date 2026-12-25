@@ -138,6 +138,6 @@ averaging premultiplied pixels, once per size.
 
 ## Deferred
 
-A lock screen, a session picker, power buttons, typing a user name,
+A session picker, power buttons, typing a user name,
 remembering the last user, wallpaper and clock, and unlocking the keyring
 with the login password: see the plan's status table.

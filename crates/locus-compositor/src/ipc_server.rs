@@ -472,11 +472,19 @@ impl LocusState {
 
     /// Runs `action` like a key binding; the reply follows its effects.
     /// While the session is locked only `power_outputs` runs (idle daemons
-    /// blank a locked screen); nothing else may act behind the lock.
+    /// blank a locked screen); nothing else may act behind the lock. `lock`
+    /// is accepted until every output shows the lock, so `ok` always means
+    /// that a `lock_changed` event is still to come.
     fn ipc_action(&mut self, action: Action) -> Message {
-        if self.locked() && !matches!(action, Action::PowerOutputs(_)) {
+        let allowed = match action {
+            Action::PowerOutputs(_) => true,
+            Action::Lock => !self.lock_confirmed(),
+            _ => !self.locked(),
+        };
+        if !allowed {
             return Message::Error(IpcError::new(ErrorCode::Locked, "the session is locked"));
         }
+        let lock = action == Action::Lock;
         let needs_output = !matches!(
             action,
             Action::Spawn(_)
@@ -484,11 +492,18 @@ impl LocusState {
                 | Action::PowerOutputs(_)
                 | Action::NextKeyboardLayout
                 | Action::PrevKeyboardLayout
+                | Action::Lock
         );
         if needs_output && self.outputs.is_empty() {
             return Message::Error(IpcError::new(ErrorCode::NoOutput, "no output is connected"));
         }
         self.handle(locus_wm::Event::Action(action));
+        if lock && !self.locked() && self.locker.pid().is_none() {
+            return Message::Error(IpcError::new(
+                ErrorCode::Internal,
+                "the lock screen could not be started; the log of Locus says why",
+            ));
+        }
         Message::Ok
     }
 

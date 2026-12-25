@@ -94,6 +94,9 @@ expression: actions
     "type": "prev_keyboard_layout"
   },
   {
+    "type": "lock"
+  },
+  {
     "type": "quit"
   }
 ]

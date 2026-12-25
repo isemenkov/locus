@@ -37,9 +37,9 @@ impl LocusState {
     /// A key press or release from any backend. A press matching a binding
     /// runs its action and is never seen by the client, nor is its release.
     /// On a backend with a session, a VT switch keysym switches VTs before
-    /// bindings are looked up. While the session is locked no binding
-    /// runs; every other key goes to the lock surface. While the polkit
-    /// prompt holds the keyboard only layout switches run.
+    /// bindings are looked up. While the session is locked or the polkit
+    /// prompt holds the keyboard, layout switches are the only bindings
+    /// that run; every other key goes to the lock surface or the prompt.
     pub(crate) fn key(&mut self, keycode: Keycode, key_state: KeyState, time: u32) {
         self.input_activity();
         self.seal_input_method();
@@ -75,14 +75,14 @@ impl LocusState {
                 {
                     return FilterResult::Intercept(Some(Intercepted::Vt(vt)));
                 }
-                if state.locked() {
-                    return FilterResult::Forward;
-                }
                 let Some(&level1) = handle.raw_syms().first() else {
                     return FilterResult::Forward;
                 };
                 match state.shell.keymap.lookup(modifiers(mods), level1) {
-                    Some(action) if !state.polkit_prompt() || switches_layout(action) => {
+                    Some(action)
+                        if switches_layout(action)
+                            || !(state.locked() || state.polkit_prompt()) =>
+                    {
                         FilterResult::Intercept(Some(Intercepted::Action(action.clone())))
                     }
                     _ => FilterResult::Forward,
@@ -163,7 +163,7 @@ impl LocusState {
         }
     }
 
-    /// Spawning, closing, quitting, toggling, running presets and switching
+    /// Spawning, closing, locking, quitting, toggling, running presets and switching
     /// keyboard layouts do not repeat: holding the key would open a
     /// terminal per repeat.
     fn repeat_timer(
@@ -175,6 +175,7 @@ impl LocusState {
             action,
             Action::Spawn(_)
                 | Action::Close
+                | Action::Lock
                 | Action::Quit
                 | Action::ToggleScratchpad(_)
                 | Action::RunPreset(_)

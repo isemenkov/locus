@@ -18,13 +18,13 @@ crates/locus-polkit/src/
   helper.rs      helper line protocol (parse, g_strcompress), socket / spawned helper transport
   ui.rs          the Controller the shared overlay runs: request → Card, keys → session
 
-crates/locus-prompt/src/   (shared with locus-secrets since change 061)
-  card.rs        Card and Field: title, message, details, identity, fields, notes
+crates/locus-prompt/src/   (shared with locus-secrets, locus-greeter and locus-lock)
+  card.rs        Card and Field: title, message, details, identity, fields, notes; LockView: clock, logo
   secret.rs      the typed password: fixed buffer, wiped
   ipc.rs         focused output, keyboard layout and session lock over Locus IPC
   ui/mod.rs      Controller trait, Overlay, Settings, run
-  ui/surface.rs  layer surfaces, calloop loop, effects, keyboard
-  ui/paint.rs    overlay and card (tiny-skia), padlock path
+  ui/surface.rs  layer or session lock surfaces (Role), calloop loop, effects, keyboard
+  ui/paint.rs    overlay and card, lock screen (tiny-skia), padlock path
   ui/text.rs     cosmic-text shaping and drawing
   ui/keys.rs     key events → prompt keys
   ui/anim.rs     pulse and shake curves
@@ -33,8 +33,9 @@ crates/locus-prompt/src/   (shared with locus-secrets since change 061)
 The card, the keys and the drawing live in `locus-prompt`, shared with
 the Secret Service ([secrets](secrets.md)). A prompt process implements
 `Controller` (the shown request's id, its `Card`, what a key or a
-session lock does) and runs `locus_prompt::run` with its layer namespace
-and theme. The polkit agent's card is built from the request: polkit's
+session lock does) and runs `locus_prompt::run` with its role, layer namespace
+and theme. The lock screen's role locks the session instead of putting up
+layers ([lock screen](lock.md)). The polkit agent's card is built from the request: polkit's
 message as the title, the action id and command line as details, "Authenticate
 as <user>" as the identity line, one field with the PAM prompt. Its
 paint snapshots moved with the code unchanged, byte for byte.

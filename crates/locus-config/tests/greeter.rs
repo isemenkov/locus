@@ -1,8 +1,8 @@
 #![allow(clippy::unwrap_used, reason = "test fixtures")]
 
 use locus_config::{
-    App, BarConfig, Config, GreeterHandoff, Key, KeyboardConfig, Modifiers, Output, Polkit,
-    PolkitHandoff, Preset, RuleBuilder, Scratchpad, SecretsMode, ValidConfig, Wheel, cmd,
+    App, BarConfig, Config, GreeterHandoff, Key, KeyboardConfig, LockHandoff, Modifiers, Output,
+    Polkit, PolkitHandoff, Preset, RuleBuilder, Scratchpad, SecretsMode, ValidConfig, Wheel, cmd,
 };
 use locus_core::Action;
 
@@ -21,6 +21,7 @@ fn everything() -> ValidConfig {
         })
         .bind(SUPER, Key::Return, Action::Spawn(cmd(["foot"])))
         .bind(SUPER, Key::q, Action::Quit)
+        .bind(SUPER, Key::slash, Action::Lock)
         .bind(SUPER, Key::space, Action::NextKeyboardLayout)
         .bind(
             SUPER | Modifiers::SHIFT,
@@ -100,4 +101,13 @@ fn the_card_looks_like_the_users_polkit_card() {
         serde_json::from_str::<GreeterHandoff>(&json).unwrap(),
         handoff
     );
+}
+
+#[test]
+fn the_lock_screen_looks_like_the_users_polkit_card() {
+    let handoff = LockHandoff::new(&everything(), 7);
+    assert_eq!(handoff.style, PolkitHandoff::new(&everything(), 7).style());
+    assert_eq!(handoff.protocol, 7);
+    let json = serde_json::to_string(&handoff).unwrap();
+    assert_eq!(serde_json::from_str::<LockHandoff>(&json).unwrap(), handoff);
 }

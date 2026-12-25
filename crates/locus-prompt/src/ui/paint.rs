@@ -7,7 +7,7 @@ use tiny_skia::{
 };
 
 use super::text::{Run, Text};
-use crate::card::Card;
+use crate::card::{Card, LockView};
 use crate::logo::Logo;
 
 const CARD_WIDTH: f32 = 460.0;
@@ -24,6 +24,14 @@ const DETAIL: f32 = 12.0;
 const BODY: f32 = 14.0;
 const PROMPT: f32 = 15.0;
 const HINT: f32 = 11.0;
+const LOCK_LOGO_WIDTH: f32 = 320.0;
+const LOCK_FIELD_WIDTH: f32 = 380.0;
+/// The clock and the date above the field, and on an output without it.
+const LOCK_CLOCK: (f32, f32) = (43.0, 16.0);
+const LOCK_CLOCK_ALONE: (f32, f32) = (128.0, 28.0);
+const LOCK_FIELD_GAP: f32 = 20.0;
+const FIELD_GAP: f32 = 8.0;
+const STATUS_GAP: f32 = 6.0;
 
 pub const CAPS_LOCK: &str = "Caps Lock is on";
 
@@ -83,6 +91,31 @@ pub fn paint(
         }
         .card(card);
     }
+    Some(pixmap)
+}
+
+/// An output of a locked session, opaque: the logo, the clock and the
+/// date, and `card`'s fields and notes under them when it is set.
+#[must_use]
+pub fn paint_lock(
+    width: u32,
+    height: u32,
+    scale: f32,
+    theme: &Theme,
+    view: &LockView,
+    card: Option<&Card>,
+    text: &mut Text,
+) -> Option<Pixmap> {
+    let mut pixmap = Pixmap::new(width, height)?;
+    let Color { r, g, b, .. } = theme.background;
+    pixmap.fill(tiny_skia::Color::from_rgba8(r, g, b, 0xff));
+    Painter {
+        pixmap: &mut pixmap,
+        scale,
+        theme,
+        text,
+    }
+    .lock(view, card);
     Some(pixmap)
 }
 
@@ -193,21 +226,16 @@ impl Painter<'_> {
         }
         for i in 0..card.fields.len() {
             if i > 0 {
-                blocks.push(Block::Gap(8.0));
+                blocks.push(Block::Gap(FIELD_GAP));
             }
             blocks.push(Block::Field(i));
         }
-        blocks.push(Block::Gap(6.0));
+        blocks.push(Block::Gap(STATUS_GAP));
         blocks.push(Block::Status);
-        let note = card
-            .error
-            .as_ref()
-            .map(|e| (e, self.theme.error))
-            .or_else(|| card.info.as_ref().map(|i| (i, text)));
-        if let Some((note, color)) = note {
-            blocks.push(Block::Gap(6.0));
+        if let Some((note, color)) = self.note(card) {
+            blocks.push(Block::Gap(STATUS_GAP));
             blocks.push(Block::Text {
-                text: note.clone(),
+                text: note.to_owned(),
                 size: BODY,
                 color,
                 wrap: true,
@@ -223,6 +251,12 @@ impl Painter<'_> {
         blocks
     }
 
+    /// The error, else the info, and its colour.
+    fn note<'c>(&self, card: &'c Card) -> Option<(&'c str, Color)> {
+        let error = card.error.as_deref().map(|e| (e, self.theme.error));
+        error.or_else(|| card.info.as_deref().map(|i| (i, self.theme.text)))
+    }
+
     fn height(&mut self, block: &Block, inner: f32) -> f32 {
         match block {
             Block::Icon => ICON,
@@ -235,12 +269,85 @@ impl Painter<'_> {
         }
     }
 
+    /// The output's logical size.
     #[expect(clippy::cast_precision_loss, reason = "output sizes")]
-    fn card(&mut self, card: &Card) {
-        let (out_w, out_h) = (
+    fn output(&self) -> (f32, f32) {
+        (
             self.pixmap.width() as f32 / self.scale,
             self.pixmap.height() as f32 / self.scale,
-        );
+        )
+    }
+
+    /// Writes `text` in the middle of the output, wrapped at `width`.
+    fn centred(&mut self, text: &str, size: f32, width: f32, y: f32, color: Color) {
+        let (w, _) = self.measure(text, size, width, true);
+        let x = (self.output().0 - w) / 2.0;
+        // Room for a rounded-up measure, or the last word would wrap.
+        self.write(text, size, w + 1.0, true, (x, y), color);
+    }
+
+    fn lock(&mut self, view: &LockView, card: Option<&Card>) {
+        let (out_w, out_h) = self.output();
+        let full = (out_w - 2.0 * MARGIN).max(1.0);
+        let (clock, date) = if card.is_some() {
+            LOCK_CLOCK
+        } else {
+            LOCK_CLOCK_ALONE
+        };
+        let clock_height = self.measure("0", clock, full, false).1;
+        let date_height = self.measure("0", date, full, false).1;
+        let status_height = self.measure("0", DETAIL, full, false).1;
+        let note_height = self.measure("0", BODY, full, false).1;
+        let mut height = clock_height + date_height;
+        if let Some(card) = card {
+            // The note's line is always kept free, so nothing moves when
+            // one appears.
+            height += LOCK_FIELD_GAP + 2.0 * STATUS_GAP + status_height + note_height;
+            for i in 0..card.fields.len() {
+                height += FIELD_HEIGHT + if i > 0 { FIELD_GAP } else { 0.0 };
+            }
+        }
+        let logo = view.logo.as_deref().and_then(|logo| {
+            let w = LOCK_LOGO_WIDTH.min(full);
+            let h = w * logo.aspect();
+            (h + LOGO_GAP + height + 2.0 * MARGIN <= out_h).then_some((logo, w, h))
+        });
+        if let Some((_, _, h)) = logo {
+            height += h + LOGO_GAP;
+        }
+        let mut y = ((out_h - height) / 2.0).max(0.0).round();
+        if let Some((logo, w, h)) = logo {
+            self.logo(logo, (out_w - w) / 2.0, y, w, h);
+            y = (y + h + LOGO_GAP).round();
+        }
+        let color = self.theme.text;
+        self.centred(&view.clock, clock, full, y, color);
+        y += clock_height;
+        self.centred(&view.date, date, full, y, color);
+        y += date_height;
+        let Some(card) = card else {
+            return;
+        };
+        let width = LOCK_FIELD_WIDTH.min(full);
+        let left = ((out_w - width) / 2.0).round();
+        y = (y + LOCK_FIELD_GAP).round();
+        for i in 0..card.fields.len() {
+            if i > 0 {
+                y += FIELD_GAP;
+            }
+            self.field(card, i, left + card.shake, y, width);
+            y += FIELD_HEIGHT;
+        }
+        y += STATUS_GAP;
+        self.status(card, left, y, width);
+        y += status_height + STATUS_GAP;
+        if let Some((note, color)) = self.note(card) {
+            self.centred(note, BODY, full, y, color);
+        }
+    }
+
+    fn card(&mut self, card: &Card) {
+        let (out_w, out_h) = self.output();
         let width = CARD_WIDTH.min(out_w - 2.0 * MARGIN).max(1.0);
         let inner = (width - 2.0 * PADDING).max(1.0);
         let mut blocks = self.blocks(card);

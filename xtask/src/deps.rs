@@ -44,6 +44,7 @@ const ALLOWED: &[(&str, &[&str])] = &[
         "locus-greeter",
         &["locus-config", "locus-ipc", "locus-prompt"],
     ),
+    ("locus-lock", &["locus-config", "locus-ipc", "locus-prompt"]),
     ("locus", &["locus-core", "locus-config", "locus-compositor"]),
     ("locusctl", &["locus-core", "locus-ipc"]),
     ("xtask", &["locus-wm"]),

@@ -256,7 +256,7 @@ Config::builder()
 ## Starting Locus from a display manager
 
 `cargo xtask install` in a Locus checkout builds `locus`, `locus-bar`,
-`locus-wallpaper`, `locus-polkit`, `locus-secrets`, `locus-greeter` and `locusctl` in release and installs them with the
+`locus-wallpaper`, `locus-polkit`, `locus-secrets`, `locus-greeter`, `locus-lock` and `locusctl` in release and installs them with the
 `locus-session` launcher, the session entry and the portals file (`--prefix`, default
 `/usr/local`; `--destdir` for packaging):
 
