@@ -110,11 +110,7 @@ Change 055 moved the checks back to the cloud; releases stay local.
   then fails the run when a pure-crate test took over half its limit
   in the `mutants` profile (see Hung tests below): cloud servers run
   tests slower than Ubicloud, and one over the limit stops a mutation
-  run in its baseline. `cargo xtask ci` also builds the `locus`
-  binary and fails when it imports a libdisplay-info function outside
-  `di_info_*`, the only ones the crate's 0.3 bindings still match in
-  the image's 0.4 library ([workspace](workspace.md#dev-builds)); its
-  filter has unit tests in `xtask`. `ci/compose.yml` swaps the
+  run in its baseline. `ci/compose.yml` swaps the
   named volumes for bind mounts under `~/locus-ci`, which the workflow
   restores from the Actions cache and, on `master` pushes, saves
   without the incremental dirs. A newer push cancels a pull request's

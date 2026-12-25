@@ -7,6 +7,33 @@ pins one release through its `tag`; `locus-bar`, `locus-wallpaper` and
 `locus-polkit` must come from the same one. Every change has its own version; versions marked
 `(untagged)` have no tag and are reached only through a branch or commit.
 
+## [0.7.8] - 2026-12-25 (untagged)
+
+### Changed
+
+- Dependencies refreshed: `smithay` 0.7.1, `zbus` 6.8, `jiff` 1.1,
+  `resvg` 0.51, `libdisplay-info` 0.4 and the compatible updates of
+  every other crate. `resvg` draws SVG filters with a new renderer, so
+  tray icons with shadows may look slightly different.
+
+### Removed
+
+- The `cargo xtask ci` check of the libdisplay-info functions `locus`
+  imports: the `libdisplay-info` crate now has bindings for the 0.4
+  library.
+
+### Fixed
+
+- A client whose cursor buffer does not fit the hardware cursor plane no
+  longer crashes the compositor (`smithay` 0.7.1).
+- Locus builds from a clean target dir against libdisplay-info 0.4: the
+  crate's 0.3 bindings refused that library version.
+
+### Security
+
+- A D-Bus peer can no longer overflow the stack with a string it sends,
+  or cause a panic with a malformed handshake (`zbus` 6.6 and 6.7).
+
 ## [0.7.7] - 2026-12-25 (untagged)
 
 ### Changed

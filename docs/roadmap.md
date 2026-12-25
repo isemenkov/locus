@@ -238,7 +238,7 @@ is added with status `planned` and updated when the change lands.
 | 067 | The 2 mutants the full run of 2026-12-11 missed, both equivalent: exclude a capacity hint, drop a range check that never fails and assert it in the debug invariants | [067-mutants-2026-12-11](plans/changes/067-mutants-2026-12-11.md) | implemented, mutants diff run pending |
 | 068 | Locus does not start on Arch after `libdisplay-info` 0.4.0 (soname 4): the dev container builds 0.4.0; a CI check keeps the compositor to the `di_info_*` functions the 0.3 bindings still match | [068-libdisplay-info-0-4](plans/changes/068-libdisplay-info-0-4.md) | done (0.7.6, tag due) |
 | 070 | `serde` 1.0.229 was yanked (`cargo deny` fails): move `serde`, `serde_core` and `serde_derive` to 1.0.230 | [070-serde-yanked](plans/changes/070-serde-yanked.md) | done (0.7.7) |
-| 071 | Dependency refresh: 77 compatible lock updates (`zbus` 6.8), `smithay` 0.7.1, `resvg` 0.51, `libdisplay-info` 0.4 bindings (its CI symbol check goes away), Rust 1.101, newer tools | [071-dependency-refresh](plans/changes/071-dependency-refresh.md) | planned |
+| 071 | Dependency refresh: 77 compatible lock updates (`zbus` 6.8), `smithay` 0.7.1, `resvg` 0.51, `libdisplay-info` 0.4 bindings (its CI symbol check goes away), Rust 1.101, newer tools | [071-dependency-refresh](plans/changes/071-dependency-refresh.md) | phases A to D done (0.7.8, tag due); E waits for the Rust 1.101 image |
 
 ## Dependency notes
 Steps 1-7 are pure crates: build and test without GPU, seat or Wayland

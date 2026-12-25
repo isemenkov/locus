@@ -153,7 +153,8 @@ pub fn load(path: &Path, size: u32) -> Option<TrayIcon> {
 }
 
 fn rasterise(data: &[u8], size: u32) -> Option<tiny_skia::Pixmap> {
-    let tree = usvg::Tree::from_data(data, &usvg::Options::default()).ok()?;
+    let tree =
+        usvg::Tree::from_data(data, &usvg::Options::default(), &usvg::Resolvers::default()).ok()?;
     let mut pixmap = tiny_skia::Pixmap::new(size.max(1), size.max(1))?;
     let natural = tree.size();
     #[expect(clippy::cast_precision_loss, reason = "icon sizes")]

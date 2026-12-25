@@ -141,16 +141,31 @@ warnings.
 
 | Planned | Implemented | Why |
 | --- | --- | --- |
+| Phase E with A to D | Not done; every pin of the phase stays, Rust 1.100.0 included | `rust:1.101.0-trixie` is not on Docker Hub (404 on 2026-12-25). The plan's own fallback |
+| B, C and D each checked before the next | B, C and D built and tested in one run, after A | `libdisplay-info-sys` 0.3.0 refuses to build against the image's 0.4.0 library, so the `udev` tests of B cannot build before D |
+| Changelog: Changed, Fixed, Security | Also Removed (the symbol check) and a second Fixed entry (clean builds) | An isolated build of `libdisplay-info-sys` 0.3.0 with the 0.7.7 lockfile fails the same way: 0.7.7 does not build `udev` from a clean target dir. Change 068 recorded that it did |
 
 ## Status
 
-planned. Trial of phases A to D on a scratch copy with Rust 1.100.0:
-dependencies resolve, `cargo deny check` passes with one `tiny-skia`
-(0.12.0), and the whole workspace compiles with all targets and features
-once `icons.rs` passes the new `resvg` argument. No tests were run and Rust
-1.101 was not tried.
+Phases A to D implemented 2026-12-25 (0.7.8, untagged; tag due); phase E
+waits for the Rust 1.101.0 image. In the dev container, on Rust 1.100.0:
+
+- Phase A: 388 tests of `locus-bar`, `locus-polkit`, `locus-secrets` and
+  `locus-config` pass.
+- Phases B to D: 647 tests of `locus-render`, `locus-compositor` (with
+  `udev`), `locus-bar` and `xtask` pass. `locus` links
+  `libdisplay-info.so.4`; the lockfile has one `tiny-skia` (0.12.0).
+- Clippy is clean for these crates and `locus`, all targets and features.
+- `cargo deny check` passes. `make deps-check`: no advisories, 0 lock
+  updates, 2 held (`generic-array`, `target-lexicon`), 10 newer pins, all
+  phase E.
+
+The full check is left to CI. The checks by hand in a real session are
+pending, by the maintainer.
 
 | Deferred | Why | Where it would go |
 | --- | --- | --- |
+| Phase E: Rust 1.101 and the tool pins | No `rust:1.101.0-trixie` image yet | This change, once the image is published |
+| The full mutation run | It was planned for the toolchain bump | After phase E, on approval |
 | `generic-array`, `target-lexicon` | Held by other crates | When those crates move |
 | `deps-check` lists `toml` 1.2.2 → 1.2.3 as incompatible | It is a patch release; a fault in the report, not in the dependency | A small `xtask` fix |
