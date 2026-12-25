@@ -7,6 +7,13 @@ pins one release through its `tag`; `locus-bar`, `locus-wallpaper` and
 `locus-polkit` must come from the same one. Every change has its own version; versions marked
 `(untagged)` have no tag and are reached only through a branch or commit.
 
+## [0.7.7] - 2026-12-25 (untagged)
+
+### Changed
+
+- `serde`, `serde_core` and `serde_derive` move from 1.0.229, which was
+  yanked from crates.io, to 1.0.230. No behaviour changes.
+
 ## [0.7.6] - 2026-12-21 (untagged)
 
 ### Added

@@ -3,7 +3,7 @@ resolver = "3"
 members = ["crates/*", "xtask"]
 
 [workspace.package]
-version = "0.7.6"
+version = "0.7.7"
 edition = "2024"
 rust-version = "1.100"
 license = "MIT"
@@ -27,7 +27,7 @@ rustc-demangle = "0.1.28"
 roxmltree = "0.21.2"
 toml = "1.2.2"
 euclid = { version = "0.22.14", default-features = false, features = ["std", "serde"] }
-serde = { version = "1.0.229", features = ["derive"] }
+serde = { version = "1.0.230", features = ["derive"] }
 thiserror = "2.0.21"
 serde_json = "1.0.157"
 insta = { version = "1.49.0", features = ["json"] }
