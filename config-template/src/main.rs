@@ -523,7 +523,10 @@ fn bar() -> BarConfig {
                 ..Default::default()
             }),
             WidgetConfig::Battery(BatteryOptions {
-                style: right(GRAY5),
+                style: WidgetStyle {
+                    icon_size: Some(16.0),
+                    ..right(GRAY5)
+                },
                 icons: vec![
                     "\u{f008e}".into(),
                     "\u{f007a}".into(),
